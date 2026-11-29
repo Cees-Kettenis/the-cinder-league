@@ -28,6 +28,7 @@ const ARENA_LOBBY_THEME = preload("res://game/audio/music/arena-theme.ogg")
 const PRE_FIGHT_THEME = preload("res://game/audio/music/before-the-fight.ogg")
 const VICTORY_THEME = preload("res://game/audio/music/victory-theme.ogg")
 const DEFEAT_THEME = preload("res://game/audio/music/defeat-theme.ogg")
+const BOUT_DEFEAT_THEME = preload("res://game/audio/music/bout-defeat.ogg")
 
 const SAND := Color("#e1b880")
 const TEXT := Color("#f3e8d6")
@@ -110,6 +111,9 @@ var title_art: TextureRect
 var music_player := AudioStreamPlayer.new()
 var fading_music := AudioStreamPlayer.new()
 var music_transition: Tween
+var _champion_entrance: AudioStream
+var _champion_entrance_key := ""
+var _heard_champion_entrances: Dictionary = {}
 var music_enabled := true
 var town_music_enabled := true
 var venue_music_enabled := true
@@ -194,6 +198,8 @@ func _ready() -> void:
 	fading_music.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(music_player)
 	add_child(fading_music)
+	music_player.finished.connect(_music_finished.bind(music_player))
+	fading_music.finished.connect(_music_finished.bind(fading_music))
 	if get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]:
 		display_mode = DisplayMode.FULLSCREEN
 	_apply_display_mode()
@@ -928,11 +934,13 @@ func _audio_settings(menu: VBoxContainer) -> void:
 		save_notice.visible = not _save_settings())
 
 func _music_for_screen() -> AudioStream:
+	var faceoff_track := _champion_entrance if _champion_entrance != null else PRE_FIGHT_THEME
 	if current_screen == "character":
 		match character_return:
 			"shop": return SHOP_THEMES.get(shop_type) if venue_music_enabled else null
 			"arena": return ARENA_LOBBY_THEME if venue_music_enabled else null
-			"scout", "tournament": return PRE_FIGHT_THEME if venue_music_enabled else null
+			"scout": return faceoff_track if venue_music_enabled else null
+			"tournament": return PRE_FIGHT_THEME if venue_music_enabled else null
 	if town_music_enabled and current_screen in ["town", "allocate", "character"]:
 		return TOWN_THEME
 	if music_enabled and current_screen in ["menu", "slots", "hall", "create"]:
@@ -942,16 +950,27 @@ func _music_for_screen() -> AudioStream:
 	match current_screen:
 		"shop": return SHOP_THEMES.get(shop_type)
 		"arena": return ARENA_LOBBY_THEME
-		"scout", "tournament": return PRE_FIGHT_THEME
+		"scout": return faceoff_track
+		"tournament": return PRE_FIGHT_THEME
 		"battle": return fight.music()
-		"result": return VICTORY_THEME if fight.bout.winner == 0 else DEFEAT_THEME
+		"result":
+			if fight.bout.winner == 0:
+				return VICTORY_THEME
+			return BOUT_DEFEAT_THEME if fight.bout.regular_bout else DEFEAT_THEME
 	return null
+
+func _music_finished(player: AudioStreamPlayer) -> void:
+	if player == music_player and _champion_entrance != null and player.stream == _champion_entrance:
+		_champion_entrance = null
+		_sync_audio()
 
 func _sync_audio() -> void:
 	if quitting or is_queued_for_deletion() or DisplayServer.get_name() == "headless":
 		return
 	sound.set_crowd(current_screen == "battle")
 	var wanted := _music_for_screen()
+	if wanted != _champion_entrance and _heard_champion_entrances.has(_champion_entrance_key):
+		_champion_entrance = null
 	if music_player.stream == wanted:
 		return
 	if music_transition != null:
@@ -967,7 +986,9 @@ func _sync_audio() -> void:
 		incoming.stream = wanted
 		incoming.volume_linear = 0.0
 	if wanted != null and not incoming.playing:
-		incoming.play()
+		incoming.play(fight.music_start(wanted) if current_screen == "battle" else 0.0)
+		if wanted == _champion_entrance:
+			_heard_champion_entrances[_champion_entrance_key] = true
 	music_player = incoming
 	fading_music = outgoing
 	var fade_time := .18 if current_screen == "result" else (.28 if current_screen == "battle" else .55)
@@ -2314,15 +2335,19 @@ func _show_faceoff(offer: Dictionary) -> void:
 	var rival: Dictionary = offer.rival
 	var player: Dictionary = data.fighter(game.state.name, game.state.stats, game.state.loadout)
 	faceoff_tournament = offer.tournament
+	var champion := Content.champion(game.arena_index(), rival.name) if offer.tournament else {}
+	_select_champion_entrance(offer, champion)
 	var palette := _arena_palette()
 	_page("scout", "", palette)
 	var stage := _stage(content, "arena_preview", 350, game.arena_index())
-	stage.set_rival(rival, int(game.state.level))
+	stage.set_rival(rival, int(game.state.level), champion)
 	var view := ArenaView.new(palette, serif)
 	view.fighter_name(stage, 0, player, int(game.state.level))
-	view.fighter_name(stage, 1, rival, int(rival.level))
+	view.fighter_name(stage, 1, rival, int(rival.level), champion.get("epithet", ""))
 	var caption := "Tournament · Round %d/%d" % [int(offer.round) + 1, int(offer.round_count)] if offer.tournament else "Regular bout"
-	var actions := view.faceoff(stage, caption, player, rival, data, STAT_ICONS, _item_icon)
+	if not champion.is_empty():
+		caption = "Tournament final"
+	var actions := view.faceoff(stage, caption, player, rival, data, STAT_ICONS, _item_icon, champion)
 	var fight_caption := "Fight to the death" if offer.tournament else "Fight"
 	_arena_button(actions, palette, fight_caption, "fight_confirm", _new_bout.bind(offer.tournament), true, offer.tournament)
 	if not offer.tournament:
@@ -2334,6 +2359,16 @@ func _show_faceoff(offer: Dictionary) -> void:
 			_token(stakes, "coin", "−%d on defeat" % loss_fee, "Gold lost on defeat")
 	if not game.tournament_in_progress():
 		_arena_button(view.corner(stage), palette, "Back", "back", show_arena)
+
+func _select_champion_entrance(offer: Dictionary, champion: Dictionary) -> void:
+	var key := "" if champion.is_empty() else "%s:%d:%s" % [game.state.career_id, game.arena_index(), offer.opponent_seed]
+	if key == _champion_entrance_key:
+		return
+	_champion_entrance = null
+	_champion_entrance_key = key
+	# Returning from the character screen keeps the same cue. A second visit to the same offer does not replay it.
+	if not key.is_empty() and not _heard_champion_entrances.has(key):
+		_champion_entrance = load(champion.entrance)
 
 func _new_bout(tournament: bool) -> void:
 	var snapshot: Dictionary = game.start_bout(tournament, randi())

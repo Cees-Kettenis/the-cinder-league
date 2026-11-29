@@ -20,6 +20,8 @@ var _sound: Foley
 var _locked := false
 var _input_blocked := false
 var _shortcut_actions: Dictionary[int, String] = {}
+var _champion: Dictionary = {}
+var _resume_champion_music := false
 
 ## Configure the stage before it enters the tree so it loads the correct arena on its first draw.
 func configure(campaign: Campaign, duel: Duel, snapshot: Dictionary, sound: Foley) -> void:
@@ -39,7 +41,10 @@ func configure(campaign: Campaign, duel: Duel, snapshot: Dictionary, sound: Fole
 	combat_stage.arena_width = int(bout.rules.arena_size)
 	combat_stage.bout_items = snapshot.equipment
 	combat_stage.left_loadout = bout.fighters[0].loadout
-	combat_stage.set_rival(bout.fighters[1], int(_campaign.state.get("level", 1)))
+	if snapshot.get("tournament", false):
+		_champion = Content.champion(combat_stage.arena, bout.fighters[1].name)
+	_resume_champion_music = not _champion.is_empty() and not bout.history.is_empty()
+	combat_stage.set_rival(bout.fighters[1], int(_campaign.state.get("level", 1)), _champion)
 	for index in bout.fighters.size():
 		var fighter: Dictionary = bout.fighters[index]
 		for action in Duel.spell_actions(fighter):
@@ -85,8 +90,13 @@ func play_shortcut(code: int) -> bool:
 	return true
 
 func music() -> AudioStream:
-	var path: String = Content.arena(stage.arena).get("music", "")
+	var path: String = _champion.get("music", Content.arena(stage.arena).get("music", ""))
 	return load(path) if not path.is_empty() else null
+
+func music_start(track: AudioStream) -> float:
+	if _resume_champion_music and track is AudioStreamOggVorbis:
+		return track.loop_offset
+	return 0.0
 
 func refresh() -> void:
 	stage.positions = bout.positions.duplicate()

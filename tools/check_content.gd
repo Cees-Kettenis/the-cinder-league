@@ -18,6 +18,13 @@ func _initialize() -> void:
 		var arena := Content.arena(index)
 		_check_backdrops(arena.backdrop)
 		_require_resource(arena.music, "AudioStream")
+		var champion: Dictionary = Content.champion(index, data.arenas[index].tournament.back().name)
+		if not champion.is_empty():
+			for part in champion.armor_art.values():
+				_require_resource(part.texture, "Texture2D")
+			_check_weapon_art(champion.weapon_art)
+			_require_resource(champion.entrance, "AudioStream")
+			_require_resource(champion.music, "AudioStream")
 	_check_backdrops(Backdrops.TOWN)
 	_check_backdrops(Backdrops.TITLE)
 	for folder in DirAccess.get_directories_at(Content.ARMOR_DIR):
@@ -53,13 +60,18 @@ func _check_weapon(id: String) -> void:
 		var art := Content.weapon_art(id, rival)
 		if art.get("texture", "") != path:
 			_errors.append("Weapon %s must reference %s." % [id, path])
-		elif _require_resource(path, "Texture2D"):
-			var texture: Texture2D = load(path)
-			# Grip and tip need distinct points in source pixels for the rival sprite to map onto the player animation.
-			var bounds := Rect2(Vector2.ZERO, texture.get_size())
-			if (not bounds.has_point(art.grip) or not bounds.has_point(art.tip)
-					or art.grip == art.tip):
-				_errors.append("Invalid grip or striking point in " + path)
+		else:
+			_check_weapon_art(art)
+
+func _check_weapon_art(art: Dictionary) -> void:
+	var path: String = art.texture
+	if _require_resource(path, "Texture2D"):
+		var texture: Texture2D = load(path)
+		# Grip and tip need distinct points in source pixels for the rival sprite to map onto the player animation.
+		var bounds := Rect2(Vector2.ZERO, texture.get_size())
+		if (not bounds.has_point(art.grip) or not bounds.has_point(art.tip)
+				or art.grip == art.tip):
+			_errors.append("Invalid grip or striking point in " + path)
 
 func _require_resource(path: String, type: String) -> bool:
 	if ResourceLoader.exists(path, type):

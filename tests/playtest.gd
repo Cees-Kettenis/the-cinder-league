@@ -62,6 +62,7 @@ func _run() -> void:
 	_check_tournament_navigation()
 	_check_tournament_practice()
 	_check_music_cues()
+	_check_champion_presentation()
 	_check_display_settings()
 	_check_control_settings()
 	await _check_fight_turn_flow()
@@ -1741,8 +1742,41 @@ func _check_music_cues() -> void:
 		var track: AudioStreamOggVorbis = ui._music_for_screen()
 		_check(track == (ui.VICTORY_THEME if winner == 0 else ui.DEFEAT_THEME)
 			and track.loop and track.loop_offset > 0, "A result should select its own cue and play its intro once")
+	ui.fight.bout.regular_bout = true
+	_check(ui._music_for_screen() == ui.BOUT_DEFEAT_THEME and not ui.BOUT_DEFEAT_THEME.loop,
+		"A regular loss should use the shorter defeat cue")
 	ui.venue_music_enabled = false
 	_check(ui._music_for_screen() == null, "The shop and arena toggle should mute result music")
+	ui.free()
+
+func _check_champion_presentation() -> void:
+	var ui = Game.instantiate()
+	root.add_child(ui)
+	ui.venue_music_enabled = true
+	for index in ui.data.arenas.size():
+		ui.game.create(0, "Champion test", 0, 0, ui.data.build_stats("weapon", 10))
+		ui.game.state.arena = index
+		ui.game.state.level = int(ui.game.arena().cap)
+		ui.game.state.tournament = ui.game.arena().tournament.size() - 1
+		ui._scout_bout(true)
+		var rival: Dictionary = ui.game.scouted_bout(true).rival
+		var champion := Content.champion(index, rival.name)
+		if not _check(not champion.is_empty(), "%s should have a champion presentation" % rival.name):
+			continue
+		var comparison: Node = ui.find_child("FaceoffComparison", true, false)
+		var labels := comparison.find_children("*", "Label", true, false)
+		var lore := labels.filter(func(label: Label) -> bool: return label.text == champion.lore)
+		_check(lore.size() == 1 and lore[0].get_theme_font_size("font_size") < 15,
+			"The face-off should show the full lore in smaller type")
+		var entrance: AudioStreamOggVorbis = ui._music_for_screen()
+		_check(entrance.resource_path == champion.entrance and not entrance.loop, "The entrance should be a one-shot cue")
+		ui._new_bout(true)
+		var track: AudioStreamOggVorbis = ui._music_for_screen()
+		_check(track.resource_path == champion.music and track.loop and track.loop_offset > 0,
+			"The final should play the champion's track with a repeatable section")
+		_check(ui.fight.stage.rival_look.get("champion_weapon", {}) == champion.weapon_art
+			and ui.fight.bout.fighters[1].loadout == rival.loadout,
+			"Signature gear should draw over the original combat loadout")
 	ui.free()
 
 func _check_display_settings() -> void:
