@@ -1,7 +1,6 @@
 extends RefCounted
 
-const Crimson = preload("res://content/gear/armor/crimson-vow/armor.gd")
-const BASE = Crimson.PARTS
+const BASE = preload("res://content/gear/armor/crimson/armor.gd").PARTS
 const ASSETS := "res://content/gear/armor/pale-watch/"
 const RIVAL_LEVEL := 18
 const RIVAL_ORDER := 7
@@ -15,7 +14,7 @@ const PARTS := {
 		"weapon_arm": [
 			{"joint": BASE.chest.weapon_arm[0].joint, "fit": BASE.chest.weapon_arm[0].fit, "texture": ASSETS + "upper-arm.webp"},
 			{"joint": BASE.chest.weapon_arm[1].joint, "fit": BASE.chest.weapon_arm[1].fit, "texture": ASSETS + "forearm.webp"},
-			{"joint": BASE.chest.weapon_arm[2].joint, "fit": Crimson.RIVAL_GAUNTLET_FIT, "texture": ASSETS + "gauntlet.webp"},
+			{"joint": BASE.chest.weapon_arm[2].joint, "fit": BASE.chest.weapon_arm[2].fit, "texture": ASSETS + "gauntlet.webp"},
 		],
 	},
 	"pants": {"texture": ASSETS + "pants.webp", "mesh": BASE.pants.mesh},

@@ -47,7 +47,6 @@ func _run() -> void:
 	_check_spell_damage(data)
 	_check_yield_bout(data)
 	_check_prepared_magic(data)
-	_check_holdfast(data)
 	_check_previous_save_version(data)
 	_check_saved_bout(data)
 	_check_legacy_bout_replay(data)
@@ -517,7 +516,7 @@ func _check_armor_sprites(data: RefCounted) -> void:
 			continue
 		var sprite := Armor.equipped(item)
 		var texture: Texture2D = sprite.get("texture")
-		var family: String = item.id.trim_suffix("_" + str(item.slot)).replace("_", "-")
+		var family: String = item.id.get_slice("_", 0)
 		player_sets[family] = true
 		var path := "res://content/gear/armor/%s/%s.webp" % [family, item.slot]
 		_check(texture != null and texture.resource_path == path, "%s should use its own sprite" % item.name)
@@ -525,7 +524,7 @@ func _check_armor_sprites(data: RefCounted) -> void:
 			"Only the lower-body pieces should use a bending mesh")
 		if item.slot == "chest":
 			var pieces: Array = sprite.get("weapon_arm", [])
-			var plated := family in ["court", "glassguard", "bastion", "crimson-vow"]
+			var plated := family in ["court", "glassguard", "bastion", "crimson"]
 			_check(pieces.size() == (3 if plated else 0), "%s should have its intended arm coverage" % item.name)
 			if plated and pieces.size() == 3:
 				_check(pieces[0].joint == Rig.WEAPON_SHOULDER and pieces[1].joint == Rig.WEAPON_ELBOW
@@ -619,10 +618,7 @@ func _check_sabre_pose() -> void:
 
 func _check_sealbreaker_pose() -> void:
 	var stage := Stage.new()
-	var pose := stage._rest_pose({"weapon": "sealbreaker"})
-	_check(pose.weapon_arm.y < -.4 and absf(pose.weapon_arm.z) < .03,
-		"Sealbreaker should lift at the elbow and keep the wrist aligned with the forearm")
-	for weapon in ["mace", "court_mace", "bellringer", "gatebreaker"]:
+	for weapon in ["mace", "court_mace", "bellringer", "gatebreaker", "sealbreaker", "vowblade"]:
 		_check(stage._rest_pose({"weapon": weapon}).weapon_arm.is_equal_approx(Vector3.ZERO),
 			"%s should retain its original resting arm" % weapon)
 	stage.free()
@@ -958,41 +954,6 @@ func _check_prepared_magic(data: RefCounted) -> void:
 	var fresh := Duel.new(data, fire, enemy, 42, 3)
 	_check(Duel.spell_charges(fresh.fighters[0], Duel.slot_action(0)) == 1, "A new fight should refresh all prepared slots")
 
-func _check_holdfast(data: RefCounted) -> void:
-	var stats: Dictionary = data.build_stats("weapon", 90)
-	stats.Magic = 20
-	var warded: Dictionary = data.fighter("Warden", stats, {
-		"weapon": "vowblade", "armor": {"chest": "crimson_vow_chest"}, "spells": ["holdfast"],
-	})
-	var rival: Dictionary = data.fighter("Rival", stats, {
-		"weapon": "vowblade", "spells": ["push", "pull"],
-	})
-	var push := Duel.new(data, warded, rival, 42, 2)
-	var initial := push.positions.duplicate()
-	push.act("cast_slot_0")
-	var ward_hit := push.act("cast_slot_0")
-	_check(ward_hit.get("held_ground", false) and push.positions == initial
-		and not push.fighters[0].holdfast and Duel.spell_charges(push.fighters[0], "cast_slot_0") == 0,
-		"Holdfast should absorb one push and the prepared slot should be spent")
-	var replay := Duel.new(data, warded, rival, 42, 2)
-	_check(replay.restore_history(["cast_slot_0", "cast_slot_0"]) and replay.fighters == push.fighters
-		and replay.positions == push.positions, "Holdfast and its break should replay from bout actions alone")
-
-	var pull := Duel.new(data, warded, rival, 42, 2)
-	pull.act("cast_slot_0")
-	pull.act("cast_slot_1")
-	_check(pull.distance() == 1 and pull.fighters[0].holdfast, "Pull should move the caster without using Holdfast")
-
-	var rules: Dictionary = data.rules.duplicate()
-	rules.merge({"base_hit": 1.0, "maximum_hit": 1.0, "power_hit_penalty": 0.0, "block_cap": 0.0}, true)
-	var edge := Duel.new(data, warded, rival, 42, 1, {"rules": rules})
-	edge.positions.assign([0, 1])
-	edge.act("cast_slot_0")
-	var strike := edge.act("power")
-	_check(strike.get("held_ground", false) and edge.positions[0] == 0 and not strike.get("ring_out", false)
-		and int(strike.damage) + int(strike.armor_hit) > 0,
-		"Holdfast should stop a power attack from ringing out the caster without negating damage")
-
 func _check_previous_save_version(data: RefCounted) -> void:
 	var run := Campaign.new(data)
 	var slot := int(Time.get_unix_time_from_system() * 1000000)
@@ -1189,8 +1150,10 @@ func _check_scouting(data: RefCounted) -> void:
 		campaign.settle(0)
 		_check(campaign.state.complete == (round_index == reliquary_rounds - 1), "Only Maera should complete the campaign")
 	var maera: Dictionary = data.generate_opponent(20, 4, 42, reliquary_rounds - 1)
-	_check(maera.loadout.weapon == "vowblade" and maera.loadout.armor.size() == data.SLOTS.size(),
-		"Maera should qualify for the reach weapon and a full set of armor")
+	var standard_gear: Dictionary = data.eligible_loadout(20, maera.stats, "weapon")
+	_check(maera.loadout.weapon == "vowblade" and maera.loadout.weapon == standard_gear.weapon
+		and maera.loadout.armor.size() == data.SLOTS.size(),
+		"Maera should receive the reach weapon and armor through the standard loadout selection")
 
 func _check_previous_arena_completion(data: RefCounted) -> void:
 	var legacy: Dictionary = data.profile.duplicate(true)
@@ -1962,15 +1925,6 @@ func _check_control_settings() -> void:
 	_check(ui.current_screen == "result", "The old Town key should stop navigating after a rebind")
 	_press_key(KEY_J)
 	_check(ui.current_screen == "town", "The new Town key should leave a regular result for town")
-	ui.game.state.stats.Magic = 80
-	ui.game.state.loadout.spells = ["fireball", "hellfire", "arc", "pocket_anvil", "red_rupture",
-		"magic_shield", "push", "pull", "ember_etching", "holdfast"]
-	ui.game.state.loadout.draught = "potion"
-	ui._open_bout(ui.game.start_bout(false, 43))
-	_check(ui.fight.hud.action_buttons.cast_slot_8.keycap.text == "0"
-		and ui.fight.hud.action_buttons.cast_slot_9.keycap.text == "-"
-		and ui.fight.hud.action_buttons.potion.keycap.text == "9",
-		"The full spell dock should keep both added keys and the potion key")
 	ui.free()
 	var reloaded = Game.instantiate()
 	root.add_child(reloaded)

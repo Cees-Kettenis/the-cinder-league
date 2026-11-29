@@ -72,14 +72,13 @@
         "style": "weapon",
         "tactics": "melee_hunter",
         "boss": true,
-        "weapon": "vowblade",
         "stats": {
           "Attack": 47,
-          "Strength": 38,
+          "Strength": 24,
           "Defence": 24,
           "Magic": 21,
           "Vitality": 36,
-          "Stamina": 24,
+          "Stamina": 38,
           "Charisma": 0
         }
       }

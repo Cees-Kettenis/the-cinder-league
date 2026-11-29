@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://derqqg52safua"
-path="res://.godot/imported/helmet.webp-30d71a26d52f0159ca2f1f33f42f7ab7.ctex"
+uid="uid://de660dwqoabyq"
+path="res://.godot/imported/shield.webp-ef28632585c1d759a36259c73ebdb131.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://content/gear/armor/crimson-vow/helmet.webp"
-dest_files=["res://.godot/imported/helmet.webp-30d71a26d52f0159ca2f1f33f42f7ab7.ctex"]
+source_file="res://content/gear/armor/crimson/shield.webp"
+dest_files=["res://.godot/imported/shield.webp-ef28632585c1d759a36259c73ebdb131.ctex"]
 
 [params]
 

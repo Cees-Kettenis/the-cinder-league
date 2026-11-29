@@ -39,7 +39,7 @@ In a regular bout, a spell cast from outside the weapon reach of a full-health r
 | Iron Court | Blue Hellfire hits harder at short range | Push doubles the distance to the rival, stopping at the arena edge |
 | Glass Crucible | Falling Ember strikes at long range | Pull brings the rival directly in front of you, one space away |
 | Suncrest Bastion | Pocket Anvil deals a heavy hit at medium range and costs the most stamina | Ember Etching adds damage to the next three landed weapon hits. Its two higher ranks unlock at 26 and 36 Magic |
-| Crimson Reliquary | Red Rupture hits hard within three spaces | Holdfast prevents one knockback from Push or a power attack. The strike still deals damage |
+| Crimson Reliquary | Red Rupture hits hard within three spaces | Holdfast absorbs up to 11 damage using the same rules as Magic Shield |
 
 Each fight allows one potion in a separate pouch. Drinking takes a turn. A **Health Potion** restores 12 HP plus half your Vitality, rounded down. An **Armor Potion** repairs 30% of the armor you started with, rounded up. Both stop at the missing amount. The pouch refills for the next fight.
 

@@ -60,7 +60,6 @@ const DEFAULT_KEYS := {
 	"battle_guard": KEY_A, "battle_sleep": KEY_S, "battle_taunt": KEY_D,
 	"battle_spell_1": KEY_1, "battle_spell_2": KEY_2, "battle_spell_3": KEY_3, "battle_spell_4": KEY_4,
 	"battle_spell_5": KEY_5, "battle_spell_6": KEY_6, "battle_spell_7": KEY_7, "battle_spell_8": KEY_8,
-	"battle_spell_9": KEY_0, "battle_spell_10": KEY_MINUS,
 	"battle_potion": KEY_9,
 }
 const NAVIGATION_CONTROLS := {
@@ -79,7 +78,6 @@ const BATTLE_SUPPLY_CONTROLS := {
 	"battle_spell_3": "Prepared spell 3", "battle_spell_4": "Prepared spell 4",
 	"battle_spell_5": "Prepared spell 5", "battle_spell_6": "Prepared spell 6",
 	"battle_spell_7": "Prepared spell 7", "battle_spell_8": "Prepared spell 8",
-	"battle_spell_9": "Prepared spell 9", "battle_spell_10": "Prepared spell 10",
 	"battle_potion": "Drink potion",
 }
 const SHOP_CONTROLS := {
@@ -809,7 +807,6 @@ func _key_name(action: String) -> String:
 		KEY_DELETE: return "Del"
 		KEY_ESCAPE: return "Esc"
 		KEY_BACKSPACE: return "⌫"
-		KEY_MINUS: return "-"
 	return OS.get_keycode_string(key_bindings[action])
 
 func _shortcut_caption(caption: String, action: String) -> String:
@@ -1991,7 +1988,6 @@ func _magic_effect(item: Dictionary) -> String:
 		return "Restores up to %d %s" % [Duel.potion_amount(data.rules, fighter), resource_name]
 	match item.get("effect", "damage"):
 		"shield": return "Absorbs %d damage" % item.power
-		"holdfast": return "Prevents the next knockback"
 		"push":
 			return "Doubles the gap up to the edge" if data.rules.distance_based_spell_movement else "Pushes up to %d spaces" % item.power
 		"pull":

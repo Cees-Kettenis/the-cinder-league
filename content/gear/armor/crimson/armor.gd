@@ -2,9 +2,6 @@ extends RefCounted
 
 const SUNCREST_ARM := preload("res://content/gear/armor/bastion/armor.gd").PARTS.chest.weapon_arm
 
-# The rival gauntlets are painted at a different angle and keep their own fit.
-const RIVAL_GAUNTLET_FIT := Transform2D(Vector2(.131041, .075029), Vector2(-.083476, .145794), Vector2(198.144837, -674.297603))
-
 const ITEMS := [
 	{"id": "crimson_vow_helmet", "name": "Crimson Vow helmet", "kind": "armor", "slot": "helmet", "level": 17, "price": 103, "minimum": 17, "armor": 18, "tier": 5, "order": 54},
 	{"id": "crimson_vow_pants", "name": "Crimson Vow greaves", "kind": "armor", "slot": "pants", "level": 17, "price": 106, "minimum": 17, "armor": 18, "tier": 5, "order": 55},
@@ -15,26 +12,26 @@ const ITEMS := [
 
 const PARTS := {
 	"chest": {
-		"texture": "res://content/gear/armor/crimson-vow/chest.webp",
+		"texture": "res://content/gear/armor/crimson/chest.webp",
 		"sleeve_tint": Color(.22, .16, .16),
 		"offset": Vector2(-212.000, -291.333),
 		"size": Vector2(375.333, 403.333),
 		# The plates follow Suncrest's shoulder, elbow, and closed-fist templates.
 		"weapon_arm": [
-			{"joint": SUNCREST_ARM[0].joint, "fit": SUNCREST_ARM[0].fit, "texture": "res://content/gear/armor/crimson-vow/upper-arm.webp"},
-			{"joint": SUNCREST_ARM[1].joint, "fit": SUNCREST_ARM[1].fit, "texture": "res://content/gear/armor/crimson-vow/forearm.webp"},
-			{"joint": SUNCREST_ARM[2].joint, "fit": SUNCREST_ARM[2].fit, "texture": "res://content/gear/armor/crimson-vow/gauntlet.webp"},
+			{"joint": SUNCREST_ARM[0].joint, "fit": SUNCREST_ARM[0].fit, "texture": "res://content/gear/armor/crimson/upper-arm.webp"},
+			{"joint": SUNCREST_ARM[1].joint, "fit": SUNCREST_ARM[1].fit, "texture": "res://content/gear/armor/crimson/forearm.webp"},
+			{"joint": SUNCREST_ARM[2].joint, "fit": SUNCREST_ARM[2].fit, "texture": "res://content/gear/armor/crimson/gauntlet.webp"},
 		],
 	},
 	"helmet": {
-		"texture": "res://content/gear/armor/crimson-vow/helmet.webp",
+		"texture": "res://content/gear/armor/crimson/helmet.webp",
 		# Seat the lower edge inside the raised collar.
 		"offset": Vector2(-118, -203),
 		"size": Vector2(232, 269),
 		"closed": true,
 	},
 	"pants": {
-		"texture": "res://content/gear/armor/crimson-vow/pants.webp",
+		"texture": "res://content/gear/armor/crimson/pants.webp",
 		# Sections map armor pixel rows onto the leg pose so the armor bends with the fighter.
 		"mesh": [
 			{"leg": 0, "rows": [
@@ -68,11 +65,11 @@ const PARTS := {
 		],
 	},
 	"shield": {
-		"texture": "res://content/gear/armor/crimson-vow/shield.webp",
+		"texture": "res://content/gear/armor/crimson/shield.webp",
 		"size": Vector2(263, 374),
 	},
 	"shoes": {
-		"texture": "res://content/gear/armor/crimson-vow/shoes.webp",
+		"texture": "res://content/gear/armor/crimson/shoes.webp",
 		# Fit the cuffs to the shins and shape the toes below the ankle.
 		"mesh": [
 			{"leg": 0, "rows": [

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bkm461tqn6m7v"
-path="res://.godot/imported/pants.webp-37b1686d62f9e2f2fef52da63587469d.ctex"
+uid="uid://c513a4bsv4mex"
+path="res://.godot/imported/forearm.webp-4cfae3541a26ec4eed1f81b2a5c53f43.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://content/gear/armor/crimson-vow/pants.webp"
-dest_files=["res://.godot/imported/pants.webp-37b1686d62f9e2f2fef52da63587469d.ctex"]
+source_file="res://content/gear/armor/crimson/forearm.webp"
+dest_files=["res://.godot/imported/forearm.webp-4cfae3541a26ec4eed1f81b2a5c53f43.ctex"]
 
 [params]
 
