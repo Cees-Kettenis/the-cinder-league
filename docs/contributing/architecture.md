@@ -16,6 +16,18 @@ See [Contributing](../../CONTRIBUTING.md) for setup and [Testing](testing.md) fo
 | [game/simulation/](../../game/simulation/) and [tools/](../../tools/) | Headless simulation, content checks, and desktop packaging |
 | [tests/playtest.gd](../../tests/playtest.gd) | Save, progression, battle, and UI regressions |
 
+## Screens, themes, and input
+
+The [screen controller](../../game/screens/cinder_league.gd) routes navigation and rebuilds the shared screen shell in `_page()`. Its `_status_bar()` keeps character level, gold, XP or tournament status, and the arena name in the same place across town, shops, the character sheet, and the arena lobby and face-off. Creation and level-up use the same shell with fewer actions. Change the shared header there.
+
+[ShopView](../../game/screens/shops/shop_view.gd) defines the arena palettes and shared styles for cards, buttons, and keycaps. The [character view](../../game/screens/character/character_view.gd) renders the character sheet, and the [arena view](../../game/screens/arena/arena_view.gd) renders lobby choices and the face-off comparison. The [fight scene](../../game/combat/fight_screen.tscn) has its own [battle HUD](../../game/combat/battle_hud.gd). After settlement, the screen controller adds the result announcement and reward bar to that scene.
+
+The screen controller owns shortcut defaults and saves custom bindings in `user://settings.cfg`. The first three shop tab bindings are shared by the Armory and Magic shop. Combat has its own binding context. The [fight controller](../../game/combat/fight_screen.gd) maps keys to the HUD buttons so keyboard and mouse follow the same action checks. Spell keys follow the order of prepared spells in the combat dock and stay assigned after a spell is spent.
+
+Pause and Settings share a popup that dims the scene, pauses the scene tree, and blocks fight input. The popup stays responsive while the game is paused. Closing it restores the previous pause state and releases the fight input block. [Stage](../../game/combat/stage.gd) drives the animation clocks for gear previews, town, and the arena. The [town](../../game/screens/town/town_ambience.gd) and [arena](../../game/screens/arena/arena_ambience.gd) ambience draw from those clocks, so the ambient motion freezes and resumes with the stage.
+
+In the Magic shop, the screen controller manages slot selection and confirmation in the Prepared loadout panel. The [campaign](../../game/campaign/campaign.gd) owns the purchase and save. Selecting a destination leaves the loadout and gold alone until confirmation. If saving a prepared spell fails, the campaign restores the previous slots and gold.
+
 ## Follow a turn
 
 ```mermaid

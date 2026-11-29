@@ -6,7 +6,25 @@ See [Install and run](../install.md) to play a published build.
 
 Select **Actions → Desktop release → Run workflow** and choose the branch to build. The job imports assets, runs the content and playtest checks, and exports Linux x86-64, Windows x86-64, and macOS Universal. Download the three packages and their SHA-256 checksums from the `cinder-league-desktop` artifact.
 
-The [release workflow](../../.github/workflows/release.yml) pins Godot and its export templates. A branch build uploads an artifact. A push of a matching `v*-alpha` tag publishes a prerelease after all exports pass. For a new release, set the intended numeric version in [project.godot](../../project.godot) and tag that commit with the same version, prefixed by `v` and suffixed by `-alpha`. For example, version `0.2` uses tag `v0.2-alpha`.
+The [release workflow](../../.github/workflows/release.yml) pins Godot and its export templates. A manually started build uploads an artifact for testing. Pushing a matching `v*-alpha` tag also runs the publish job, which verifies the checksums and publishes a GitHub prerelease after the build passes.
+
+## Publish an alpha with custom notes
+
+1. Set the numeric `config/version` in [project.godot](../../project.godot). Build and check that commit, then push it to GitHub. Use the same number in the tag, with a `v` prefix and an `-alpha` suffix. Version `0.2` used tag `v0.2-alpha`.
+2. Write the release notes and create a GitHub draft **before pushing the tag**. The workflow uses the draft's title and notes. If it finds no draft, it generates notes automatically.
+3. Push the tag from the commit you used for the draft. Watch **Actions → Desktop release** until the build and publish jobs pass.
+4. Open the public release and check that **Assets** contains all three packages and `SHA256SUMS.txt`. Download the files and run `sha256sum -c SHA256SUMS.txt` in that directory. Update the download links in the [README](../../README.md) and [install guide](../install.md) for the new alpha.
+
+With the GitHub CLI signed in, these commands illustrate steps 2 and 3 for a release commit at `HEAD` and notes in `release-notes.md`.
+
+```bash
+tag=v0.3-alpha
+release_commit=$(git rev-parse HEAD)
+gh release create "$tag" --draft --prerelease --target "$release_commit" \
+  --title "The Cinder League Alpha 0.3" --notes-file release-notes.md &&
+git tag -a "$tag" -m "The Cinder League Alpha 0.3" "$release_commit" &&
+git push origin "refs/tags/$tag"
+```
 
 ## Build locally on Linux
 

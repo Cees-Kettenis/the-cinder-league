@@ -38,7 +38,11 @@ Tournament practice is automatic when you run the game from the Godot editor or 
 | --- | --- |
 | Turn rules or AI | Replay the same recorded actions and verify legal moves, stamina, and outcomes. Compare before and after with fixed seeds to explain balance changes. |
 | Save data or catalog | Resume an unfinished bout from the current save version and check its turns, gear, and rewards. If the save version changes, verify that an earlier slot can be replaced. Inspect the new content in a packaged build when changing discovery or resource paths. |
-| Fight screen, HUD, art, or audio | Play a full bout in the game. Confirm that actions unlock after the response, meters update on impact, and the result appears once. Check both window modes if layout changed. |
+| Fight screen, HUD, art, or audio | Play a full bout with mouse and keyboard. Confirm that actions unlock after the response, meters update on impact, and the result appears once. Check both window modes if layout changed. |
+| Shared header or screen layout | Visit town, all three shops, the character sheet, and the arena lobby and face-off. Check that the header stays aligned and that XP gives way to the tournament status at the level cap. Check the level-up screen in a compact window and at 1080p. |
+| Shortcut bindings | Rebind a shared shop tab and a combat action in Settings. Check the new keycaps and behavior in the Armory, Magic shop, and a fight. Restart to check persistence, then restore defaults. Try a combat shortcut during the rival's turn to check that it cannot act early. |
+| Magic shop checkout | Fill the spell slots and choose another spell. Use the configured shop navigation keys to change the target slot. Cancel and check that gold and spells are unchanged. Repeat and confirm. Check that only the chosen slot changes and that the price is charged once. |
+| Pause or background animation | Open Settings over an active town animation, a spell preview, and an arena fight. Check that the backdrop dims, motion freezes, and underlying controls stay blocked. Close the popup and check that motion continues from the same point. If Settings was opened from Pause, return through **Resume**. |
 | Pages or screenshots | Preview the Markdown, follow the links, and check that the screenshots remain legible at README width. Keep screenshots under `docs/assets/`. |
 
 When a check fails, include the relevant save state or [scenario](simulator.md#reproduce-a-matchup), seed, arena, and Godot version in the report.
