@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cohoqll05sw0s"
-path="res://.godot/imported/shield.webp-ef995333f621a066d3fe68228f1716fa.ctex"
+uid="uid://c3b4fv6gmoy17"
+path="res://.godot/imported/open-helmet.webp-24f54a4bf8ee37453095e76a11d7691d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://content/arenas/suncrest-bastion/champion/shield.webp"
-dest_files=["res://.godot/imported/shield.webp-ef995333f621a066d3fe68228f1716fa.ctex"]
+source_file="res://content/gear/armor/quarry-watch/open-helmet.webp"
+dest_files=["res://.godot/imported/open-helmet.webp-24f54a4bf8ee37453095e76a11d7691d.ctex"]
 
 [params]
 

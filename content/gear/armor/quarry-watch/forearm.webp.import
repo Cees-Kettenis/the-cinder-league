@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cox5mowta1qcx"
-path="res://.godot/imported/chest.webp-c51d3956443bf090d23c1fa13e0ae3e5.ctex"
+uid="uid://bp8m6rs25gjer"
+path="res://.godot/imported/forearm.webp-5c8bdd095a7da9f4f959e9c095fe74bd.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://content/arenas/suncrest-bastion/champion/chest.webp"
-dest_files=["res://.godot/imported/chest.webp-c51d3956443bf090d23c1fa13e0ae3e5.ctex"]
+source_file="res://content/gear/armor/quarry-watch/forearm.webp"
+dest_files=["res://.godot/imported/forearm.webp-5c8bdd095a7da9f4f959e9c095fe74bd.ctex"]
 
 [params]
 

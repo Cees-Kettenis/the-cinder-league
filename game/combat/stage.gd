@@ -151,7 +151,8 @@ func set_rival(fighter: Dictionary, player_level: int, champion: Dictionary = {}
 			armor[slot] = champion.armor_family
 		rival_look = {
 			"armor": armor, "build": champion.build, "palette": 0,
-			"champion_armor": champion.armor_art, "champion_weapon": champion.weapon_art,
+			"champion_weapon": champion.weapon_art,
+			"stance": champion.get("stance", {}), "tint": champion.get("armor_tint", Color.WHITE),
 		}
 
 func _spell_preview_casting() -> bool:
@@ -518,14 +519,23 @@ func _portrait_height() -> float:
 func _weapon_rotation(gear: Dictionary) -> float:
 	return Content.weapon_art(gear.get("weapon", "")).get("rotation", 0.0)
 
-func _rest_hand(gear: Dictionary) -> Vector3:
+func _rest_hand(gear: Dictionary, look: Dictionary = {}) -> Vector3:
+	var stance: Dictionary = look.get("stance", {})
+	if stance.has("weapon_hand"):
+		return stance.weapon_hand
 	var wrist: Vector2 = Rig.PIVOTS[Rig.WEAPON_WRIST]
 	return Content.weapon_art(gear.get("weapon", "")).get("rest_hand", Vector3(wrist.x, wrist.y, 0.0))
 
-func _rest_pose(gear: Dictionary) -> Rig.Pose:
+func _rest_pose(gear: Dictionary, look: Dictionary = {}) -> Rig.Pose:
 	var pose := Rig.Pose.new()
-	var hand := _rest_hand(gear)
+	var hand := _rest_hand(gear, look)
 	pose.weapon_arm = Rig.aim_weapon_arm(Vector2(hand.x, hand.y), hand.z)
+	var stance: Dictionary = look.get("stance", {})
+	pose.off_arm = stance.get("shield_arm", Vector3.ZERO)
+	if stance.has("feet"):
+		var feet: Vector2 = stance.feet
+		pose.rear_leg = Rig.walk_leg(0, Vector2(feet.x, 0), 0.0)
+		pose.lead_leg = Rig.walk_leg(1, Vector2(feet.y, 0), 0.0)
 	return pose
 
 func _avatar(feet: Vector2, height: float, gear: Dictionary, facing_left: bool, skin_index: int = 0, hair_index: int = 0,
@@ -537,7 +547,7 @@ func _avatar(feet: Vector2, height: float, gear: Dictionary, facing_left: bool, 
 	var scale_value := height / 1024.0
 	var width := scale_value * clampf(float(look.get("build", 100)) / 100.0, .85, 1.2)
 	var body := Transform2D(-root_tilt if facing_left else root_tilt, feet).scaled_local(Vector2(-width if facing_left else width, scale_value))
-	var rig_pose := _rest_pose(gear) if pose == null else pose
+	var rig_pose := _rest_pose(gear, look) if pose == null else pose
 	var bones := Rig.transforms(rig_pose)
 	var hand := body * bones[Rig.WEAPON_WRIST]
 	var grip := hand.translated_local(Rig.local(Rig.GRIP))
@@ -567,7 +577,7 @@ func _avatar(feet: Vector2, height: float, gear: Dictionary, facing_left: bool, 
 	points.hand = hand * Rig.local(Rig.GRIP)
 	points.weapon_tip = tip
 	points.chest = body * bones[Rig.SPINE] * Rig.local(Vector2(577, 606))
-	points.shield = body * bones[Rig.OFF_WRIST] * SHIELD_CENTER
+	points.shield = body * bones[Rig.OFF_WRIST] * Armor.shield_center(_armor_piece(armor, look, "shield"))
 	points.has_shield = not str(gear.get("armor", {}).get("shield", "")).is_empty()
 	points.neck = body * bones[Rig.NECK] * Rig.local(Rig.NECK_CUT)
 	points.elbow = body * bones[Rig.WEAPON_ELBOW] * Rig.local(Rig.ARM_CUT)
@@ -582,14 +592,6 @@ func _armor_piece(armor: Dictionary, look: Dictionary, slot: String) -> Dictiona
 		return {}
 	# The rival look changes the art only for slots equipped in the duel loadout.
 	var design: String = look.get("armor", {}).get(slot, "")
-	var champion_part: Dictionary = look.get("champion_armor", {}).get(slot, {})
-	if not champion_part.is_empty():
-		var path: String = champion_part.texture
-		if not _armor_pieces.has(path):
-			var part: Dictionary = Content.armor_parts(design).get(slot, {}).duplicate()
-			part.merge(champion_part, true)
-			_armor_pieces[path] = Armor.load_piece(part)
-		return _armor_pieces[path]
 	var key := id if design.is_empty() else design + ":" + slot
 	if not _armor_pieces.has(key):
 		_armor_pieces[key] = Armor.equipped(_item(id)) if design.is_empty() else Armor.rival_piece(slot, design)
@@ -597,7 +599,7 @@ func _armor_piece(armor: Dictionary, look: Dictionary, slot: String) -> Dictiona
 
 func _armor_tint(look: Dictionary, tint: Color) -> Color:
 	var palette := clampi(int(look.get("palette", 0)), 0, RIVAL_PALETTES.size() - 1)
-	return RIVAL_PALETTES[palette] * tint
+	return look.get("tint", RIVAL_PALETTES[palette]) * tint
 
 func _draw_armor(armor: Dictionary, look: Dictionary, body: Transform2D, bones: Array[Transform2D], headless: bool,
 		tint: Color, ward: float, rigid_feet: bool) -> void:
@@ -609,7 +611,7 @@ func _draw_armor(armor: Dictionary, look: Dictionary, body: Transform2D, bones: 
 		if slot == "shield" and ward > 0.0:
 			Armor.draw(self, piece, slot, bones, Color(tint, tint.a * (1.0 - ward)))
 			var shield_size: Vector2 = piece.get("size", Vector2(230, 365))
-			MagicEffects.ward(self, SHIELD_CENTER, shield_size.y * 1.12, ward)
+			MagicEffects.ward(self, Armor.shield_center(piece), shield_size.y * 1.12, ward)
 		else:
 			Armor.draw(self, piece, slot, bones, tint, rigid_feet)
 
@@ -845,8 +847,9 @@ func _draw_fighter(feet: Vector2, height: float, loadout: Dictionary, index: int
 	var hair_index := hair if index == 0 else rival_hair
 	var facing_left := index == 1
 	var direction := -1.0 if facing_left else 1.0
-	var pose := _rest_pose(loadout)
-	var rest_hand := _rest_hand(loadout)
+	var look := rival_look if facing_left else {}
+	var pose := _rest_pose(loadout, look)
+	var rest_hand := _rest_hand(loadout, look)
 	var grip_angle := _weapon_rotation(loadout)
 	var root_tilt := 0.0
 	var pulse := sin(phase * PI)
@@ -871,7 +874,7 @@ func _draw_fighter(feet: Vector2, height: float, loadout: Dictionary, index: int
 		pose.head = -.018 * breath
 		if not striking:
 			pose.weapon_arm.y += .025 * breath
-		pose.off_arm.x = -.024 * breath
+		pose.off_arm.x -= .024 * breath
 	if result_winner == index:
 		_victory_pose(pose, rest_hand, grip_angle)
 	elif actor == index and phase < 1:
@@ -1039,7 +1042,7 @@ func _draw_fighter(feet: Vector2, height: float, loadout: Dictionary, index: int
 			ward = maxf(ward, smoothstep(.26, .98, approach))
 		elif event.get("enchant_used", false) and enchantments[index] == 0:
 			etching = .82 * (1.0 - smoothstep(.04, .62, recovery))
-	return _avatar(feet, height, loadout, facing_left, skin_index, hair_index, pose, rival_look if facing_left else {},
+	return _avatar(feet, height, loadout, facing_left, skin_index, hair_index, pose, look,
 		root_tilt, striking or result_winner == index or yielding, skin_part, tint, etching, etching_ranks[index], ward)
 
 func _victory_pose(pose: Rig.Pose, rest_hand: Vector3, grip_angle: float) -> void:
@@ -1049,7 +1052,7 @@ func _victory_pose(pose: Rig.Pose, rest_hand: Vector3, grip_angle: float) -> voi
 	var salute := Vector2(799 - cheer * 13.0, 304 - cheer * 28.0)
 	pose.weapon_arm = Rig.aim_weapon_arm(wrist.lerp(salute, raise_weapon),
 		lerpf(rest_hand.z, -.74 - .14 * cheer - grip_angle, raise_weapon))
-	pose.off_arm = Vector3(.22, .09, -.12) * raise_weapon
+	pose.off_arm = pose.off_arm.lerp(Vector3(.22, .09, -.12), raise_weapon)
 	pose.spine += -.055 * raise_weapon
 	pose.head -= (.14 + .07 * cheer) * raise_weapon
 

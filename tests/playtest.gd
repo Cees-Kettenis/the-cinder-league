@@ -1777,6 +1777,12 @@ func _check_champion_presentation() -> void:
 		_check(ui.fight.stage.rival_look.get("champion_weapon", {}) == champion.weapon_art
 			and ui.fight.bout.fighters[1].loadout == rival.loadout,
 			"Signature gear should draw over the original combat loadout")
+		var fitted_set := Content.armor_parts(champion.armor_family)
+		var stage: Stage = ui.fight.stage
+		for slot in Data.SLOTS:
+			var part := stage._armor_piece(rival.loadout.armor, stage.rival_look, slot)
+			_check(not part.is_empty() and part.texture.resource_path == fitted_set[slot].texture,
+				"%s should use the fitted %s from their own set" % [rival.name, slot])
 	ui.free()
 
 func _check_display_settings() -> void:

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://sfsl81hfshji"
-path="res://.godot/imported/helmet.webp-99aa179909e5cb9a12bf8ee7b239c01e.ctex"
+uid="uid://dpppchtakrapr"
+path="res://.godot/imported/guard-shield.webp-8347efa82373cf6d9b00a25c98bc442c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://content/arenas/glass-crucible/champion/helmet.webp"
-dest_files=["res://.godot/imported/helmet.webp-99aa179909e5cb9a12bf8ee7b239c01e.ctex"]
+source_file="res://content/gear/armor/quarry-watch/guard-shield.webp"
+dest_files=["res://.godot/imported/guard-shield.webp-8347efa82373cf6d9b00a25c98bc442c.ctex"]
 
 [params]
 

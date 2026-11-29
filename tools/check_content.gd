@@ -20,8 +20,8 @@ func _initialize() -> void:
 		_require_resource(arena.music, "AudioStream")
 		var champion: Dictionary = Content.champion(index, data.arenas[index].tournament.back().name)
 		if not champion.is_empty():
-			for part in champion.armor_art.values():
-				_require_resource(part.texture, "Texture2D")
+			if not Content.armor_parts(champion.armor_family).has_all(data.SLOTS):
+				_errors.append("Incomplete armor set for " + champion.name)
 			_check_weapon_art(champion.weapon_art)
 			_require_resource(champion.entrance, "AudioStream")
 			_require_resource(champion.music, "AudioStream")
