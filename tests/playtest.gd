@@ -39,6 +39,7 @@ func _run() -> void:
 	_check_arena_view(data)
 	_check_fighter_rig()
 	_check_sabre_pose()
+	_check_sealbreaker_pose()
 	_check_rival_weapon_art(data)
 	_check_armor_sprites(data)
 	_check_hit_feedback()
@@ -614,6 +615,16 @@ func _check_sabre_pose() -> void:
 			Vector3(825, 672, 1.48), Vector3(63, -61, 0), recovery, recovery, recovery,
 			stage._rest_hand({"weapon": "glass_sabre"}), grip_angle)
 		_check(arm.is_equal_approx(pose.weapon_arm), "The swing should start and finish at the sabre's upright grip")
+	stage.free()
+
+func _check_sealbreaker_pose() -> void:
+	var stage := Stage.new()
+	var pose := stage._rest_pose({"weapon": "sealbreaker"})
+	_check(pose.weapon_arm.y < -.4 and absf(pose.weapon_arm.z) < .03,
+		"Sealbreaker should lift at the elbow and keep the wrist aligned with the forearm")
+	for weapon in ["mace", "court_mace", "bellringer", "gatebreaker"]:
+		_check(stage._rest_pose({"weapon": weapon}).weapon_arm.is_equal_approx(Vector3.ZERO),
+			"%s should retain its original resting arm" % weapon)
 	stage.free()
 
 func _check_rival_weapon_art(data: RefCounted) -> void:
