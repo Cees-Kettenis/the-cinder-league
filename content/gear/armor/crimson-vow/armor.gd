@@ -24,7 +24,8 @@ const PARTS := {
 			{"joint": Rig.WEAPON_ELBOW, "texture": "res://content/gear/armor/crimson-vow/forearm.webp",
 				"fit": Transform2D(Vector2(0.190782, -0.044229), Vector2(-0.048989, 0.263995), Vector2(77.248667, -672.746667))},
 			{"joint": Rig.WEAPON_WRIST, "texture": "res://content/gear/armor/crimson-vow/gauntlet.webp",
-				"fit": Transform2D(Vector2(.151, 0), Vector2(0, .168), Vector2(161, -648))},
+				# Align the painted cuff with the bracer, pivoting around the grip inside the fist.
+				"fit": Transform2D(Vector2(.131041, .075029), Vector2(-.083476, .145794), Vector2(198.144837, -674.297603))},
 		],
 	},
 	"helmet": {
