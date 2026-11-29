@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c513a4bsv4mex"
-path="res://.godot/imported/forearm.webp-87646794b760d1b7f2291e470f8154d8.ctex"
+uid="uid://dd2abo1qml0ja"
+path="res://.godot/imported/gauntlet.webp-f7543f904344481b27f079c8b9b23aaa.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://content/gear/armor/crimson-vow/forearm.webp"
-dest_files=["res://.godot/imported/forearm.webp-87646794b760d1b7f2291e470f8154d8.ctex"]
+source_file="res://content/gear/armor/crimson/gauntlet.webp"
+dest_files=["res://.godot/imported/gauntlet.webp-f7543f904344481b27f079c8b9b23aaa.ctex"]
 
 [params]
 

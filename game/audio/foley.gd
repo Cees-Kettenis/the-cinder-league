@@ -24,7 +24,6 @@ const CLIPS := {
 	"dawnbolt": preload("res://content/spells/dawnbolt/cast.wav"),
 	"sunseal": preload("res://content/spells/sunseal/cast.wav"),
 	"red-rupture": preload("res://content/spells/red-rupture/cast.wav"),
-	"holdfast": preload("res://content/spells/holdfast/cast.wav"),
 	"buy": preload("res://game/audio/sfx/ui/buy.wav"),
 	"equip": preload("res://game/audio/sfx/ui/equip.wav"),
 	"shop_bell": preload("res://game/audio/sfx/ui/shop-bell.wav"),
@@ -96,7 +95,7 @@ func _play_on(player: AudioStreamPlayer, cue: String, pitch: float) -> void:
 
 func cast(art_index: int, utility: String = "") -> void:
 	if not utility.is_empty():
-		play({"shield": "guard", "push": "leap", "pull": "lightning", "enchant": "equip", "holdfast": "holdfast"}.get(utility, ""))
+		play({"shield": "guard", "push": "leap", "pull": "lightning", "enchant": "equip"}.get(utility, ""))
 		return
 	if art_index >= 0 and art_index < SPELLS.size():
 		play(SPELLS[art_index])

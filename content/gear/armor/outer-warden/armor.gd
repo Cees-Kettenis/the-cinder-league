@@ -1,7 +1,6 @@
 extends RefCounted
 
-const Crimson = preload("res://content/gear/armor/crimson-vow/armor.gd")
-const BASE = Crimson.PARTS
+const BASE = preload("res://content/gear/armor/crimson/armor.gd").PARTS
 const ASSETS := "res://content/gear/armor/outer-warden/"
 
 # Each set uses the same rig attachment points. The fit follows the articulated sleeve.
@@ -13,7 +12,7 @@ const PARTS := {
 		"weapon_arm": [
 			{"joint": BASE.chest.weapon_arm[0].joint, "fit": BASE.chest.weapon_arm[0].fit, "texture": ASSETS + "upper-arm.webp"},
 			{"joint": BASE.chest.weapon_arm[1].joint, "fit": BASE.chest.weapon_arm[1].fit, "texture": ASSETS + "forearm.webp"},
-			{"joint": BASE.chest.weapon_arm[2].joint, "fit": Crimson.RIVAL_GAUNTLET_FIT, "texture": ASSETS + "gauntlet.webp"},
+			{"joint": BASE.chest.weapon_arm[2].joint, "fit": BASE.chest.weapon_arm[2].fit, "texture": ASSETS + "gauntlet.webp"},
 		],
 	},
 	"pants": {"texture": ASSETS + "pants.webp", "mesh": BASE.pants.mesh},

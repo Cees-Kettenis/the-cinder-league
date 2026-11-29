@@ -160,7 +160,7 @@ func load_profile(path: String = DEFAULT_FILE) -> String:
 		if item.has("retired") and not item.retired is bool:
 			return "Invalid retired flag: " + item.id
 		if item.has("effect"):
-			var effects := ["damage", "shield", "push", "pull", "holdfast"] if item.kind == "spell" else ["enchant"]
+			var effects := ["damage", "shield", "push", "pull"] if item.kind == "spell" else ["enchant"]
 			if item.kind not in ["spell", "enchant"] or item.effect not in effects:
 				return "Invalid spell effect: " + item.id
 			if item.effect != "damage" and (not item.get("power") is float or item.power < 1 or item.power != floor(item.power)):
@@ -228,11 +228,6 @@ func load_profile(path: String = DEFAULT_FILE) -> String:
 						var value = entry.stats.get(stat)
 						if not value is float or value < 0 or value != floor(value):
 							return "Champion stats must be non-negative whole numbers."
-				if entry.has("weapon"):
-					var weapon: Dictionary = items.get(entry.weapon, {})
-					if (not entry.has("stats") or weapon.get("kind") != "weapon"
-							or not lock_reason({"level": arena.cap, "stats": entry.stats}, weapon).is_empty()):
-						return "A fixed champion weapon must be available to that champion."
 				if field == "opponents":
 					var minimum = entry.get("minimum_level", 1.0)
 					if not minimum is float or minimum < 1 or minimum > arena.cap or minimum != floor(minimum):
@@ -374,7 +369,7 @@ func _prepared_loadout(loadout: Dictionary, level: int, stats: Dictionary, style
 			# Leave room for control and defense when there are more damage spells than slots.
 			while not damage.is_empty() and prepared.size() < spell_slots(int(stats.Magic)) - 2:
 				prepared.append(damage.pop_front().id)
-	for effect in (["push", "shield", "enchant", "pull", "holdfast"] if mage else ["enchant", "shield", "pull", "holdfast", "push"]):
+	for effect in (["push", "shield", "enchant", "pull"] if mage else ["enchant", "shield", "pull", "push"]):
 		var utility := _spell_options(level, stats, effect)
 		if not utility.is_empty():
 			prepared.append(utility[0].id)
@@ -466,8 +461,6 @@ func opponent(definition: Dictionary, level: int, arena: int, random: RandomNumb
 			stats[stat] -= moved
 			stats.Stamina += moved
 	var loadout := eligible_loadout(level, stats, definition.style, int(definition.get("armor_level", -1)))
-	if definition.has("weapon"):
-		loadout.weapon = definition.weapon
 	if level == 1 and not definition.get("boss", false):
 		loadout.weapon = rules.starter_weapon
 	if level < arenas[arena].opponent_gear_level and not definition.get("boss", false):

@@ -17,7 +17,7 @@ content/arenas/your-arena/
 3. Add regular `opponents` and ordered `tournament` rounds. Include a regular rival available at the opening level. Each opponent has a `name` and a `style`. Use `point_multiplier` for a deliberate change in difficulty and `tactics` when a build should fight with a different strategy. Mark the champion with `boss: true`. Champions can specify a complete `stats` allocation.
 4. Add the two backdrops and the fight track with the filenames above. Use the same composition and crop for both backdrops. The compact version is up to 1280 pixels wide and is used when the window’s longest edge is 1366 pixels or less. Larger windows use the full-size artwork, scaled to fit.
 
-The content catalog discovers the folder by convention. The arena file holds its own enemies and progression values, and shared move rules live in [the balance file](../../content/balance.json).
+The content catalog discovers the folder by convention. The arena file holds its own enemies and progression values. Build each league with the existing gear, spell effects, and fighter rig. Shared move rules live in [the balance file](../../content/balance.json).
 
 For background movement, add an optional `ambience.gd` beside the backdrops. The [Glass Crucible layout](../../content/arenas/glass-crucible/ambience.gd) shows how to place cloth, flames, lamp glows, and spectator routes using coordinates measured on the painting at 1,000 pixels wide. Keep cloth rectangles inside the fabric and set walkway endpoints along the top of a railing. Check the anchors in the arena lobby and with the fight camera panned to each side.
 
@@ -29,7 +29,7 @@ The [Crimson Reliquary](../../content/arenas/crimson-reliquary/) also uses `SMOK
 
 Use [Suncrest Bastion’s champion](../../content/arenas/suncrest-bastion/champion/champion.gd) as a template. Put the champion’s presentation in the arena’s `champion/` folder. Match the name in the tournament roster and keep the epithet separate. Write a short paragraph of lore for the face-off and a scouting tip for the expanded stats.
 
-Keep the champion’s combat gear in the roster. A champion with fixed `stats` can set `weapon` to a shop weapon ID that meets the champion's level and Strength requirements. In `champion.gd`, select a complete armor family from [the gear catalog](../../content/gear/armor/) and set the signature weapon’s grip and striking point. A dedicated family such as [Quarry Watch](../../content/gear/armor/quarry-watch/armor.gd) uses the same joints and meshes as other armor. Add a one-shot `entrance.ogg` for the face-off and a `fight.ogg` with its loop offset set after the opening phrase. Check the full set in the face-off and during movement, strikes, and guards.
+The standard loadout selector equips champions from their roster style, level, and stats. Set those values so the champion qualifies for the weapon and armor that match their artwork. In `champion.gd`, select a complete armor family from [the gear catalog](../../content/gear/armor/) and set the signature weapon’s grip and striking point. A dedicated family such as [Quarry Watch](../../content/gear/armor/quarry-watch/armor.gd) uses the same joints and meshes as other armor. Add a one-shot `entrance.ogg` for the face-off and a `fight.ogg` with its loop offset set after the opening phrase. Check the full set in the face-off and during movement, strikes, and guards.
 
 ## Add gear
 

@@ -71,8 +71,7 @@ Each of the three slots saves separately and records resolved turns, so **Contin
 | **↓ / ↑** | Leap back or forward. |
 | **Q / W / E** | Quick, normal, or power attack. **W** becomes Lunge at the right distance. |
 | **A / S / D** | Guard, sleep, or taunt. |
-| **1–8 / 0 / -** | Cast a prepared spell in dock order. Use **0** and **-** for the ninth and tenth spells. |
-| **9** | Drink your equipped potion. |
+| **1–8 / 9** | Cast a prepared spell in dock order or drink your equipped potion with **9**. |
 
 Open **Settings** to rebind keys or switch between Windowed and Fullscreen. The audio controls in Settings let you adjust title music, town music, venue music, and game sounds separately.
 

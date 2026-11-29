@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://du11vashl623x"
-path="res://.godot/imported/chest.webp-4cc099dce8a40bc7ec3006c40c0d844d.ctex"
+path="res://.godot/imported/chest.webp-fa2e62eb441b3e274dee963f853316e6.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://content/gear/armor/crimson-vow/chest.webp"
-dest_files=["res://.godot/imported/chest.webp-4cc099dce8a40bc7ec3006c40c0d844d.ctex"]
+source_file="res://content/gear/armor/crimson/chest.webp"
+dest_files=["res://.godot/imported/chest.webp-fa2e62eb441b3e274dee963f853316e6.ctex"]
 
 [params]
 

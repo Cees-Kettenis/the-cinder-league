@@ -17,13 +17,6 @@ static func ward(canvas: CanvasItem, center: Vector2, extent: float, alpha: floa
 	canvas.draw_texture_rect(texture, Rect2(center - size * .58, size * 1.16), false, Color("#74cfff", alpha * .28))
 	canvas.draw_texture_rect(texture, Rect2(center - size * .5, size), false, Color(Color.WHITE, alpha))
 
-static func holdfast(canvas: CanvasItem, feet: Vector2, height: float, alpha: float) -> void:
-	var center := feet + Vector2(0, height * .015)
-	canvas.draw_set_transform(center, 0.0, Vector2(1, .29))
-	canvas.draw_arc(Vector2.ZERO, height * .30, 0, TAU, 40, Color("#ffbb78", alpha), 2.0, true)
-	canvas.draw_set_transform(Vector2.ZERO)
-	_sprite(canvas, Content.MAGIC_ICONS.holdfast, center, height * .28, 1.0, alpha, Vector2(.5, .78))
-
 static func ward_break(canvas: CanvasItem, center: Vector2, height: float, facing: float, phase: float) -> void:
 	var scatter := smoothstep(0.0, .70, phase)
 	var alpha := 1.0 - scatter

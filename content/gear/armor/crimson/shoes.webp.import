@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dne86loe2c44v"
-path="res://.godot/imported/upper-arm.webp-491f9f4db157b0925aac4402e8723c7a.ctex"
+uid="uid://bn3m7s4oj3wyf"
+path="res://.godot/imported/shoes.webp-72b0b90acfc2ac56d4ef04e57568415f.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://content/gear/armor/crimson-vow/upper-arm.webp"
-dest_files=["res://.godot/imported/upper-arm.webp-491f9f4db157b0925aac4402e8723c7a.ctex"]
+source_file="res://content/gear/armor/crimson/shoes.webp"
+dest_files=["res://.godot/imported/shoes.webp-72b0b90acfc2ac56d4ef04e57568415f.ctex"]
 
 [params]
 

@@ -85,7 +85,6 @@ var preview_spell_effect := "damage"
 var preview_spell_power := 0
 var preview_etching_rank := 1
 var wards: Array = [0, 0]
-var braced: Array = [false, false]
 var enchantments: Array = [0, 0]
 var etching_ranks: Array[int] = [1, 1]
 var full_arena := false
@@ -333,9 +332,6 @@ func _draw() -> void:
 				pose = _rest_pose(left_loadout)
 				etching = .65 if preview_spell_effect == "enchant" else 0.0
 				ward = .72 if preview_spell_effect == "shield" else 0.0
-			if preview_spell_effect == "holdfast":
-				var strength := .70 if resting else smoothstep(.24, .55, phase)
-				MagicEffects.holdfast(self, Vector2(caster_x, feet_y), caster_height, strength)
 			var fighter := _avatar(Vector2(caster_x, feet_y), caster_height, left_loadout, false, skin, hair,
 				pose, {}, 0.0, false, Rig.SkinPart.WHOLE, Color.WHITE, etching, preview_etching_rank, ward)
 			if resting:
@@ -350,7 +346,7 @@ func _draw() -> void:
 				elif spell_art == FALLING_EMBER_ART:
 					target.y = feet_y - caster_height * .55
 				_draw_spell(fighter.hand, target, height, spell_art, phase, 1.0)
-			elif preview_spell_effect not in ["shield", "holdfast"]:
+			elif preview_spell_effect != "shield":
 				var approach := minf(1.0, phase / .51)
 				var recovery := maxf(0.0, (phase - .51) / .49)
 				var destination := target - Vector2(0, height * .26)
@@ -790,8 +786,6 @@ func _draw_battle() -> void:
 		var ash_fade := smoothstep(.17, .62, recovery) if index == 1 - side and finisher == "ash" else 0.0
 		draw_circle(Vector2.ZERO, shadow_radius, Color(0.08, 0.07, 0.055, .26 * (1.0 - ash_fade)))
 		draw_set_transform(Vector2.ZERO)
-		if braced[index]:
-			MagicEffects.holdfast(self, foot, height, .65 + .12 * sin(idle_time * 4.0))
 	if animating and (action in Duel.MOVEMENT or action == "lunge") and elapsed >= impact_time:
 		_draw_dust(feet[side], height, recovery)
 	if stagger > 0.0:
@@ -842,17 +836,13 @@ func _draw_battle() -> void:
 				var color := Color("#7cbeff") if attack_art == 3 else Color("#ffd795")
 				draw_arc(caster.hand, height * (.07 + .06 * charge), approach * TAU, approach * TAU + PI * 1.65,
 					24, Color(color, charge), 3.0, true)
-		elif utility == "holdfast" and elapsed < impact_time:
-			MagicEffects.holdfast(self, feet[side], height, smoothstep(.28, 1.0, approach) * .7)
-		elif utility not in ["shield", "holdfast"] and defender != null:
+		elif utility != "shield" and defender != null:
 			MagicEffects.cast(self, utility, caster.hand, defender.chest, height, approach, recovery, direction, etching_ranks[side])
 	if animating and elapsed >= impact_time:
 		var contact_offset: float = (previous_positions[1 - side] - visible_positions[1 - side]) * view.x.x if pushed else 0.0
 		_draw_impact(feet, points[1 - side], height, side, recovery, contact_offset, view)
 		if event.has("shield_absorbed") and points[1 - side] != null:
 			MagicEffects.ward_break(self, points[1 - side].shield, height, -1.0 if side == 0 else 1.0, recovery)
-		if event.get("held_ground", false):
-			MagicEffects.burst(self, feet[1 - side], height * .63, recovery, Color("#ffad6a"))
 		if event.get("enchant_used", false) and points[1 - side] != null:
 			var rank := etching_ranks[side]
 			MagicEffects.burst(self, points[1 - side].chest, height * (.55 + rank * .13), recovery, MagicEffects.ETCHING_COLORS[rank - 1])

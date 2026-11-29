@@ -282,12 +282,12 @@
 	  "minimum": 4,
 	  "damage": 0,
 	  "reach": 0,
-	  "energy": 5,
+	  "energy": 4,
 	  "uses": 1,
 	  "art": 0,
 	  "order": 59,
-	  "effect": "holdfast",
-	  "power": 1
+	  "effect": "shield",
+	  "power": 11
 	},
 	{
 	  "id": "potion",
