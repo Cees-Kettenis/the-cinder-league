@@ -18,7 +18,7 @@ const PARTS := {
 		"size": Vector2(374.667, 407.333),
 		# Map the sleeve and plate textures onto shoulder, elbow, and wrist joints.
 		"weapon_arm": [
-			{"joint": Rig.WEAPON_SHOULDER, "texture": "res://content/gear/armor/court/upper-arm.webp",
+			{"joint": Rig.WEAPON_SHOULDER, "under_pauldron": true, "texture": "res://content/gear/armor/court/upper-arm.webp",
 				"fit": Transform2D(Vector2(0.164614, -0.007216), Vector2(0.024002, 0.104535), Vector2(53.672667, -711.388667))},
 			{"joint": Rig.WEAPON_ELBOW, "texture": "res://content/gear/armor/court/forearm.webp",
 				"fit": Transform2D(Vector2(0.187365, -0.045244), Vector2(-0.045867, 0.257596), Vector2(79.674000, -679.568667))},

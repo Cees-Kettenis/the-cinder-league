@@ -46,8 +46,11 @@ static func draw_shield_arm(canvas: CanvasItem, chest: Dictionary, body: Transfo
 		canvas.draw_texture(piece.texture, Vector2.ZERO, tint)
 
 static func draw_weapon_arm(canvas: CanvasItem, chest: Dictionary, body: Transform2D,
-		bones: Array[Transform2D], tint: Color, skin_part: Rig.SkinPart = Rig.SkinPart.WHOLE) -> void:
+		bones: Array[Transform2D], tint: Color, skin_part: Rig.SkinPart = Rig.SkinPart.WHOLE,
+		under_chest: bool = false) -> void:
 	for piece in chest.get("weapon_arm", []):
+		if skin_part != Rig.SkinPart.ARM_ONLY and piece.get("under_pauldron", false) != under_chest:
+			continue
 		var joint: int = piece.joint
 		var texture: Texture2D = piece.texture
 		var fit: Transform2D = piece.fit

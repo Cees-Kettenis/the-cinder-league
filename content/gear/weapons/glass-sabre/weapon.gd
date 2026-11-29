@@ -22,8 +22,6 @@ const PLAYER := {
 	"grip": Vector2(249, 786),
 	"tip": Vector2(1480, 50),
 	"scale": .29,
-	"rest_hand": Vector3(815, 515, 0),
-	"rotation": -PI / 3.0,
 }
 
 # The renderer aligns these two points to the same hand and strike contact as the player sprite.

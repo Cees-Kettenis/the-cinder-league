@@ -40,6 +40,11 @@ const FIRE_EDGES := {0: Color("#ff5025"), 2: Color("#ff662b"), 3: Color("#366fea
 const STRIKE_COLORS := {"quick": Color("#7ee8ff"), "attack": Color("#ffca6e"),
 	"power": Color("#ff9156"), "lunge": Color("#a5eaff")}
 const STRIKE_RELEASE := {"quick": .57, "attack": .73, "power": .83, "lunge": .76}
+# Resting wrist position and angle in the rig's source coordinates.
+const BLADE_REST_HAND := Vector3(815, 515, 0)
+const BLUNT_REST_HAND := Vector3(799, 655, .10)
+# Shaft angle relative to the fist, before the wrist turns.
+const BLUNT_GRIP_ANGLE := deg_to_rad(-49.0)
 const SWING_TRACE_TIME := .10
 const SPACE_PER_FIGHTER_HEIGHT := .37
 const ARENA_MARGIN := 2.1
@@ -496,6 +501,8 @@ func _draw_arena_backdrop(pan: float, vertical: float = .50) -> void:
 
 # Live previews use the catalog. A saved bout uses the equipment recorded when it began.
 func _item(id: String) -> Dictionary:
+	if id.is_empty():
+		return {}
 	var catalog: Dictionary = data.items if bout_items.is_empty() else bout_items
 	return catalog.get(id, {})
 
@@ -518,14 +525,25 @@ func _portrait_height() -> float:
 	return minf(height, size.y * .92 * 1024.0 / -top)
 
 func _weapon_rotation(gear: Dictionary) -> float:
-	return Content.weapon_art(gear.get("weapon", "")).get("rotation", 0.0)
+	var weapon := _item(gear.get("weapon", ""))
+	if weapon.is_empty():
+		return 0.0
+	var sprite := _player_weapon(weapon)
+	var angle := BLUNT_GRIP_ANGLE if int(weapon.art) == 1 else -PI / 2.0
+	return angle - _grip_axis(sprite).angle()
+
+static func _grip_axis(sprite: Dictionary) -> Vector2:
+	return sprite.get("handle_top", sprite.tip) - sprite.grip
 
 func _rest_hand(gear: Dictionary, look: Dictionary = {}) -> Vector3:
 	var stance: Dictionary = look.get("stance", {})
 	if stance.has("weapon_hand"):
 		return stance.weapon_hand
-	var wrist: Vector2 = Rig.PIVOTS[Rig.WEAPON_WRIST]
-	return Content.weapon_art(gear.get("weapon", "")).get("rest_hand", Vector3(wrist.x, wrist.y, 0.0))
+	var weapon := _item(gear.get("weapon", ""))
+	if weapon.is_empty():
+		var wrist: Vector2 = Rig.PIVOTS[Rig.WEAPON_WRIST]
+		return Vector3(wrist.x, wrist.y, 0.0)
+	return BLUNT_REST_HAND if int(weapon.art) == 1 else BLADE_REST_HAND
 
 func _rest_pose(gear: Dictionary, look: Dictionary = {}) -> Rig.Pose:
 	var pose := Rig.Pose.new()
@@ -567,6 +585,8 @@ func _avatar(feet: Vector2, height: float, gear: Dictionary, facing_left: bool, 
 		not boots.is_empty(), not pants.is_empty(), _closed_helmet(armor, look), chest.get("sleeve_tint", Color.WHITE),
 		rig_pose.rigid_feet)
 	Armor.draw_shield_arm(self, chest, body, bones, armor_tint)
+	# The pauldron covers the upper sleeve's opening as the arm swings.
+	Armor.draw_weapon_arm(self, chest, body, bones, armor_tint, skin_part, true)
 	_draw_armor(armor, look, body, bones, skin_part == Rig.SkinPart.BODY, armor_tint, rig_pose.rigid_feet)
 	var shield_in_front: bool = shield.get("foreground", false)
 	if not shield_in_front:
@@ -638,7 +658,6 @@ func _draw_weapon(gear: Dictionary, hand: Transform2D, tint: Color, rival: bool 
 	var scale_value: float = sprite.scale
 	var held := hand.rotated_local(_weapon_rotation(gear))
 	var tip_offset: Vector2 = (sprite.tip - grip) * scale_value
-	var contact := held * tip_offset
 	var art_tip := tip_offset
 	var rival_sprite := weapon_variant
 	if rival and rival_sprite.is_empty():
@@ -648,11 +667,10 @@ func _draw_weapon(gear: Dictionary, hand: Transform2D, tint: Color, rival: bool 
 		source = Rect2(Vector2.ZERO, texture.get_size())
 		grip = rival_sprite.grip
 		tip = rival_sprite.tip
-		var art_axis := tip - grip
-		# Align the rival art to the same hand position and animation contact point.
-		scale_value = tip_offset.length() / art_axis.length()
-		held = held.rotated_local(art_axis.angle_to(tip_offset))
-		art_tip = art_axis * scale_value
+		# Align the handle inside the fist even when the striking face sits to one side of the shaft.
+		scale_value = tip_offset.length() / (tip - grip).length()
+		held = held.rotated_local(_grip_axis(rival_sprite).angle_to(_grip_axis(sprite)))
+		art_tip = (tip - grip) * scale_value
 	draw_set_transform_matrix(held)
 	var bounds := Rect2(-grip * scale_value, source.size * scale_value)
 	var halo: Dictionary = {}
@@ -673,7 +691,7 @@ func _draw_weapon(gear: Dictionary, hand: Transform2D, tint: Color, rival: bool 
 		var rune_color := Color("#ffe2a0").lerp(Color("#fffdf1"), (etching_rank - 1) * .5)
 		draw_texture_rect(halo.runes, bounds, false, Color(rune_color, etching * tint.a * (.26 + etching_rank * .21)))
 		MagicEffects.weapon_embers(self, art_tip, elapsed if _spell_preview_casting() else idle_time, etching * tint.a, etching_rank)
-	return contact
+	return held * art_tip
 
 func _weapon_texture(path: String) -> Texture2D:
 	if not _weapon_textures.has(path):

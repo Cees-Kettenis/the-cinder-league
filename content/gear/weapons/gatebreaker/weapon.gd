@@ -20,6 +20,7 @@ const ITEM := {
 const PLAYER := {
 	"texture": "res://content/gear/weapons/gatebreaker/player.webp",
 	"grip": Vector2(109, 397),
+	"handle_top": Vector2(276, 249),
 	"tip": Vector2(510, 146),
 	"scale": .64,
 }
@@ -28,5 +29,6 @@ const PLAYER := {
 const RIVAL := {
 	"texture": "res://content/gear/weapons/gatebreaker/rival.webp",
 	"grip": Vector2(279, 518),
+	"handle_top": Vector2(389, 400),
 	"tip": Vector2(741, 292),
 }
