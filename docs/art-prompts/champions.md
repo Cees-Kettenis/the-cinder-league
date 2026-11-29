@@ -28,11 +28,27 @@ Use case: stylized-concept. Generate a transparent GAME ASSET ATLAS with four de
 
 ## Veyra Ashglass
 
+### Fitted weapon arm
+
+Generated with the built-in ImageGen tool using the Riveted arm fit and Ashmail chest as references. [Kilnwarden sprites](../../content/gear/armor/kilnwarden/)
+
+Use case: stylized-concept. Render a transparent 2D game sprite atlas for the weapon arm of Veyra Ashglass, the Glass Crucible champion. Image 1 is the existing rig's shape and alignment reference. Match the orientations, silhouettes, and the three parts' proportions in its TOP LEFT, TOP RIGHT, and BOTTOM LEFT cells. Image 2 is the existing fitted torso armor for the character and supplies the exact material, hue and line detail. Charcoal chainmail with the same small iron rings as the reference cuirass, desaturated plum cloth matching its collar and sash, dark leather gloves and muted steel knuckle plates. The forearm has several smooth dark steel bands over mail. The shoulder cap has a little worn plum cloth over mail, kept slender. Square 2-by-2 grid with generous separation and empty bottom right. Top left is one articulated upper-arm sleeve from shoulder at upper right down to an elbow opening at lower left, following image 1. Top right is one armored forearm with the elbow end at upper left and the wrist end at lower right, with the same shallow slope as image 1. Bottom left is one closed gloved fist wrapped around an invisible handle, with the wrist at lower left and the gripping fingers at the right, same pose as image 1. Maintain the hand-painted realistic game sprite style with clean dark contours. Transparent RGBA around each fully separate object. No human skin, weapon, torso, backdrop, labels, cast shadows, decorative specks, grid lines, or objects in the bottom right.
+
+### Original atlas
+
 [Finished sprites](../../content/arenas/glass-crucible/champion/)
 
 Use case: stylized-concept. Generate a transparent GAME ASSET ATLAS with four detached 2D sprites for veyra, arranged in EXACT symmetric 2 columns by 2 rows, one entirely separate item centered in EACH quadrant and generous transparent gutter. Image 1 is the reference for orientation, projection, silhouette fitting and format only. Image 2 is the approved concept style and material reference. Use the third champion's kit. Top-left full-face angular dark obsidian close helm with restrained violet seams and a short copper brow, facing right. Top-right fitted obsidian lamellar torso over ashy flax, asymmetrical mantle on one shoulder with copper clasps and violet seams kept thin. Bottom-left faceted dark kite shield with a narrow violet inset. Bottom-right Faultline, gently curved dark violet sabre with copper line along its spine; single blade, compact hilt. Torso is chest-to-belt cropped with EMPTY circular neck aperture and no person's head, skin or arms, three-quarter view facing right exactly like image 1, shoulder placement and collar like the reference. Helmet has a visor and contains no head or face. Shield portrait view slight three-quarters for side-view gameplay. For the weapon orient diagonally from butt at bottom left to weapon tip or hammer head at top right, no hand. Maintain high-quality tightly painted 2D crisp silhouette and readable materials at small screen scale. No labels, ground plane, grid markings, cast shadows or texture outside of the objects. Genuine transparent RGBA around all silhouettes. Every item is fully within its own quadrant, no overlaps or cropped corners.
 
 ## Garran Stoneward
+
+### Fitted weapon arm
+
+Generated with the built-in ImageGen tool using the Riveted arm fit and Flint chest as references. [Dawn Gate sprites](../../content/gear/armor/dawn-gate/)
+
+Use case: stylized-concept. Render a transparent 2D game sprite atlas for the weapon arm of Garran Stoneward, the Suncrest Bastion champion. Image 1 is the existing rig's shape and alignment reference. Match the orientations, silhouettes, and the three parts' proportions in its TOP LEFT, TOP RIGHT, and BOTTOM LEFT cells. Image 2 is the existing fitted torso armor for the character and supplies the exact material, hue and line detail. Layered weathered bronze scallop scales over deep olive textile, matching the cuirass. Brown leather edging, copper rivets, tarnished bronze vambrace bands and layered dark bronze glove plates. Keep it heavy and practical with no pointed spikes. Square 2-by-2 grid with generous separation and empty bottom right. Top left is one articulated upper-arm sleeve from shoulder at upper right down to an elbow opening at lower left, following image 1. Top right is one armored forearm with the elbow end at upper left and the wrist end at lower right, with the same shallow slope as image 1. Bottom left is one closed gloved fist wrapped around an invisible handle, with the wrist at lower left and the gripping fingers at the right, same pose as image 1. Maintain the hand-painted realistic game sprite style with clean dark contours. Transparent RGBA around each fully separate object. No human skin, weapon, torso, backdrop, labels, cast shadows, decorative specks, grid lines, or objects in the bottom right.
+
+### Original atlas
 
 [Finished sprites](../../content/arenas/suncrest-bastion/champion/)
 

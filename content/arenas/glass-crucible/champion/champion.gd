@@ -10,7 +10,7 @@ const DESIGN := {
 	"armor_name": "Kilnwarden armor",
 	"weapon_name": "Faultline",
 	"scouting": "Veyra uses Push to reopen casting distance. Leave room to step back.",
-	"armor_family": "ashmail",
+	"armor_family": "kilnwarden",
 	"armor_tint": Color(.79, .69, .93),
 	"build": 94,
 	"stance": {"shield_arm": Vector3(-.15, -.28, .41)},

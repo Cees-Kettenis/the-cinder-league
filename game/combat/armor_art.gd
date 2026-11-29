@@ -34,9 +34,16 @@ static func load_piece(definition: Dictionary) -> Dictionary:
 	# The catalog retains resource paths. Each loaded piece resolves its own texture references.
 	var piece := definition.duplicate(true)
 	piece.texture = load(piece.texture)
-	for section in piece.get("weapon_arm", []):
-		section.texture = load(section.texture)
+	for arm in ["weapon_arm", "shield_arm"]:
+		for section in piece.get(arm, []):
+			section.texture = load(section.texture)
 	return piece
+
+static func draw_shield_arm(canvas: CanvasItem, chest: Dictionary, body: Transform2D,
+		bones: Array[Transform2D], tint: Color) -> void:
+	for piece in chest.get("shield_arm", []):
+		canvas.draw_set_transform_matrix(body * bones[piece.joint] * piece.fit)
+		canvas.draw_texture(piece.texture, Vector2.ZERO, tint)
 
 static func draw_weapon_arm(canvas: CanvasItem, chest: Dictionary, body: Transform2D,
 		bones: Array[Transform2D], tint: Color, skin_part: Rig.SkinPart = Rig.SkinPart.WHOLE) -> void:
@@ -77,6 +84,9 @@ static func draw(canvas: CanvasItem, sprite: Dictionary, slot: String, bones: Ar
 
 static func shield_center(sprite: Dictionary) -> Vector2:
 	return sprite.get("center", SHIELD_CENTER)
+
+static func shield_joint(sprite: Dictionary) -> int:
+	return sprite.get("joint", Rig.OFF_WRIST)
 
 static func _draw_leg(canvas: CanvasItem, texture: Texture2D, part: Dictionary, bones: Array[Transform2D],
 		tint: Color, rigid_feet: bool) -> void:
