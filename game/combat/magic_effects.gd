@@ -122,7 +122,7 @@ static func burst(canvas: CanvasItem, center: Vector2, height: float, phase: flo
 		canvas.draw_line(inner, outer, Color(color, alpha), 2.5, true)
 
 static func cast(canvas: CanvasItem, effect: String, hand: Vector2, target: Vector2,
-		height: float, approach: float, recovery: float, facing: float, rank: int = 1) -> void:
+		height: float, approach: float, recovery: float, facing: float, rank: int = 1, art: int = 0) -> void:
 	match effect:
 		"push":
 			var flight := smoothstep(.22, 1.0, approach)
@@ -135,6 +135,9 @@ static func cast(canvas: CanvasItem, effect: String, hand: Vector2, target: Vect
 			if approach >= 1.0:
 				burst(canvas, target, height, recovery, FORCE)
 		"pull":
+			if art == Content.ROOT_SNARE_ART:
+				_root_snare(canvas, hand, target, height, approach, recovery, facing)
+				return
 			var alpha := smoothstep(.15, .48, approach) * (1.0 - smoothstep(.39, .89, recovery))
 			var end := hand.lerp(target, smoothstep(.18, .97, approach))
 			# The hook is on the left in the source art. Anchor that end on the rival through the slide.
@@ -158,6 +161,22 @@ static func cast(canvas: CanvasItem, effect: String, hand: Vector2, target: Vect
 			_sprite(canvas, sigil, center, height * lerpf(.55, .28, merge), facing, alpha)
 			if approach >= 1.0:
 				burst(canvas, hand, height * (.40 + rank * .12), recovery, ETCHING_COLORS[rank - 1])
+
+static func _root_snare(canvas: CanvasItem, hand: Vector2, feet: Vector2, height: float,
+		approach: float, recovery: float, facing: float) -> void:
+	var growth := smoothstep(.21, .98, approach)
+	var alpha := growth * (1.0 - smoothstep(.43, .98, recovery))
+	var end := hand.lerp(feet, growth)
+	var vine := PackedVector2Array()
+	for index in 11:
+		var fraction := float(index) / 10.0
+		var sag := sin(fraction * PI) * height * (.11 - .075 * recovery)
+		vine.append(hand.lerp(end, fraction) + Vector2(0, sag))
+	canvas.draw_polyline(vine, Color("#344f22", alpha), maxf(2.0, height * .029), true)
+	canvas.draw_polyline(vine, Color("#a6d96e", alpha * .78), maxf(1.0, height * .007), true)
+	var root := smoothstep(.63, 1.0, approach)
+	_sprite(canvas, Content.MAGIC_ICONS.root_snare, feet, height * lerpf(.20, .53, root), facing,
+		alpha * root, Vector2(.52, .88))
 
 static func _sprite(canvas: CanvasItem, texture: Texture2D, position: Vector2, extent: float, facing: float,
 		alpha: float, anchor: Vector2 = Vector2(.5, .5)) -> void:

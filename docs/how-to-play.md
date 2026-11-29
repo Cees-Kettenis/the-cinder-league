@@ -50,8 +50,9 @@ Choose **Next Match** between rounds. Spells and your potion refill at the start
 | Glass Crucible | 9–12 | 4 |
 | Suncrest Bastion | 13–16 | 5 |
 | Crimson Reliquary | 17–20 | 5 |
+| Hollowroot Vault | 21–24 | 5 |
 
-The Crimson Reliquary is available in the current source build. A saved Suncrest champion can continue into it at level 17.
+The Crimson Reliquary and Hollowroot Vault are available in the current source build. A saved Suncrest champion can continue into Crimson at level 17, and a Crimson champion can enter Hollowroot at level 21.
 
 ![A gladiator in Crimson Vow armor faces Maera Venn before the sealed gate of the Crimson Reliquary.](assets/crimson-reliquary.webp)
 

@@ -18,6 +18,7 @@ Prepare two spell slots, plus one for every 10 points in Magic. Each slot holds 
 | Glass Crucible | Falling Ember, a long-range strike | Pull, which brings the rival to the adjacent space on their side |
 | Suncrest Bastion | Pocket Anvil, a heavy hit at high stamina cost | Ember Etching, a ranked enchantment for the next few weapon hits |
 | Crimson Reliquary | Red Rupture, a heavy hit at close range | Holdfast, a Crimson shield spell that absorbs up to 11 damage |
+| Hollowroot Vault | Sporefall, a falling seed at medium range | Root Snare, a lower-stamina Pull with its own art |
 
 Each arena adds one spell in each category. Buy a spell to prepare it in a slot. A prepared spell refreshes between bouts. Replacing or clearing it means buying it again to prepare it later. Show the replacement cost and which spell will be removed before the player confirms.
 

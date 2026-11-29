@@ -46,6 +46,7 @@ func _run() -> void:
 	_check_spell_damage(data)
 	_check_yield_bout(data)
 	_check_prepared_magic(data)
+	_check_hollowroot_spells(data)
 	_check_previous_save_version(data)
 	_check_saved_bout(data)
 	_check_legacy_bout_replay(data)
@@ -523,7 +524,7 @@ func _check_armor_sprites(data: RefCounted) -> void:
 			"Only the lower-body pieces should use a bending mesh")
 		if item.slot == "chest":
 			var pieces: Array = sprite.get("weapon_arm", [])
-			var plated := family in ["court", "glassguard", "bastion", "crimson"]
+			var plated := family in ["court", "glassguard", "bastion", "crimson", "briarplate"]
 			_check(pieces.size() == (3 if plated else 0), "%s should have its intended arm coverage" % item.name)
 			if plated and pieces.size() == 3:
 				_check(pieces[0].joint == Rig.WEAPON_SHOULDER and pieces[1].joint == Rig.WEAPON_ELBOW
@@ -967,6 +968,20 @@ func _check_prepared_magic(data: RefCounted) -> void:
 	var fresh := Duel.new(data, fire, enemy, 42, 3)
 	_check(Duel.spell_charges(fresh.fighters[0], Duel.slot_action(0)) == 1, "A new fight should refresh all prepared slots")
 
+func _check_hollowroot_spells(data: RefCounted) -> void:
+	var stats: Dictionary = data.build_stats("hybrid", 200)
+	var caster: Dictionary = data.fighter("Caster", stats, {"spells": ["sporefall", "root_snare"]})
+	var rival: Dictionary = data.fighter("Rival", stats, {})
+	var spores := Duel.new(data, caster, rival, 42, 5)
+	var cast := spores.act("cast_slot_0")
+	_check(cast.valid and cast.spell_art == Content.SPOREFALL_ART
+		and data.is_prepared_spell(data.items.sporefall) and Duel.spell_charges(spores.fighters[0], "cast_slot_0") == 0,
+		"Sporefall should spend a normal damage spell slot and select its own projectile art")
+	var vines := Duel.new(data, caster, rival, 42, 5)
+	cast = vines.act("cast_slot_1")
+	_check(cast.valid and cast.utility == "pull" and cast.spell_art == Content.ROOT_SNARE_ART and vines.distance() == 1,
+		"Root Snare should use the shared Pull movement and select its own animation")
+
 func _check_previous_save_version(data: RefCounted) -> void:
 	var run := Campaign.new(data)
 	var slot := int(Time.get_unix_time_from_system() * 1000000)
@@ -1161,12 +1176,27 @@ func _check_scouting(data: RefCounted) -> void:
 		var snapshot_reliquary := campaign.start_bout(true, 330 + round_index)
 		_check(not snapshot_reliquary.is_empty() and snapshot_reliquary.arena == 4, "Reliquary rounds should use the new arena")
 		campaign.settle(0)
-		_check(campaign.state.complete == (round_index == reliquary_rounds - 1), "Only Maera should complete the campaign")
+		_check(campaign.arena_index() == (4 if round_index < reliquary_rounds - 1 else 5) and not campaign.state.complete,
+			"Only Maera should open the Hollowroot Vault")
 	var maera: Dictionary = data.generate_opponent(20, 4, 42, reliquary_rounds - 1)
 	var standard_gear: Dictionary = data.eligible_loadout(20, maera.stats, "weapon")
 	_check(maera.loadout.weapon == "vowblade" and maera.loadout.weapon == standard_gear.weapon
 		and maera.loadout.armor.size() == data.SLOTS.size(),
 		"Maera should receive the reach weapon and armor through the standard loadout selection")
+	_check(campaign.state.pending and campaign.state.xp == data.rules.xp_levels[20],
+		"The Vault should grant level 21 eligibility")
+	campaign.state.level = 24
+	campaign.state.xp = data.rules.xp_levels[23]
+	campaign.state.pending = false
+	var hollowroot_rounds: int = campaign.arena().tournament.size()
+	for round_index in hollowroot_rounds:
+		var snapshot_hollowroot := campaign.start_bout(true, 430 + round_index)
+		_check(not snapshot_hollowroot.is_empty() and snapshot_hollowroot.arena == 5, "Hollowroot rounds should open in their own arena")
+		campaign.settle(0)
+		_check(campaign.state.complete == (round_index == hollowroot_rounds - 1), "Only Sera should complete the campaign")
+	var sera: Dictionary = data.generate_opponent(24, 5, 42, hollowroot_rounds - 1)
+	_check(sera.loadout.weapon == "fenblade" and sera.loadout.armor.size() == data.SLOTS.size(),
+		"Sera should receive the reach blade and full armor through the standard loadout selection")
 
 func _check_previous_arena_completion(data: RefCounted) -> void:
 	var legacy: Dictionary = data.profile.duplicate(true)
@@ -1184,11 +1214,11 @@ func _check_previous_arena_completion(data: RefCounted) -> void:
 	file.store_string(JSON.stringify(legacy))
 	file.close()
 	var extended := Data.new()
-	_check(extended.load_profile(path).is_empty() and extended.max_level() == 20
+	_check(extended.load_profile(path).is_empty() and extended.max_level() == 24
 		and extended.rules.xp_levels[7] == 410 and extended.rules.xp_levels[8] > 410
 		and extended.rules.health_vitality_point_fraction == 1.0
 		and extended.rules.health_per_excess_vitality == legacy.rules.health_per_vitality
-		and extended.items.has("pocket_anvil") and extended.items.has("holdfast"),
+		and extended.items.has("pocket_anvil") and extended.items.has("root_snare"),
 		"Earlier balance profiles should keep their XP thresholds and health scaling and gain the new arena and stock")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	var campaign := Campaign.new(data)
@@ -1226,6 +1256,14 @@ func _check_previous_arena_completion(data: RefCounted) -> void:
 		and continued.state.pending and continued.points_to_allocate() == int(data.rules.points_per_level)
 		and continued.state.xp == data.rules.xp_levels[16] and continued.state.gold == campaign.state.gold,
 		"A completed Bastion save should reopen at level 17 eligibility with its gold")
+	campaign.state.arena = 4
+	campaign.state.level = 20
+	campaign.state.xp = data.rules.xp_levels[19]
+	campaign.save()
+	_check(continued.resume(2) and continued.arena_index() == 5 and not continued.state.complete
+		and continued.state.pending and continued.points_to_allocate() == int(data.rules.points_per_level)
+		and continued.state.xp == data.rules.xp_levels[20] and continued.state.gold == campaign.state.gold,
+		"A completed Crimson save should reopen at level 21 eligibility with its gold")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(campaign.path(2)))
 
 func _check_defeats(data: RefCounted) -> void:
@@ -1792,13 +1830,16 @@ func _check_music_cues() -> void:
 	ui.fight.bout.regular_bout = true
 	_check(ui._music_for_screen() == ui.BOUT_DEFEAT_THEME and not ui.BOUT_DEFEAT_THEME.loop,
 		"A regular loss should use the shorter defeat cue")
-	ui.fight.stage.arena = 4
-	for winner in [0, 1]:
-		ui.fight.bout.winner = winner
-		var outcome := "victory" if winner == 0 else "defeat"
-		var track: AudioStreamOggVorbis = ui._music_for_screen()
-		_check(track.resource_path == Content.arena(4)[outcome] and not track.loop,
-			"The Reliquary should play its own single-play result cue")
+	for arena in ui.data.arenas.size():
+		var venue := Content.arena(arena)
+		ui.fight.stage.arena = arena
+		for winner in [0, 1]:
+			var outcome := "victory" if winner == 0 else "defeat"
+			if venue.has(outcome):
+				ui.fight.bout.winner = winner
+				var track: AudioStreamOggVorbis = ui._music_for_screen()
+				_check(track.resource_path == venue[outcome] and not track.loop,
+					"An arena with custom result music should play its own single-play cue")
 	ui.venue_music_enabled = false
 	_check(ui._music_for_screen() == null, "The shop and arena toggle should mute result music")
 	ui.free()

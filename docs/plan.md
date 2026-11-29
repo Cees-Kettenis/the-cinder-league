@@ -12,7 +12,7 @@ Numbers marked **playtest values** are starting points. Draft gear names and lat
 - [1. Design the duel rules and battle UI](#1-design-the-duel-rules-and-battle-ui)
 - [2. Build the simulator and balance combat](#2-build-the-simulator-and-balance-combat)
 - [3. Build the playable first arena](#3-build-the-playable-first-arena)
-- [4. Expand to five arenas](#4-expand-to-five-arenas)
+- [4. Expand to six arenas](#4-expand-to-six-arenas)
 - [5. Build local and network versus](#5-build-local-and-network-versus)
 
 ## 0. Prove Godot, art, audio, and networking
@@ -164,9 +164,9 @@ Armor pieces contribute armor points as their only combat effect. Decide how tho
 
 **Ready when** a fresh player can create and resume separate gladiators, get through the opening bouts with the starter resources, spend gold and permanent stat points, and defeat the first champion.
 
-## 4. Expand to five arenas
+## 4. Expand to six arenas
 
-**Deliverable.** A full level 1–20 campaign with five tournaments, gear and spell progression, and original art that gets more elaborate as the player advances.
+**Deliverable.** A full level 1–24 campaign with six tournaments, gear and spell progression, and original art that gets more elaborate as the player advances.
 
 | Arena | Character levels | Tournament opens | Champion direction |
 | --- | --- | --- | --- |
@@ -175,10 +175,11 @@ Armor pieces contribute armor points as their only combat effect. Decide how tho
 | 3 | 9–12 | Level 12 | Veyra Ashglass, a mobile mage who retreats to preserve casting distance. |
 | 4 | 13–16 | Level 16 | Garran Stoneward, the Suncrest Bastion's armored defender. |
 | 5 | 17–20 | Level 20 | Maera Venn, the Crimson Reliquary's mobile warden. |
+| 6 | 21–24 | Level 24 | Sera Fenward, the armored keeper of the Hollowroot Vault. |
 
 ### Arenas and champions
 
-- Winning each of the first four tournaments opens the next arena. The fifth tournament completes the campaign. Set XP behavior at tournament gates and define what the player sees when they qualify or unlock the next arena.
+- Winning each of the first five tournaments opens the next arena. The sixth tournament completes the campaign. Set XP behavior at tournament gates and define what the player sees when they qualify or unlock the next arena.
 - Plan opponent builds, the champion, shop stock, XP, gold, and art for one arena at a time. Test that a player can afford useful upgrades through regular play at each tier.
 - Explore contrasting boss tactics. A fast bruiser could pressure a mage by closing the gap and hitting hard, while a tank can outlast the pressure. An armor breaker could telegraph a once-per-bout move that strips current armor points, which matters more against armor-heavy builds. Try these in simulation before assigning them to a champion.
 - Test all champions against melee, magic, defensive, charisma, and hybrid builds using gear available at that level. Each playstyle should have a way to win. Make a boss's signature move readable and give the player a chance to respond. Tough matchups should reward adapting tactics, equipment, or later point allocations.
@@ -187,7 +188,7 @@ Armor pieces contribute armor points as their only combat effect. Decide how tho
 
 - **Rival armor.** Keep at least as many full rival armor sets as player sets. Use the player level to unlock rival artwork and roll each slot from the available sets using the encounter seed. The combat loadout determines which slots appear and how much armor the rival has. Pick champion outfits from a stable seed tied to their identity. Save the outfit with the encounter so scouting, combat, and retries show the same fighter.
 - **Rival weapons.** Give each weapon a rival-only sprite in the style of its league. The equipped weapon ID still determines damage, reach, stamina costs, and combat behavior. Keep blades and blunt weapons easy to tell apart at fight size.
-- Plan the shop stock across levels 1–20. Each level adds at least one weapon, armor piece, or magic item to buy. Character level determines when something appears in the shop. Its stat requirement determines who can use the weapon or buy the armor or spell.
+- Plan the shop stock across levels 1–24. Each level adds at least one weapon, armor piece, or magic item to buy. Character level determines when something appears in the shop. Its stat requirement determines who can use the weapon or buy the armor or spell.
 - The five armor slots are a chest plate that covers the shoulders, shield, helmet, pants, and shoes. Within each set the chest plate contributes the most armor points, followed by the shield, then the helmet and pants at equal value, then the shoes.
 - Give each full set more total armor points than the previous set. Runeweave can look light and still protect more than the knight set. Use the first arena simulation to set the actual armor point values and Defence thresholds.
 - Pair each set with a weapon from the same visual tier. Develop the weapons, armor, enchantments, and spell effects from simple to increasingly dramatic while keeping each action readable in combat.
@@ -208,7 +209,7 @@ The set names and matching weapons are draft themes. Pick their unlock levels af
 - Give each arena its own combat sound. Amber Ring uses hand-drum rhythms and dulcimer. Iron Court uses low brass and marching strings. Glass Crucible uses celesta and an uneven pulse. Suncrest Bastion uses trumpets, bells, and timpani.
 - End the battle music when the bout resolves. Give victory a bright fanfare followed by a celebratory theme. Give defeat its own low, minor-key cadence.
 
-**Ready when** several different builds can play a fresh campaign from level 1 to 20, get useful upgrades at each arena, resume between tournament rounds, and complete all five tournaments.
+**Ready when** several different builds can play a fresh campaign from level 1 to 24, get useful upgrades at each arena, resume between tournament rounds, and complete all six tournaments.
 
 ## 5. Build local and network versus
 

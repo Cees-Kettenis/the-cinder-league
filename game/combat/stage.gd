@@ -28,13 +28,16 @@ const SPELL_CONTACT := .60
 const FIREBALL_ART := 0
 const FALLING_EMBER_ART := 2
 const RED_RUPTURE_ART := 9
+const SPOREFALL_ART := Content.SPOREFALL_ART
+const PROJECTILE_ART := [FIREBALL_ART, FALLING_EMBER_ART, SPOREFALL_ART]
 const FIREBALL_RELEASE := .28
 const SPELL_PREVIEW_DURATION := 1.9
 const SPELL_PREVIEW_INTERVAL := 5.0
 const MOVEMENT_PREVIEW_CONTACT := .43
 const MOVEMENT_PREVIEW_RESET := .72
 const SPELL_COLORS := [Color("#ffc378"), Color("#cf9eff"), Color("#ffb66e"), Color("#7cdfff"),
-	Color("#e59bff"), Color("#d5b4e9"), Color("#ff855d"), Color("#f6c558"), Color("#ffc55e"), Color("#ff544d")]
+	Color("#e59bff"), Color("#d5b4e9"), Color("#ff855d"), Color("#f6c558"), Color("#ffc55e"), Color("#ff544d"),
+	Color("#b6f573")]
 const FIRE_CORES := {0: Color("#fff9bd"), 2: Color("#ffad65"), 3: Color("#c5f6ff"), 6: Color("#ffd777"), 8: Color("#fff0a6"), RED_RUPTURE_ART: Color("#ffd0a9")}
 const FIRE_EDGES := {0: Color("#ff5025"), 2: Color("#ff662b"), 3: Color("#366fea"), 6: Color("#f04d78"), 8: Color("#ff7a36"), RED_RUPTURE_ART: Color("#d03036")}
 const STRIKE_COLORS := {"quick": Color("#7ee8ff"), "attack": Color("#ffca6e"),
@@ -349,7 +352,7 @@ func _draw() -> void:
 			if preview_spell_effect == "damage":
 				if spell_art == FIREBALL_ART:
 					target.y = fighter.hand.y
-				elif spell_art == FALLING_EMBER_ART:
+				elif spell_art in [FALLING_EMBER_ART, SPOREFALL_ART]:
 					target.y = feet_y - caster_height * .55
 				_draw_spell(fighter.hand, target, height, spell_art, phase, 1.0)
 			elif preview_spell_effect != "shield":
@@ -407,7 +410,8 @@ func _draw_movement_spell_preview() -> void:
 		var effect_height := height * .76
 		if pulling:
 			effect_height = clampf((rival.chest.x - caster.hand.x) * 2.0, height * .34, effect_height)
-		MagicEffects.cast(self, preview_spell_effect, caster.hand, rival.chest, effect_height, approach, recovery, 1.0)
+		var target := rival_feet if spell_art == Content.ROOT_SNARE_ART else rival.chest
+		MagicEffects.cast(self, preview_spell_effect, caster.hand, target, effect_height, approach, recovery, 1.0, 1, spell_art)
 
 func _draw_fighter_shadow(feet: Vector2, height: float, opacity: float = 1.0) -> void:
 	draw_set_transform(feet, 0.0, Vector2(1.0, .25))
@@ -778,7 +782,8 @@ func _draw_battle() -> void:
 	if full_arena and view.x.x > 0.0:
 		var center := (size.x * .5 - view.origin.x) / view.x.x
 		pan = clampf(center / arena_width, 0.0, 1.0)
-	var backdrop_y: float = Content.arena(arena).get("fight_camera_y", .5)
+	var venue := Content.arena(arena)
+	var backdrop_y: float = venue.get("fight_camera_y", .5)
 	_draw_arena_backdrop(pan, backdrop_y)
 	if animating and action == "power":
 		# A brief shade over the arena holds the eye on the raised weapon and leaves the HUD alone.
@@ -786,8 +791,9 @@ func _draw_battle() -> void:
 		var focus := smoothstep(.36, .73, approach) * (1.0 - smoothstep(.06, .25, strike_age))
 		draw_rect(Rect2(Vector2.ZERO, size), Color("#24182f", .38 * focus))
 	if full_arena and has_pits:
-		_draw_pit(view * Vector2(-1, 0), height)
-		_draw_pit(view * Vector2(arena_width + 1, 0), height)
+		var flooded: bool = venue.get("flooded_pits", false)
+		_draw_pit(view * Vector2(-1, 0), height, flooded)
+		_draw_pit(view * Vector2(arena_width + 1, 0), height, flooded)
 	for index in 2 if show_rival else 1:
 		var distance := visible_positions[index]
 		var foot := view * Vector2(distance, 0)
@@ -839,7 +845,7 @@ func _draw_battle() -> void:
 		var spell_phase := clampf(elapsed * SPELL_CONTACT / impact_time, 0.0, 1.0)
 		var caster := points[side]
 		if utility.is_empty():
-			if attack_art in [FIREBALL_ART, FALLING_EMBER_ART]:
+			if attack_art in PROJECTILE_ART:
 				# Projectiles and hit sparks meet at the same point on the defender.
 				if impact_anchor_set:
 					target = view * (impact_anchor * Vector2(1.0, height))
@@ -850,13 +856,15 @@ func _draw_battle() -> void:
 			elif event.blocked and defender != null and defender.has_shield:
 				target.x = defender.shield.x - direction * height * .09
 			_draw_spell(caster.hand, target, height, attack_art, spell_phase, direction, event.miss)
-			if attack_art not in [FIREBALL_ART, FALLING_EMBER_ART] and approach < .65:
+			if attack_art not in PROJECTILE_ART and approach < .65:
 				var charge := sin(approach / .65 * PI)
 				var color := Color("#7cbeff") if attack_art == 3 else Color("#ffd795")
 				draw_arc(caster.hand, height * (.07 + .06 * charge), approach * TAU, approach * TAU + PI * 1.65,
 					24, Color(color, charge), 3.0, true)
 		elif utility != "shield" and defender != null:
-			MagicEffects.cast(self, utility, caster.hand, defender.chest, height, approach, recovery, direction, etching_ranks[side])
+			var cast_art := int(event.get("spell_art", 0))
+			var anchor := feet[1 - side] if cast_art == Content.ROOT_SNARE_ART else defender.chest
+			MagicEffects.cast(self, utility, caster.hand, anchor, height, approach, recovery, direction, etching_ranks[side], cast_art)
 	if animating and elapsed >= impact_time:
 		var contact_offset: float = (previous_positions[1 - side] - visible_positions[1 - side]) * view.x.x if pushed else 0.0
 		_draw_impact(feet, points[1 - side], height, side, recovery, contact_offset, view)
@@ -1207,13 +1215,18 @@ func _draw_dust(at: Vector2, height: float, progress: float) -> void:
 		draw_circle(point, radius * 1.10, Color("#69432f", alpha * .76), true, -1, true)
 		draw_circle(point - Vector2(0, radius * .13), radius, Color("#ffddab", alpha), true, -1, true)
 
-func _draw_pit(at: Vector2, height: float) -> void:
+func _draw_pit(at: Vector2, height: float, flooded: bool = false) -> void:
 	var radius := height * .23
 	draw_set_transform(at + Vector2(0, height * .018), 0.0, Vector2(1.0, .36))
-	draw_circle(Vector2.ZERO, radius, Color("#704530"), true, -1, true)
-	draw_circle(Vector2(0, -radius * .06), radius * .88, Color("#321f2b"), true, -1, true)
-	draw_circle(Vector2(0, radius * .02), radius * .67, Color("#17151f"), true, -1, true)
-	draw_arc(Vector2.ZERO, radius * .94, .1, PI - .1, 29, Color("#e3aa68"), height * .020, true)
+	draw_circle(Vector2.ZERO, radius, Color("#555c47") if flooded else Color("#704530"), true, -1, true)
+	draw_circle(Vector2(0, -radius * .06), radius * .88, Color("#1c4435") if flooded else Color("#321f2b"), true, -1, true)
+	draw_circle(Vector2(0, radius * .02), radius * .67, Color("#122d28") if flooded else Color("#17151f"), true, -1, true)
+	draw_arc(Vector2.ZERO, radius * .94, .1, PI - .1, 29, Color("#9eab89") if flooded else Color("#e3aa68"), height * .020, true)
+	if flooded:
+		for index in 2:
+			var phase := fposmod(idle_time * .44 + index * .5, 1.0)
+			draw_arc(Vector2.ZERO, radius * lerpf(.22, .83, phase), .1, TAU - .1, 24,
+				Color("#8dcbb1", .38 * sin(phase * PI)), maxf(1.0, height * .008), true)
 	draw_set_transform(Vector2.ZERO)
 
 func _draw_lunge_lines(feet: Vector2, height: float, direction: float, approach: float) -> void:
@@ -1596,17 +1609,30 @@ func _draw_flying_spell(hand: Vector2, target: Vector2, height: float, art: int,
 			extent *= lerpf(.22, 1.0, smoothstep(0.0, .60, flight))
 		# Anchor the luminous core in the atlas sprite instead of its transparent center.
 		var core := Vector2(.82, .54) if fireball else Vector2(.73, .73)
-		var art_angle := 0.0 if fireball else .59
+		var sporefall := art == SPOREFALL_ART
+		var art_angle := 0.0 if fireball else (.72 if sporefall else .59)
 		var rotation := (Vector2(travel.x * direction, travel.y).angle() - art_angle) * direction
 		draw_set_transform(center, rotation, Vector2(direction, 1))
-		draw_texture_rect_region(SPELLS, Rect2(-extent * core, extent), _cell(SPELLS, 2, 2, art), Color(1, 1, 1, opacity))
+		if sporefall:
+			extent = Vector2(.64, .61) * height
+			draw_texture_rect(Content.MAGIC_ICONS.sporefall, Rect2(-extent * Vector2(.80, .80), extent), false, Color(Color.WHITE, opacity))
+		else:
+			draw_texture_rect_region(SPELLS, Rect2(-extent * core, extent), _cell(SPELLS, 2, 2, art), Color(1, 1, 1, opacity))
 		draw_set_transform(Vector2.ZERO)
-	if open_preview and not missed and phase >= SPELL_CONTACT:
-		_draw_impact_burst(contact, height * (.16 if fireball else .24), tint, phase - SPELL_CONTACT, direction, not fireball)
+	if not missed and phase >= SPELL_CONTACT:
+		if art == SPOREFALL_ART:
+			var spread := (phase - SPELL_CONTACT) / (1.0 - SPELL_CONTACT)
+			for index in 15:
+				var ray := Vector2.from_angle(index * TAU / 15.0)
+				var drift := (ray * (.08 + .38 * spread) - Vector2(0, .15 * spread)) * height
+				draw_circle(contact + drift, height * (.012 + .002 * (index % 3)),
+					Color(tint.lightened(.22), (1.0 - spread) * .82), true, -1, true)
+		elif open_preview:
+			_draw_impact_burst(contact, height * (.16 if fireball else .24), tint, phase - SPELL_CONTACT, direction, not fireball)
 
 func _draw_spell(start: Vector2, target: Vector2, height: float, art: int, phase: float, direction: float, missed: bool = false) -> void:
 	art = clampi(art, 0, SPELL_COLORS.size() - 1)
-	if art in [FIREBALL_ART, FALLING_EMBER_ART]:
+	if art in PROJECTILE_ART:
 		_draw_flying_spell(start, target, height, art, phase, direction, missed)
 		return
 	var tint: Color = SPELL_COLORS[art]
