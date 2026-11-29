@@ -35,10 +35,6 @@ const PARTS := {
 	"pants": SANDHIDE.pants,
 	"shoes": SANDHIDE.shoes,
 	"shield": {
-		"texture": ASSETS + "guard-shield.webp", "size": Vector2(249, 257),
-		# The straps hold the round shield to the forearm, between elbow and wrist.
-		"joint": Rig.OFF_ELBOW,
-		"center": Rig.ORIGIN + Vector2(185, 700) * Rig.PIXEL_SCALE,
-		"foreground": true,
+		"texture": ASSETS + "guard-shield.webp", "size": Vector2(312, 322),
 	},
 }
