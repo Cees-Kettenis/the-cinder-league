@@ -12,12 +12,12 @@ Download the archive for your system from the [Alpha 0.1 release](https://github
 
 The release bundles include the game runtime. The release page also provides `SHA256SUMS.txt` for checking the downloads.
 
-The desktop download uses the published Alpha 0.1 tag. The screenshots and guides describe the current source checkout.
+The desktop archives are Alpha 0.1. To play the version shown in the current [illustrated guide](how-to-play.md), run the source checkout below.
 
 ## Run from source
 
 1. Install the **Standard** [Godot 4.7.2 editor](https://godotengine.org/download/archive/4.7.2-stable/).
-2. Clone the [game repository](https://github.com/Cees-Kettenis/the-cinder-league) or extract its source ZIP.
+2. Clone the [game repository](https://github.com/Cees-Kettenis/the-cinder-league) or extract the [source ZIP for `main`](https://github.com/Cees-Kettenis/the-cinder-league/archive/refs/heads/main.zip).
 3. In Godot’s Project Manager, choose **Import** and select [project.godot](../project.godot). Wait for the asset import, then press **F5** to play.
 
 If `godot` is on your PATH, you can import and launch from the repository root.
