@@ -13,7 +13,7 @@ dest_files=["res://.godot/imported/victory-theme.ogg-abebb7ff1811c7108d948c2b81f
 [params]
 
 loop=true
-loop_offset=7.619
+loop_offset=8.347826
 bpm=0
 beat_count=0
 bar_beats=4

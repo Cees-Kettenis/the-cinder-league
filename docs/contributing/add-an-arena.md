@@ -23,6 +23,12 @@ For background movement, add an optional `ambience.gd` beside the backdrops. The
 
 For curved fabric, trace the top and bottom of each drape using the `DRAPES` columns in the [Suncrest Bastion layout](../../content/arenas/suncrest-bastion/ambience.gd).
 
+## Give the champion a presentation
+
+Use [Suncrest Bastion’s champion](../../content/arenas/suncrest-bastion/champion/champion.gd) as a template. Put the champion’s presentation in the arena’s `champion/` folder. Match the name in the tournament roster and keep the epithet separate. Write a short paragraph of lore for the face-off and a scouting tip for the expanded stats.
+
+Keep the champion’s combat gear in the roster. In `champion.gd`, set the fitted armor family, custom art overrides, and the signature weapon’s grip and striking point. Add a one-shot `entrance.ogg` for the face-off and a `fight.ogg` with its loop offset set after the opening phrase. In-game, preview the final and verify that the fighter looks the same when combat starts.
+
 ## Add gear
 
 - In [content/gear/armor](../../content/gear/armor/), put each set’s textures beside its `armor.gd`. For player gear, start the item ID with the set folder name and an underscore. The [Court set](../../content/gear/armor/court/armor.gd) shows both shop stats and fitted armor layers. For a rival look, set `RIVAL_LEVEL` and `RIVAL_ORDER`. Keep the order of existing sets stable for seeded looks.

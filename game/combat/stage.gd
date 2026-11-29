@@ -134,7 +134,7 @@ func _sync_backdrop() -> void:
 		_backdrop = load(path)
 	queue_redraw()
 
-func set_rival(fighter: Dictionary, player_level: int) -> void:
+func set_rival(fighter: Dictionary, player_level: int, champion: Dictionary = {}) -> void:
 	right_loadout = fighter.loadout
 	rival_skin = int(fighter.get("skin", 0))
 	rival_hair = int(fighter.get("hair", 0))
@@ -145,6 +145,14 @@ func set_rival(fighter: Dictionary, player_level: int) -> void:
 		look = Data.rival_look(str(fighter.name).hash(), player_level)
 		look.build = legacy_build
 	rival_look = look
+	if not champion.is_empty():
+		var armor := {}
+		for slot in Data.SLOTS:
+			armor[slot] = champion.armor_family
+		rival_look = {
+			"armor": armor, "build": champion.build, "palette": 0,
+			"champion_armor": champion.armor_art, "champion_weapon": champion.weapon_art,
+		}
 
 func _spell_preview_casting() -> bool:
 	return open_preview and kind == "spell" and elapsed < SPELL_PREVIEW_DURATION
@@ -534,7 +542,9 @@ func _avatar(feet: Vector2, height: float, gear: Dictionary, facing_left: bool, 
 	var hand := body * bones[Rig.WEAPON_WRIST]
 	var grip := hand.translated_local(Rig.local(Rig.GRIP))
 	# The weapon draws behind the body and armor. Keep the tip position for impact effects.
-	var tip := grip.origin if skin_part == Rig.SkinPart.WITHOUT_ARM else _draw_weapon(gear, grip, tint, facing_left, etching, etching_rank)
+	var tip := grip.origin
+	if skin_part != Rig.SkinPart.WITHOUT_ARM:
+		tip = _draw_weapon(gear, grip, tint, facing_left, etching, etching_rank, look.get("champion_weapon", {}))
 	var armor: Dictionary = gear.get("armor", {})
 	var boots := _armor_piece(armor, look, "shoes")
 	var pants := _armor_piece(armor, look, "pants")
@@ -572,6 +582,14 @@ func _armor_piece(armor: Dictionary, look: Dictionary, slot: String) -> Dictiona
 		return {}
 	# The rival look changes the art only for slots equipped in the duel loadout.
 	var design: String = look.get("armor", {}).get(slot, "")
+	var champion_part: Dictionary = look.get("champion_armor", {}).get(slot, {})
+	if not champion_part.is_empty():
+		var path: String = champion_part.texture
+		if not _armor_pieces.has(path):
+			var part: Dictionary = Content.armor_parts(design).get(slot, {}).duplicate()
+			part.merge(champion_part, true)
+			_armor_pieces[path] = Armor.load_piece(part)
+		return _armor_pieces[path]
 	var key := id if design.is_empty() else design + ":" + slot
 	if not _armor_pieces.has(key):
 		_armor_pieces[key] = Armor.equipped(_item(id)) if design.is_empty() else Armor.rival_piece(slot, design)
@@ -596,7 +614,7 @@ func _draw_armor(armor: Dictionary, look: Dictionary, body: Transform2D, bones: 
 			Armor.draw(self, piece, slot, bones, tint, rigid_feet)
 
 func _draw_weapon(gear: Dictionary, hand: Transform2D, tint: Color, rival: bool = false, etching: float = 0.0,
-		etching_rank: int = 1) -> Vector2:
+		etching_rank: int = 1, weapon_variant: Dictionary = {}) -> Vector2:
 	var weapon := _item(gear.get("weapon", ""))
 	if weapon.is_empty():
 		return hand.origin
@@ -610,7 +628,9 @@ func _draw_weapon(gear: Dictionary, hand: Transform2D, tint: Color, rival: bool 
 	var tip_offset: Vector2 = (sprite.tip - grip) * scale_value
 	var contact := held * tip_offset
 	var art_tip := tip_offset
-	var rival_sprite := Content.weapon_art(weapon.id, true) if rival else {}
+	var rival_sprite := weapon_variant
+	if rival and rival_sprite.is_empty():
+		rival_sprite = Content.weapon_art(weapon.id, true)
 	if not rival_sprite.is_empty():
 		texture = _weapon_texture(rival_sprite.texture)
 		source = Rect2(Vector2.ZERO, texture.get_size())
@@ -1333,7 +1353,8 @@ func _draw_finisher(feet: Vector2, height: float, loser: int, recovery: float, v
 			var drop := smoothstep(.43, .91, recovery)
 			var grip := (piece * Rig.local(Rig.GRIP)).lerp(ground + Vector2(direction * .20, .036) * height, drop)
 			var dropped := Transform2D(lerp_angle(part_angle, -direction * .77, drop), grip).scaled_local(scale_xy)
-			_draw_weapon(loadout, dropped, Color.WHITE, loser == 1)
+			var weapon_variant: Dictionary = rival_look.get("champion_weapon", {}) if loser == 1 else {}
+			_draw_weapon(loadout, dropped, Color.WHITE, loser == 1, 0.0, 1, weapon_variant)
 		draw_set_transform_matrix(piece)
 		Rig.draw_skin(self, bones, rival_skin if loser == 1 else skin, rival_hair if loser == 1 else hair,
 			false, Rig.SkinPart.HEAD_ONLY if severed_head else Rig.SkinPart.ARM_ONLY, Color.WHITE, false, false,

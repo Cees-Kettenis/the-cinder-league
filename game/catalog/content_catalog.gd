@@ -15,6 +15,7 @@ const MAGIC_ICONS := {
 }
 
 static var _arena_definitions: Array[Dictionary] = []
+static var _champion_designs: Dictionary = {}
 static var _armor_definitions: Dictionary = {}
 static var _weapon_definitions: Dictionary = {}
 static var _rival_levels: Dictionary = {}
@@ -54,6 +55,22 @@ static func bundled_profile() -> Dictionary:
 static func arena(index: int) -> Dictionary:
 	var entries := _arenas()
 	return entries[index] if index >= 0 and index < entries.size() else {}
+
+## Champion art and lore are separate from the opponent data frozen in a bout save.
+static func champion(index: int, fighter_name: String) -> Dictionary:
+	if not _champion_designs.has(index):
+		var venue := arena(index)
+		if venue.is_empty():
+			return {}
+		var folder := str(venue.backdrop).get_base_dir().path_join("champion")
+		var path := folder.path_join("champion.gd")
+		var design := {}
+		if ResourceLoader.exists(path):
+			var script: Script = load(path)
+			design = script.get_script_constant_map().get("DESIGN", {})
+		_champion_designs[index] = design
+	var champion_design: Dictionary = _champion_designs[index]
+	return champion_design if champion_design.get("name", "") == fighter_name else {}
 
 static func armor_parts(family: String) -> Dictionary:
 	_load_armor()

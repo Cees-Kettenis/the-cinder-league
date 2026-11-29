@@ -21,14 +21,14 @@ static func equipped(item: Dictionary) -> Dictionary:
 	# Older armor IDs can still select the original art through their tier.
 	if family == "rival" or parts.is_empty():
 		parts = Content.armor_parts(LEGACY_SETS[clampi(int(item.get("tier", 0)), 0, LEGACY_SETS.size() - 1)])
-	return _load_piece(parts.get(item.slot, {}))
+	return load_piece(parts.get(item.slot, {}))
 
 static func rival_piece(slot: String, design: String) -> Dictionary:
 	if design.begins_with("rival_"):
-		return _load_piece(Content.armor_parts("rival").get("%s_%s" % [slot, design.trim_prefix("rival_")], {}))
-	return _load_piece(Content.armor_parts(design).get(slot, {}))
+		return load_piece(Content.armor_parts("rival").get("%s_%s" % [slot, design.trim_prefix("rival_")], {}))
+	return load_piece(Content.armor_parts(design).get(slot, {}))
 
-static func _load_piece(definition: Dictionary) -> Dictionary:
+static func load_piece(definition: Dictionary) -> Dictionary:
 	if definition.is_empty():
 		return {}
 	# The catalog retains resource paths. Each loaded piece resolves its own texture references.

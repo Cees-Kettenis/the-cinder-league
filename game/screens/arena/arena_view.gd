@@ -33,7 +33,7 @@ func corner(stage: Control) -> HBoxContainer:
 	corner.offset_bottom = -14
 	return corner
 
-func fighter_name(stage: Stage, side: int, fighter: Dictionary, level: int) -> void:
+func fighter_name(stage: Stage, side: int, fighter: Dictionary, level: int, epithet: String = "") -> void:
 	var card := _palette.card(stage, 0)
 	var panel: PanelContainer = card.get_parent()
 	panel.add_theme_stylebox_override("panel", _palette.frame(Color(_palette.base.darkened(.38), .93), _palette.edge, 8))
@@ -42,16 +42,24 @@ func fighter_name(stage: Stage, side: int, fighter: Dictionary, level: int) -> v
 	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name.tooltip_text = name.text
+	var name_width := name.get_theme_font("font").get_string_size(name.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+	if not epithet.is_empty():
+		var subtitle := _palette.label(card, epithet, 12, ShopView.GOLD)
+		subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		subtitle.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		var subtitle_width := subtitle.get_theme_font("font").get_string_size(epithet, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		name_width = maxf(name_width, subtitle_width)
 	var place := func() -> void:
 		var feet := stage.preview_feet(side)
-		var width := minf(stage.size.x * .28, name.get_theme_font("font").get_string_size(name.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 30)
+		var width := minf(stage.size.x * .28, name_width + 30)
 		panel.size.x = width
-		panel.position = Vector2(feet.x - width * .5, maxf(12.0, feet.y - stage.preview_fighter_height() * 1.10 - 40.0))
+		var height := 40.0 if epithet.is_empty() else 56.0
+		panel.position = Vector2(feet.x - width * .5, maxf(12.0, feet.y - stage.preview_fighter_height() * 1.10 - height))
 	stage.resized.connect(place)
 	place.call()
 
 func faceoff(stage: Control, caption: String, player: Dictionary, rival: Dictionary, data: RefCounted,
-		stat_icons: Dictionary, item_icon: Callable) -> VBoxContainer:
+		stat_icons: Dictionary, item_icon: Callable, champion: Dictionary = {}) -> VBoxContainer:
 	var center := CenterContainer.new()
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.add_child(center)
@@ -67,6 +75,9 @@ func faceoff(stage: Control, caption: String, player: Dictionary, rival: Diction
 	card.add_child(scroll)
 	var list := _column(scroll, 6)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if not champion.is_empty():
+		var lore := _palette.label(list, champion.lore, 12, ShopView.MUTED)
+		lore.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_compare(list, "Combat stats", "You", "Rival")
 	_compare(list, "Health", player.max_hp, rival.max_hp, "health")
 	_compare(list, "Armor", player.max_armor, rival.max_armor, "armor")
@@ -76,6 +87,11 @@ func faceoff(stage: Control, caption: String, player: Dictionary, rival: Diction
 	_palette.style_button(details)
 	list.add_child(details)
 	var extra := _column(list, 4)
+	if not champion.is_empty():
+		var signature := _palette.label(extra, "%s · %s" % [champion.armor_name, champion.weapon_name], 14, ShopView.GOLD)
+		signature.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var scouting := _palette.label(extra, champion.scouting, 12, ShopView.MUTED)
+		scouting.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for stat in Data.STATS:
 		_compare(extra, stat, player.stats[stat], rival.stats[stat], "power" if stat == "Strength" else stat_icons[stat])
 	var step := int(data.distances.advance)
@@ -87,7 +103,7 @@ func faceoff(stage: Control, caption: String, player: Dictionary, rival: Diction
 	_compare(extra, "Lunge", Duel.lunge_range(data.rules, player.stats.Stamina),
 		Duel.lunge_range(data.rules, rival.stats.Stamina), "lunge")
 	var reach := _compare(extra, "Weapon reach", player.weapon.reach, rival.weapon.reach, "attack")
-	reach.tooltip_text = "%s / %s" % [player.weapon.name, rival.weapon.name]
+	reach.tooltip_text = "%s / %s" % [player.weapon.name, champion.get("weapon_name", rival.weapon.name)]
 	extra.hide()
 	var kit_title := _palette.label(list, "Spells & potions", 15, ShopView.MUTED)
 	kit_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
