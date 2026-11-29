@@ -38,7 +38,8 @@ In a regular bout, a spell cast from outside the weapon reach of a full-health r
 | Amber Ring | Fireball hits at range | Magic Shield absorbs part of the next hit before armor |
 | Iron Court | Blue Hellfire hits harder at short range | Push doubles the distance to the rival, stopping at the arena edge |
 | Glass Crucible | Falling Ember strikes at long range | Pull brings the rival directly in front of you, one space away |
-| Suncrest Bastion | Pocket Anvil deals the largest hit and costs the most stamina | Ember Etching adds damage to the next three landed weapon hits. Its two higher ranks unlock at 26 and 36 Magic |
+| Suncrest Bastion | Pocket Anvil deals a heavy hit at medium range and costs the most stamina | Ember Etching adds damage to the next three landed weapon hits. Its two higher ranks unlock at 26 and 36 Magic |
+| Crimson Reliquary | Red Rupture hits hard within three spaces | Holdfast prevents one knockback from Push or a power attack. The strike still deals damage |
 
 Each fight allows one potion in a separate pouch. Drinking takes a turn. A **Health Potion** restores 12 HP plus half your Vitality, rounded down. An **Armor Potion** repairs 30% of the armor you started with, rounded up. Both stop at the missing amount. The pouch refills for the next fight.
 
@@ -52,5 +53,6 @@ A regular bout ends when a fighter yields below 20% health. Defeat costs up to e
 | Iron Court | Oren Voss | Blue Hellfire, Push, and the remaining chainmail pieces arrive at level 5, followed by Court armor and weapons. |
 | Glass Crucible | Veyra Ashglass | Falling Ember, Pull, Glass sabre, and initial Glassguard gear arrive at level 9. Heavier Glassguard pieces and Bellringer follow. |
 | Suncrest Bastion | Garran Stoneward | Pocket Anvil, Ember Etching, Rampart blade, helmet, and pants arrive at level 13. Chest and shield follow at 14, then Gatebreaker and boots at 15. |
+| Crimson Reliquary | Maera Venn | Vowblade, Holdfast, and the first Crimson Vow pieces arrive at level 17. Red Rupture, chest plate, and shield follow at 18. Sealbreaker and boots arrive at 19. |
 
 A saved career that completed a previously final arena can continue at the level-up gate for the next arena once that arena is available in the game.

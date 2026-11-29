@@ -46,6 +46,7 @@ func _run() -> void:
 	_check_spell_damage(data)
 	_check_yield_bout(data)
 	_check_prepared_magic(data)
+	_check_holdfast(data)
 	_check_previous_save_version(data)
 	_check_saved_bout(data)
 	_check_legacy_bout_replay(data)
@@ -515,7 +516,7 @@ func _check_armor_sprites(data: RefCounted) -> void:
 			continue
 		var sprite := Armor.equipped(item)
 		var texture: Texture2D = sprite.get("texture")
-		var family: String = item.id.get_slice("_", 0)
+		var family: String = item.id.trim_suffix("_" + str(item.slot)).replace("_", "-")
 		player_sets[family] = true
 		var path := "res://content/gear/armor/%s/%s.webp" % [family, item.slot]
 		_check(texture != null and texture.resource_path == path, "%s should use its own sprite" % item.name)
@@ -523,7 +524,7 @@ func _check_armor_sprites(data: RefCounted) -> void:
 			"Only the lower-body pieces should use a bending mesh")
 		if item.slot == "chest":
 			var pieces: Array = sprite.get("weapon_arm", [])
-			var plated := family in ["court", "glassguard", "bastion"]
+			var plated := family in ["court", "glassguard", "bastion", "crimson-vow"]
 			_check(pieces.size() == (3 if plated else 0), "%s should have its intended arm coverage" % item.name)
 			if plated and pieces.size() == 3:
 				_check(pieces[0].joint == Rig.WEAPON_SHOULDER and pieces[1].joint == Rig.WEAPON_ELBOW
@@ -946,6 +947,41 @@ func _check_prepared_magic(data: RefCounted) -> void:
 	var fresh := Duel.new(data, fire, enemy, 42, 3)
 	_check(Duel.spell_charges(fresh.fighters[0], Duel.slot_action(0)) == 1, "A new fight should refresh all prepared slots")
 
+func _check_holdfast(data: RefCounted) -> void:
+	var stats: Dictionary = data.build_stats("weapon", 90)
+	stats.Magic = 20
+	var warded: Dictionary = data.fighter("Warden", stats, {
+		"weapon": "vowblade", "armor": {"chest": "crimson_vow_chest"}, "spells": ["holdfast"],
+	})
+	var rival: Dictionary = data.fighter("Rival", stats, {
+		"weapon": "vowblade", "spells": ["push", "pull"],
+	})
+	var push := Duel.new(data, warded, rival, 42, 2)
+	var initial := push.positions.duplicate()
+	push.act("cast_slot_0")
+	var ward_hit := push.act("cast_slot_0")
+	_check(ward_hit.get("held_ground", false) and push.positions == initial
+		and not push.fighters[0].holdfast and Duel.spell_charges(push.fighters[0], "cast_slot_0") == 0,
+		"Holdfast should absorb one push and the prepared slot should be spent")
+	var replay := Duel.new(data, warded, rival, 42, 2)
+	_check(replay.restore_history(["cast_slot_0", "cast_slot_0"]) and replay.fighters == push.fighters
+		and replay.positions == push.positions, "Holdfast and its break should replay from bout actions alone")
+
+	var pull := Duel.new(data, warded, rival, 42, 2)
+	pull.act("cast_slot_0")
+	pull.act("cast_slot_1")
+	_check(pull.distance() == 1 and pull.fighters[0].holdfast, "Pull should move the caster without using Holdfast")
+
+	var rules: Dictionary = data.rules.duplicate()
+	rules.merge({"base_hit": 1.0, "maximum_hit": 1.0, "power_hit_penalty": 0.0, "block_cap": 0.0}, true)
+	var edge := Duel.new(data, warded, rival, 42, 1, {"rules": rules})
+	edge.positions.assign([0, 1])
+	edge.act("cast_slot_0")
+	var strike := edge.act("power")
+	_check(strike.get("held_ground", false) and edge.positions[0] == 0 and not strike.get("ring_out", false)
+		and int(strike.damage) + int(strike.armor_hit) > 0,
+		"Holdfast should stop a power attack from ringing out the caster without negating damage")
+
 func _check_previous_save_version(data: RefCounted) -> void:
 	var run := Campaign.new(data)
 	var slot := int(Time.get_unix_time_from_system() * 1000000)
@@ -1124,11 +1160,26 @@ func _check_scouting(data: RefCounted) -> void:
 		var snapshot_bastion := campaign.start_bout(true, 230 + round_index)
 		_check(not snapshot_bastion.is_empty() and snapshot_bastion.arena == 3, "Bastion rounds should use the new arena")
 		campaign.settle(0)
-		_check(campaign.state.complete == (round_index == bastion_rounds - 1), "Only the Bastion champion should complete the playtest")
+		_check(campaign.arena_index() == (3 if round_index < bastion_rounds - 1 else 4) and not campaign.state.complete,
+			"Only the Bastion champion should open the Crimson Reliquary")
 	var stoneward: Dictionary = data.generate_opponent(16, 3, 42, bastion_rounds - 1)
 	_check(stoneward == data.generate_opponent(16, 3, 99, bastion_rounds - 1)
 		and Content.rival_armor_levels().has(stoneward.look.armor.chest) and stoneward.loadout.armor.chest == "bastion_chest",
 		"Stoneward should have a fixed rival outfit and keep the Bastion armor stats")
+	_check(campaign.state.pending and campaign.state.xp >= data.rules.xp_levels[16],
+		"The Reliquary should grant level 17 eligibility")
+	campaign.state.level = 20
+	campaign.state.xp = data.rules.xp_levels[19]
+	campaign.state.pending = false
+	var reliquary_rounds: int = campaign.arena().tournament.size()
+	for round_index in reliquary_rounds:
+		var snapshot_reliquary := campaign.start_bout(true, 330 + round_index)
+		_check(not snapshot_reliquary.is_empty() and snapshot_reliquary.arena == 4, "Reliquary rounds should use the new arena")
+		campaign.settle(0)
+		_check(campaign.state.complete == (round_index == reliquary_rounds - 1), "Only Maera should complete the campaign")
+	var maera: Dictionary = data.generate_opponent(20, 4, 42, reliquary_rounds - 1)
+	_check(maera.loadout.weapon == "vowblade" and maera.loadout.armor.size() == data.SLOTS.size(),
+		"Maera should qualify for the reach weapon and a full set of armor")
 
 func _check_previous_arena_completion(data: RefCounted) -> void:
 	var legacy: Dictionary = data.profile.duplicate(true)
@@ -1146,11 +1197,11 @@ func _check_previous_arena_completion(data: RefCounted) -> void:
 	file.store_string(JSON.stringify(legacy))
 	file.close()
 	var extended := Data.new()
-	_check(extended.load_profile(path).is_empty() and extended.max_level() == 16
+	_check(extended.load_profile(path).is_empty() and extended.max_level() == 20
 		and extended.rules.xp_levels[7] == 410 and extended.rules.xp_levels[8] > 410
 		and extended.rules.health_vitality_point_fraction == 1.0
 		and extended.rules.health_per_excess_vitality == legacy.rules.health_per_vitality
-		and extended.items.has("pocket_anvil") and extended.items.has("sunseal"),
+		and extended.items.has("pocket_anvil") and extended.items.has("holdfast"),
 		"Earlier balance profiles should keep their XP thresholds and health scaling and gain the new arena and stock")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	var campaign := Campaign.new(data)
@@ -1180,6 +1231,14 @@ func _check_previous_arena_completion(data: RefCounted) -> void:
 		and continued.state.pending and continued.points_to_allocate() == int(data.rules.points_per_level)
 		and continued.state.xp == data.rules.xp_levels[12] and continued.state.gold == campaign.state.gold,
 		"A completed Crucible save should reopen at the Bastion's level-up gate with its gold")
+	campaign.state.arena = 3
+	campaign.state.level = 16
+	campaign.state.xp = data.rules.xp_levels[15]
+	campaign.save()
+	_check(continued.resume(2) and continued.arena_index() == 4 and not continued.state.complete
+		and continued.state.pending and continued.points_to_allocate() == int(data.rules.points_per_level)
+		and continued.state.xp == data.rules.xp_levels[16] and continued.state.gold == campaign.state.gold,
+		"A completed Bastion save should reopen at level 17 eligibility with its gold")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(campaign.path(2)))
 
 func _check_defeats(data: RefCounted) -> void:
@@ -1737,6 +1796,7 @@ func _check_music_cues() -> void:
 	var fighter: Dictionary = ui.data.fighter("Music test", stats, {})
 	ui.fight.bout = Duel.new(ui.data, fighter, fighter, 42)
 	ui.current_screen = "result"
+	ui.fight.stage.arena = 0
 	for winner in [0, 1]:
 		ui.fight.bout.winner = winner
 		var track: AudioStreamOggVorbis = ui._music_for_screen()
@@ -1745,6 +1805,13 @@ func _check_music_cues() -> void:
 	ui.fight.bout.regular_bout = true
 	_check(ui._music_for_screen() == ui.BOUT_DEFEAT_THEME and not ui.BOUT_DEFEAT_THEME.loop,
 		"A regular loss should use the shorter defeat cue")
+	ui.fight.stage.arena = 4
+	for winner in [0, 1]:
+		ui.fight.bout.winner = winner
+		var outcome := "victory" if winner == 0 else "defeat"
+		var track: AudioStreamOggVorbis = ui._music_for_screen()
+		_check(track.resource_path == Content.arena(4)[outcome] and not track.loop,
+			"The Reliquary should play its own single-play result cue")
 	ui.venue_music_enabled = false
 	_check(ui._music_for_screen() == null, "The shop and arena toggle should mute result music")
 	ui.free()
@@ -1884,6 +1951,15 @@ func _check_control_settings() -> void:
 	_check(ui.current_screen == "result", "The old Town key should stop navigating after a rebind")
 	_press_key(KEY_J)
 	_check(ui.current_screen == "town", "The new Town key should leave a regular result for town")
+	ui.game.state.stats.Magic = 80
+	ui.game.state.loadout.spells = ["fireball", "hellfire", "arc", "pocket_anvil", "red_rupture",
+		"magic_shield", "push", "pull", "ember_etching", "holdfast"]
+	ui.game.state.loadout.draught = "potion"
+	ui._open_bout(ui.game.start_bout(false, 43))
+	_check(ui.fight.hud.action_buttons.cast_slot_8.keycap.text == "0"
+		and ui.fight.hud.action_buttons.cast_slot_9.keycap.text == "-"
+		and ui.fight.hud.action_buttons.potion.keycap.text == "9",
+		"The full spell dock should keep both added keys and the potion key")
 	ui.free()
 	var reloaded = Game.instantiate()
 	root.add_child(reloaded)

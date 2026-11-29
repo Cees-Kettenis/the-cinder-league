@@ -27,15 +27,16 @@ const RIVAL_PALETTES := [Color.WHITE, Color("#c5d5e5"), Color("#e1ac96"), Color(
 const SPELL_CONTACT := .60
 const FIREBALL_ART := 0
 const FALLING_EMBER_ART := 2
+const RED_RUPTURE_ART := 9
 const FIREBALL_RELEASE := .28
 const SPELL_PREVIEW_DURATION := 1.9
 const SPELL_PREVIEW_INTERVAL := 5.0
 const MOVEMENT_PREVIEW_CONTACT := .43
 const MOVEMENT_PREVIEW_RESET := .72
 const SPELL_COLORS := [Color("#ffc378"), Color("#cf9eff"), Color("#ffb66e"), Color("#7cdfff"),
-	Color("#e59bff"), Color("#d5b4e9"), Color("#ff855d"), Color("#f6c558"), Color("#ffc55e")]
-const FIRE_CORES := {0: Color("#fff9bd"), 2: Color("#ffad65"), 3: Color("#c5f6ff"), 6: Color("#ffd777"), 8: Color("#fff0a6")}
-const FIRE_EDGES := {0: Color("#ff5025"), 2: Color("#ff662b"), 3: Color("#366fea"), 6: Color("#f04d78"), 8: Color("#ff7a36")}
+	Color("#e59bff"), Color("#d5b4e9"), Color("#ff855d"), Color("#f6c558"), Color("#ffc55e"), Color("#ff544d")]
+const FIRE_CORES := {0: Color("#fff9bd"), 2: Color("#ffad65"), 3: Color("#c5f6ff"), 6: Color("#ffd777"), 8: Color("#fff0a6"), RED_RUPTURE_ART: Color("#ffd0a9")}
+const FIRE_EDGES := {0: Color("#ff5025"), 2: Color("#ff662b"), 3: Color("#366fea"), 6: Color("#f04d78"), 8: Color("#ff7a36"), RED_RUPTURE_ART: Color("#d03036")}
 const STRIKE_COLORS := {"quick": Color("#7ee8ff"), "attack": Color("#ffca6e"),
 	"power": Color("#ff9156"), "lunge": Color("#a5eaff")}
 const STRIKE_RELEASE := {"quick": .57, "attack": .73, "power": .83, "lunge": .76}
@@ -84,6 +85,7 @@ var preview_spell_effect := "damage"
 var preview_spell_power := 0
 var preview_etching_rank := 1
 var wards: Array = [0, 0]
+var braced: Array = [false, false]
 var enchantments: Array = [0, 0]
 var etching_ranks: Array[int] = [1, 1]
 var full_arena := false
@@ -331,6 +333,9 @@ func _draw() -> void:
 				pose = _rest_pose(left_loadout)
 				etching = .65 if preview_spell_effect == "enchant" else 0.0
 				ward = .72 if preview_spell_effect == "shield" else 0.0
+			if preview_spell_effect == "holdfast":
+				var strength := .70 if resting else smoothstep(.24, .55, phase)
+				MagicEffects.holdfast(self, Vector2(caster_x, feet_y), caster_height, strength)
 			var fighter := _avatar(Vector2(caster_x, feet_y), caster_height, left_loadout, false, skin, hair,
 				pose, {}, 0.0, false, Rig.SkinPart.WHOLE, Color.WHITE, etching, preview_etching_rank, ward)
 			if resting:
@@ -345,7 +350,7 @@ func _draw() -> void:
 				elif spell_art == FALLING_EMBER_ART:
 					target.y = feet_y - caster_height * .55
 				_draw_spell(fighter.hand, target, height, spell_art, phase, 1.0)
-			elif preview_spell_effect != "shield":
+			elif preview_spell_effect not in ["shield", "holdfast"]:
 				var approach := minf(1.0, phase / .51)
 				var recovery := maxf(0.0, (phase - .51) / .49)
 				var destination := target - Vector2(0, height * .26)
@@ -758,7 +763,8 @@ func _draw_battle() -> void:
 	if full_arena and view.x.x > 0.0:
 		var center := (size.x * .5 - view.origin.x) / view.x.x
 		pan = clampf(center / arena_width, 0.0, 1.0)
-	_draw_arena_backdrop(pan)
+	var backdrop_y: float = Content.arena(arena).get("fight_camera_y", .5)
+	_draw_arena_backdrop(pan, backdrop_y)
 	if animating and action == "power":
 		# A brief shade over the arena holds the eye on the raised weapon and leaves the HUD alone.
 		var strike_age := elapsed - impact_time + contact_hold_elapsed
@@ -784,6 +790,8 @@ func _draw_battle() -> void:
 		var ash_fade := smoothstep(.17, .62, recovery) if index == 1 - side and finisher == "ash" else 0.0
 		draw_circle(Vector2.ZERO, shadow_radius, Color(0.08, 0.07, 0.055, .26 * (1.0 - ash_fade)))
 		draw_set_transform(Vector2.ZERO)
+		if braced[index]:
+			MagicEffects.holdfast(self, foot, height, .65 + .12 * sin(idle_time * 4.0))
 	if animating and (action in Duel.MOVEMENT or action == "lunge") and elapsed >= impact_time:
 		_draw_dust(feet[side], height, recovery)
 	if stagger > 0.0:
@@ -834,13 +842,17 @@ func _draw_battle() -> void:
 				var color := Color("#7cbeff") if attack_art == 3 else Color("#ffd795")
 				draw_arc(caster.hand, height * (.07 + .06 * charge), approach * TAU, approach * TAU + PI * 1.65,
 					24, Color(color, charge), 3.0, true)
-		elif utility != "shield" and defender != null:
+		elif utility == "holdfast" and elapsed < impact_time:
+			MagicEffects.holdfast(self, feet[side], height, smoothstep(.28, 1.0, approach) * .7)
+		elif utility not in ["shield", "holdfast"] and defender != null:
 			MagicEffects.cast(self, utility, caster.hand, defender.chest, height, approach, recovery, direction, etching_ranks[side])
 	if animating and elapsed >= impact_time:
 		var contact_offset: float = (previous_positions[1 - side] - visible_positions[1 - side]) * view.x.x if pushed else 0.0
 		_draw_impact(feet, points[1 - side], height, side, recovery, contact_offset, view)
 		if event.has("shield_absorbed") and points[1 - side] != null:
 			MagicEffects.ward_break(self, points[1 - side].shield, height, -1.0 if side == 0 else 1.0, recovery)
+		if event.get("held_ground", false):
+			MagicEffects.burst(self, feet[1 - side], height * .63, recovery, Color("#ffad6a"))
 		if event.get("enchant_used", false) and points[1 - side] != null:
 			var rank := etching_ranks[side]
 			MagicEffects.burst(self, points[1 - side].chest, height * (.55 + rank * .13), recovery, MagicEffects.ETCHING_COLORS[rank - 1])
@@ -1679,6 +1691,15 @@ func _draw_advanced_spell(start: Vector2, target: Vector2, height: float, art: i
 			if phase >= SPELL_CONTACT and not missed:
 				draw_arc(aim, height * (.23 + .48 * contact), 0, TAU, 32,
 					Color(color, opacity * contact), height * .018, true)
+		RED_RUPTURE_ART:
+			var texture: Texture2D = Content.MAGIC_ICONS.red_rupture
+			var center := start.lerp(aim, flight)
+			var extent := texture.get_size().normalized() * height * (.34 + .67 * flight + .31 * contact)
+			draw_set_transform(center, 0.0, Vector2(signf(aim.x - start.x), 1))
+			draw_texture_rect(texture, Rect2(-extent * .5, extent), false, Color(Color.WHITE, opacity))
+			draw_set_transform(Vector2.ZERO)
+			if phase >= SPELL_CONTACT and not missed:
+				MagicEffects.burst(self, aim, height * .95, contact, color)
 
 static func _cell(texture: Texture2D, columns: int, rows: int, index: int) -> Rect2:
 	var width := float(texture.get_width()) / columns

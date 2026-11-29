@@ -16,8 +16,11 @@ const SHIELD_CENTER := Rig.ORIGIN + Vector2(196, 658) * Rig.PIXEL_SCALE
 static func equipped(item: Dictionary) -> Dictionary:
 	if item.is_empty():
 		return {}
-	var family := str(item.id).get_slice("_", 0)
+	var family := str(item.id).trim_suffix("_" + str(item.slot))
 	var parts := Content.armor_parts(family)
+	if parts.is_empty():
+		family = str(item.id).get_slice("_", 0)
+		parts = Content.armor_parts(family)
 	# Older armor IDs can still select the original art through their tier.
 	if family == "rival" or parts.is_empty():
 		parts = Content.armor_parts(LEGACY_SETS[clampi(int(item.get("tier", 0)), 0, LEGACY_SETS.size() - 1)])

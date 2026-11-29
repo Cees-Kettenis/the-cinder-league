@@ -23,6 +23,8 @@ const CLIPS := {
 	"royal-tantrum": preload("res://content/spells/royal-tantrum/cast.wav"),
 	"dawnbolt": preload("res://content/spells/dawnbolt/cast.wav"),
 	"sunseal": preload("res://content/spells/sunseal/cast.wav"),
+	"red-rupture": preload("res://content/spells/red-rupture/cast.wav"),
+	"holdfast": preload("res://content/spells/holdfast/cast.wav"),
 	"buy": preload("res://game/audio/sfx/ui/buy.wav"),
 	"equip": preload("res://game/audio/sfx/ui/equip.wav"),
 	"shop_bell": preload("res://game/audio/sfx/ui/shop-bell.wav"),
@@ -32,7 +34,7 @@ const CLIPS := {
 }
 # Spell art indexes are stored in bout events and select the same entry for sound.
 const SPELLS: Array[String] = ["fireball", "lightning", "meteor", "hellfire", "prism-pop", "pocket-anvil", "royal-tantrum",
-	"dawnbolt", "sunseal"]
+	"dawnbolt", "sunseal", "red-rupture"]
 const CROWD_LOOP = preload("res://game/audio/ambience/arena-crowd.ogg")
 var enabled := true
 var _effects: AudioStreamPlayer
@@ -94,7 +96,7 @@ func _play_on(player: AudioStreamPlayer, cue: String, pitch: float) -> void:
 
 func cast(art_index: int, utility: String = "") -> void:
 	if not utility.is_empty():
-		play({"shield": "guard", "push": "leap", "pull": "lightning", "enchant": "equip"}.get(utility, ""))
+		play({"shield": "guard", "push": "leap", "pull": "lightning", "enchant": "equip", "holdfast": "holdfast"}.get(utility, ""))
 		return
 	if art_index >= 0 and art_index < SPELLS.size():
 		play(SPELLS[art_index])
