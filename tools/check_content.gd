@@ -76,6 +76,8 @@ func _check_weapon_art(art: Dictionary) -> void:
 		if (not bounds.has_point(art.grip) or not bounds.has_point(art.tip)
 				or art.grip == art.tip):
 			_errors.append("Invalid grip or striking point in " + path)
+		if art.has("handle_top") and (not bounds.has_point(art.handle_top) or art.handle_top == art.grip):
+			_errors.append("Invalid handle direction in " + path)
 
 func _require_resource(path: String, type: String) -> bool:
 	if ResourceLoader.exists(path, type):

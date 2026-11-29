@@ -18,7 +18,7 @@ const PARTS := {
 		"size": Vector2(375.333, 403.333),
 		# The plates follow Suncrest's shoulder, elbow, and closed-fist templates.
 		"weapon_arm": [
-			{"joint": SUNCREST_ARM[0].joint, "fit": SUNCREST_ARM[0].fit, "texture": "res://content/gear/armor/crimson/upper-arm.webp"},
+			{"joint": SUNCREST_ARM[0].joint, "under_pauldron": true, "fit": SUNCREST_ARM[0].fit, "texture": "res://content/gear/armor/crimson/upper-arm.webp"},
 			{"joint": SUNCREST_ARM[1].joint, "fit": SUNCREST_ARM[1].fit, "texture": "res://content/gear/armor/crimson/forearm.webp"},
 			{"joint": SUNCREST_ARM[2].joint, "fit": SUNCREST_ARM[2].fit, "texture": "res://content/gear/armor/crimson/gauntlet.webp"},
 		],

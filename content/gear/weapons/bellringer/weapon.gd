@@ -20,6 +20,7 @@ const ITEM := {
 const PLAYER := {
 	"texture": "res://content/gear/weapons/bellringer/player.webp",
 	"grip": Vector2(385, 656),
+	"handle_top": Vector2(715, 380),
 	"tip": Vector2(1440, 485),
 	"scale": .245,
 }
@@ -28,5 +29,6 @@ const PLAYER := {
 const RIVAL := {
 	"texture": "res://content/gear/weapons/bellringer/rival.webp",
 	"grip": Vector2(167, 569),
+	"handle_top": Vector2(391, 395),
 	"tip": Vector2(786, 154),
 }

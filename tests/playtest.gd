@@ -38,8 +38,7 @@ func _run() -> void:
 	_check_first_blood(data)
 	_check_arena_view(data)
 	_check_fighter_rig()
-	_check_sabre_pose()
-	_check_sealbreaker_pose()
+	_check_weapon_grips(data)
 	_check_rival_weapon_art(data)
 	_check_armor_sprites(data)
 	_check_hit_feedback()
@@ -529,6 +528,8 @@ func _check_armor_sprites(data: RefCounted) -> void:
 			if plated and pieces.size() == 3:
 				_check(pieces[0].joint == Rig.WEAPON_SHOULDER and pieces[1].joint == Rig.WEAPON_ELBOW
 					and pieces[2].joint == Rig.WEAPON_WRIST, "Arm plates must follow the shoulder, elbow, and weapon grip")
+				_check(pieces[0].under_pauldron and not pieces[1].get("under_pauldron", false)
+					and not pieces[2].get("under_pauldron", false), "Only the upper sleeve should tuck under the pauldron")
 	_check(Armor.ANCHORS.helmet == Rig.HEAD and Armor.ANCHORS.shield == Rig.OFF_WRIST,
 		"Helmets and shields should move with their respective joints")
 	_check(Content.rival_armor_levels().size() >= player_sets.size(), "Rivals should have at least as many sets as the player")
@@ -592,8 +593,9 @@ func _check_fighter_rig() -> void:
 	_check(is_equal_approx((posed[Rig.REAR_ANKLE] * Rig.local(Rig.ANKLES[0])).y, Rig.local(Rig.ANKLES[0] - Vector2(0, 30)).y),
 		"A stride beyond the leg's reach should still keep the planted foot at its floor height")
 
-func _check_sabre_pose() -> void:
+func _check_weapon_grips(data: RefCounted) -> void:
 	var stage := Stage.new()
+	stage.data = data
 	var pose := stage._rest_pose({"weapon": "glass_sabre"})
 	var bones := Rig.transforms(pose)
 	var sprite := Content.weapon_art("glass_sabre")
@@ -608,19 +610,26 @@ func _check_sabre_pose() -> void:
 	var tip: Vector2 = bones[Rig.WEAPON_WRIST] * Rig.local(Rig.GRIP) + blade
 	_check(stage.size.y * .96 + tip.y * stage._portrait_height() / 1024.0 >= stage.size.y * .04,
 		"The portrait should show the entire upright sabre")
-	_check(stage._rest_pose({"weapon": "sword"}).weapon_arm.is_equal_approx(Vector3.ZERO), "The sword should retain its resting grip")
 	for recovery in [0.0, 1.0]:
 		var arm := stage._swing_arm(Vector3(752, 516, -1.31), Vector3(891, 568, .94),
 			Vector3(825, 672, 1.48), Vector3(63, -61, 0), recovery, recovery, recovery,
 			stage._rest_hand({"weapon": "glass_sabre"}), grip_angle)
 		_check(arm.is_equal_approx(pose.weapon_arm), "The swing should start and finish at the sabre's upright grip")
-	stage.free()
-
-func _check_sealbreaker_pose() -> void:
-	var stage := Stage.new()
-	for weapon in ["mace", "court_mace", "bellringer", "gatebreaker", "sealbreaker", "vowblade"]:
-		_check(stage._rest_pose({"weapon": weapon}).weapon_arm.is_equal_approx(Vector3.ZERO),
-			"%s should retain its original resting arm" % weapon)
+	for weapon in data.items.values():
+		if weapon.kind != "weapon":
+			continue
+		var gear := {"weapon": weapon.id}
+		var arm := stage._rest_pose(gear)
+		var rotation := stage._weapon_rotation(gear)
+		var handle := Stage._grip_axis(Content.weapon_art(weapon.id)).normalized().rotated(rotation)
+		var hand := Rig.transforms(arm)[Rig.WEAPON_WRIST]
+		var angle := (hand.basis_xform(handle)).angle()
+		if int(weapon.art) == 1:
+			_check(stage._rest_hand(gear).y > Stage.BLADE_REST_HAND.y and absf(arm.weapon_arm.z) < .03
+				and angle < -.55 and angle > -.90, "%s should sit low with a straight wrist and slanted shaft" % weapon.name)
+		else:
+			_check(arm.weapon_arm.is_equal_approx(pose.weapon_arm) and is_equal_approx(angle, -PI / 2.0),
+				"%s should use the upright Glass sabre grip" % weapon.name)
 	stage.free()
 
 func _check_rival_weapon_art(data: RefCounted) -> void:
