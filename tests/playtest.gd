@@ -1783,6 +1783,11 @@ func _check_champion_presentation() -> void:
 			var part := stage._armor_piece(rival.loadout.armor, stage.rival_look, slot)
 			_check(not part.is_empty() and part.texture.resource_path == fitted_set[slot].texture,
 				"%s should use the fitted %s from their own set" % [rival.name, slot])
+		var chest := stage._armor_piece(rival.loadout.armor, stage.rival_look, "chest")
+		var sleeves: Array = chest.get("weapon_arm", [])
+		_check(sleeves.map(func(piece: Dictionary) -> int: return piece.joint) == [
+			Rig.WEAPON_SHOULDER, Rig.WEAPON_ELBOW, Rig.WEAPON_WRIST],
+			"%s should have fitted armor from shoulder to weapon grip" % rival.name)
 	ui.free()
 
 func _check_display_settings() -> void:

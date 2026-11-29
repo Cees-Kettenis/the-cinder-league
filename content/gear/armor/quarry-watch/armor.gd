@@ -25,11 +25,20 @@ const PARTS := {
 			{"joint": Rig.WEAPON_WRIST, "texture": ASSETS + "gauntlet.webp",
 				"fit": Transform2D(Vector2(.106, 0), Vector2(.020, .132), Vector2(176, -635))},
 		],
+		"shield_arm": [
+			{"joint": Rig.OFF_SHOULDER, "texture": ASSETS + "upper-arm.webp",
+				"fit": Transform2D(Vector2(.18, 0), Vector2(-.025, .145), Vector2(-217, -750))},
+			{"joint": Rig.OFF_ELBOW, "texture": ASSETS + "forearm.webp",
+				"fit": Transform2D(Vector2(.04, .20), Vector2(-.20, .04), Vector2(-181, -669))},
+		],
 	},
 	"pants": SANDHIDE.pants,
 	"shoes": SANDHIDE.shoes,
 	"shield": {
 		"texture": ASSETS + "guard-shield.webp", "size": Vector2(249, 257),
-		"center": Rig.ORIGIN + Vector2(206, 716) * Rig.PIXEL_SCALE,
+		# The straps hold the round shield to the forearm, between elbow and wrist.
+		"joint": Rig.OFF_ELBOW,
+		"center": Rig.ORIGIN + Vector2(185, 700) * Rig.PIXEL_SCALE,
+		"foreground": true,
 	},
 }

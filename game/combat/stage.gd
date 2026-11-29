@@ -559,13 +559,20 @@ func _avatar(feet: Vector2, height: float, gear: Dictionary, facing_left: bool, 
 	var boots := _armor_piece(armor, look, "shoes")
 	var pants := _armor_piece(armor, look, "pants")
 	var chest := _armor_piece(armor, look, "chest")
+	var shield := _armor_piece(armor, look, "shield")
 	var armor_tint := _armor_tint(look, tint)
 	draw_set_transform_matrix(body)
 	Rig.draw_skin(self, bones, skin_index, hair_index, firm_weapon_arm, skin_part, tint,
 		not boots.is_empty(), not pants.is_empty(), _closed_helmet(armor, look), chest.get("sleeve_tint", Color.WHITE),
 		rig_pose.rigid_feet)
-	_draw_armor(armor, look, body, bones, skin_part == Rig.SkinPart.BODY, armor_tint, ward * tint.a, rig_pose.rigid_feet)
+	Armor.draw_shield_arm(self, chest, body, bones, armor_tint)
+	_draw_armor(armor, look, body, bones, skin_part == Rig.SkinPart.BODY, armor_tint, rig_pose.rigid_feet)
+	var shield_in_front: bool = shield.get("foreground", false)
+	if not shield_in_front:
+		_draw_shield(shield, body, bones, armor_tint, ward * tint.a)
 	Armor.draw_weapon_arm(self, chest, body, bones, armor_tint, skin_part)
+	if shield_in_front:
+		_draw_shield(shield, body, bones, armor_tint, ward * tint.a)
 	if skin_part == Rig.SkinPart.BODY:
 		draw_set_transform_matrix(body * bones[Rig.NECK])
 		_draw_cut(Rig.local(Rig.NECK_CUT))
@@ -577,8 +584,8 @@ func _avatar(feet: Vector2, height: float, gear: Dictionary, facing_left: bool, 
 	points.hand = hand * Rig.local(Rig.GRIP)
 	points.weapon_tip = tip
 	points.chest = body * bones[Rig.SPINE] * Rig.local(Vector2(577, 606))
-	points.shield = body * bones[Rig.OFF_WRIST] * Armor.shield_center(_armor_piece(armor, look, "shield"))
-	points.has_shield = not str(gear.get("armor", {}).get("shield", "")).is_empty()
+	points.shield = body * bones[Armor.shield_joint(shield)] * Armor.shield_center(shield)
+	points.has_shield = not str(armor.get("shield", "")).is_empty()
 	points.neck = body * bones[Rig.NECK] * Rig.local(Rig.NECK_CUT)
 	points.elbow = body * bones[Rig.WEAPON_ELBOW] * Rig.local(Rig.ARM_CUT)
 	return points
@@ -602,18 +609,20 @@ func _armor_tint(look: Dictionary, tint: Color) -> Color:
 	return look.get("tint", RIVAL_PALETTES[palette]) * tint
 
 func _draw_armor(armor: Dictionary, look: Dictionary, body: Transform2D, bones: Array[Transform2D], headless: bool,
-		tint: Color, ward: float, rigid_feet: bool) -> void:
-	for slot in ["pants", "shoes", "chest", "helmet", "shield"]:
+		tint: Color, rigid_feet: bool) -> void:
+	for slot in ["pants", "shoes", "chest", "helmet"]:
 		if slot == "helmet" and headless:
 			continue
-		draw_set_transform_matrix(body if slot in ["pants", "shoes"] else body * bones[Armor.ANCHORS[slot]])
 		var piece := _armor_piece(armor, look, slot)
-		if slot == "shield" and ward > 0.0:
-			Armor.draw(self, piece, slot, bones, Color(tint, tint.a * (1.0 - ward)))
-			var shield_size: Vector2 = piece.get("size", Vector2(230, 365))
-			MagicEffects.ward(self, Armor.shield_center(piece), shield_size.y * 1.12, ward)
-		else:
-			Armor.draw(self, piece, slot, bones, tint, rigid_feet)
+		draw_set_transform_matrix(body if slot in ["pants", "shoes"] else body * bones[Armor.ANCHORS[slot]])
+		Armor.draw(self, piece, slot, bones, tint, rigid_feet)
+
+func _draw_shield(shield: Dictionary, body: Transform2D, bones: Array[Transform2D], tint: Color, ward: float) -> void:
+	draw_set_transform_matrix(body * bones[Armor.shield_joint(shield)])
+	Armor.draw(self, shield, "shield", bones, Color(tint, tint.a * (1.0 - ward)))
+	if ward > 0.0:
+		var size_on_rig: Vector2 = shield.get("size", Vector2(230, 365))
+		MagicEffects.ward(self, Armor.shield_center(shield), size_on_rig.y * 1.12, ward)
 
 func _draw_weapon(gear: Dictionary, hand: Transform2D, tint: Color, rival: bool = false, etching: float = 0.0,
 		etching_rank: int = 1, weapon_variant: Dictionary = {}) -> Vector2:

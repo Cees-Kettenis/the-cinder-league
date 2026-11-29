@@ -10,7 +10,7 @@ const DESIGN := {
 	"armor_name": "Dawn Gate plate",
 	"weapon_name": "The First Hinge",
 	"scouting": "Garran brings Magic Shield and Push. Account for his ward and leave room to step away.",
-	"armor_family": "flint",
+	"armor_family": "dawn_gate",
 	"armor_tint": Color(.96, .79, .57),
 	"build": 113,
 	"stance": {"shield_arm": Vector3(-.28, -.36, .63)},

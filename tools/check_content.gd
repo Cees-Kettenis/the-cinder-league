@@ -50,8 +50,9 @@ func _check_armor(folder: String) -> void:
 		_errors.append("No armor parts in " + directory)
 	for piece in parts.values():
 		_require_resource(piece.texture, "Texture2D")
-		for section in piece.get("weapon_arm", []):
-			_require_resource(section.texture, "Texture2D")
+		for arm in ["weapon_arm", "shield_arm"]:
+			for section in piece.get(arm, []):
+				_require_resource(section.texture, "Texture2D")
 
 func _check_weapon(id: String) -> void:
 	var directory := Content.WEAPON_DIR.path_join(id.replace("_", "-"))

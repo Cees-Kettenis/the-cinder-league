@@ -15,7 +15,7 @@ const DESIGN := {
 	"build": 93,
 	"stance": {
 		"weapon_hand": Vector3(769, 620, -.22),
-		"shield_arm": Vector3(-.38, -.53, .90),
+		"shield_arm": Vector3(-.45, -.58, .83),
 		"feet": Vector2(24, -26),
 	},
 	"weapon_art": {"texture": ASSETS + "weapon.webp", "grip": Vector2(207, 310), "tip": Vector2(409, 92)},
