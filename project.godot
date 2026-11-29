@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="The Cinder League"
-config/version="0.1"
+config/version="0.2"
 run/main_scene="res://game/screens/cinder_league.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.055, 0.061, 0.065, 1)

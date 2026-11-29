@@ -2,17 +2,15 @@
 
 ## Play the desktop alpha
 
-Download the archive for your system from the [Alpha 0.1 release](https://github.com/Cees-Kettenis/the-cinder-league/releases/tag/v0.1-alpha). Extract the entire archive first.
+Download the archive for your system from the [Alpha 0.2 release](https://github.com/Cees-Kettenis/the-cinder-league/releases/tag/v0.2-alpha). Extract the entire archive first.
 
 | Platform | Archive | What to open |
 | --- | --- | --- |
-| Linux x86-64 | `The-Cinder-League-0.1-alpha-linux-x86_64.tar.gz` | Run `./The-Cinder-League.x86_64` from the extracted folder. |
-| Windows x86-64 | `The-Cinder-League-0.1-alpha-windows-x86_64.zip` | Open `The Cinder League.exe` with `The Cinder League.pck` beside it. |
-| macOS, Intel and Apple Silicon | `The-Cinder-League-0.1-alpha-macos-universal.zip` | Open `The Cinder League.app`. The alpha has an ad-hoc signature and no notarization, so macOS may block it. |
+| Linux x86-64 | `The-Cinder-League-0.2-alpha-linux-x86_64.tar.gz` | Run `./The-Cinder-League.x86_64` from the extracted folder. |
+| Windows x86-64 | `The-Cinder-League-0.2-alpha-windows-x86_64.zip` | Open `The Cinder League.exe` with `The Cinder League.pck` beside it. |
+| macOS, Intel and Apple Silicon | `The-Cinder-League-0.2-alpha-macos-universal.zip` | Open `The Cinder League.app`. The alpha has an ad-hoc signature and no notarization, so macOS may block it. |
 
 The release bundles include the game runtime. The release page also provides `SHA256SUMS.txt` for checking the downloads.
-
-The desktop archives are Alpha 0.1. To play the version shown in the current [illustrated guide](how-to-play.md), run the source checkout below.
 
 ## Run from source
 
