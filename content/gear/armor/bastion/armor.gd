@@ -72,17 +72,26 @@ const PARTS := {
 	},
 	"shoes": {
 		"texture": "res://content/gear/armor/bastion/shoes.webp",
+		# Follow the front rims and leave the painted openings out of the mesh.
 		"mesh": [
-			{"leg": 0, "rows": [
-				[Vector3(0, 147, 11), Vector3(112, 264, 1285)],
-				[Vector3(0, 147, 65), Vector3(112, 264, 1339)],
+			{"leg": 0, "front_cuff": [
+				Vector2(0, 6), Vector2(20, 6), Vector2(26, 14), Vector2(38, 24),
+				Vector2(57, 37), Vector2(62, 40), Vector2(77, 30), Vector2(92, 42),
+				Vector2(108, 39), Vector2(121, 33), Vector2(128, 27), Vector2(147, 27),
+			], "rows": [
+				[Vector3(0, 147, 60), Vector3(115, 255, 1336)],
+				[Vector3(0, 147, 82), Vector3(112, 264, 1358)],
 				[Vector3(0, 147, 125), Vector3(112, 264, 1400)],
 				[Vector3(0, 147, 176), Vector3(112, 264, 1452)],
 				[Vector3(0, 147, 234), Vector3(112, 264, 1511)],
 			], "joined_rows": 0},
-			{"leg": 1, "rows": [
-				[Vector3(450, 768, 2), Vector3(612, 875, 1288)],
-				[Vector3(450, 768, 57), Vector3(612, 875, 1338)],
+			{"leg": 1, "front_cuff": [
+				Vector2(450, 12), Vector2(459, 12), Vector2(470, 21), Vector2(488, 27),
+				Vector2(522, 31), Vector2(537, 16), Vector2(550, 30), Vector2(570, 25),
+				Vector2(584, 20), Vector2(594, 11), Vector2(768, 11),
+			], "rows": [
+				[Vector3(450, 768, 55), Vector3(612, 875, 1336)],
+				[Vector3(450, 768, 82), Vector3(612, 875, 1360)],
 				[Vector3(450, 768, 119), Vector3(612, 875, 1395)],
 				[Vector3(450, 768, 172), Vector3(612, 875, 1443)],
 				[Vector3(450, 768, 232), Vector3(612, 875, 1497)],

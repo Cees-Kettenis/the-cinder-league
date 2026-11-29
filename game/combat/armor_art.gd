@@ -112,5 +112,24 @@ static func _draw_leg(canvas: CanvasItem, texture: Texture2D, part: Dictionary, 
 		if row_index > 0:
 			var corner: int = row_index * 2
 			indices.append_array([corner - 2, corner - 1, corner, corner - 1, corner + 1, corner])
+	var cuff: Array = part.get("front_cuff", [])
+	if not cuff.is_empty():
+		var start := vertices.size()
+		var source: Vector3 = part.rows[0][0]
+		var rest: Vector3 = part.rows[0][1]
+		var source_next: Vector3 = part.rows[1][0]
+		var rest_next: Vector3 = part.rows[1][1]
+		var height_scale := (rest_next.z - rest.z) / (source_next.z - source.z)
+		# Join the curved front rim to the first horizontal row of the boot.
+		for edge: Vector2 in cuff:
+			var x := lerpf(rest.x, rest.y, inverse_lerp(source.x, source.y, edge.x))
+			var top := rest.z + (edge.y - source.z) * height_scale
+			vertices.append(Rig.bend_armor(Rig.local(Vector2(x, top)), bones, side, rigid_feet))
+			vertices.append(Rig.bend_armor(Rig.local(Vector2(x, rest.z)), bones, side, rigid_feet))
+			uv.append(edge / extent)
+			uv.append(Vector2(edge.x, source.z) / extent)
+		for index in cuff.size() - 1:
+			var corner := start + index * 2
+			indices.append_array([corner, corner + 2, corner + 1, corner + 2, corner + 3, corner + 1])
 	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), indices, vertices,
 		PackedColorArray([tint]), uv, PackedInt32Array(), PackedFloat32Array(), texture.get_rid())

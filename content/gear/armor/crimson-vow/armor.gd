@@ -13,7 +13,8 @@ const ITEMS := [
 const PARTS := {
 	"chest": {
 		"texture": "res://content/gear/armor/crimson-vow/chest.webp",
-		"sleeve_tint": Color(.28, .16, .17),
+		# The armored sleeve supplies the full weapon-arm silhouette.
+		"sleeve_tint": Color.TRANSPARENT,
 		"offset": Vector2(-212.000, -291.333),
 		"size": Vector2(375.333, 403.333),
 		# Map the sleeve and plate textures onto shoulder, elbow, and wrist joints.
@@ -23,7 +24,7 @@ const PARTS := {
 			{"joint": Rig.WEAPON_ELBOW, "texture": "res://content/gear/armor/crimson-vow/forearm.webp",
 				"fit": Transform2D(Vector2(0.190782, -0.044229), Vector2(-0.048989, 0.263995), Vector2(77.248667, -672.746667))},
 			{"joint": Rig.WEAPON_WRIST, "texture": "res://content/gear/armor/crimson-vow/gauntlet.webp",
-				"fit": Transform2D(Vector2(0.135417, 0), Vector2(0, 0.154562), Vector2(175.666667, -642.666667))},
+				"fit": Transform2D(Vector2(.151, 0), Vector2(0, .168), Vector2(161, -648))},
 		],
 	},
 	"helmet": {
