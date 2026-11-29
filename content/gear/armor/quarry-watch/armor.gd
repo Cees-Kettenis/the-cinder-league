@@ -23,7 +23,8 @@ const PARTS := {
 			{"joint": Rig.WEAPON_ELBOW, "texture": ASSETS + "forearm.webp",
 				"fit": Transform2D(Vector2(.178, -.0442), Vector2(-.0489, .244), Vector2(80, -664))},
 			{"joint": Rig.WEAPON_WRIST, "texture": ASSETS + "gauntlet.webp",
-				"fit": Transform2D(Vector2(.106, 0), Vector2(.020, .132), Vector2(176, -635))},
+				# Seat the palm over the mace handle and tuck the cuff into the bracer.
+				"fit": Transform2D(Vector2(.08788, .05927), Vector2(-.05723, .12062), Vector2(205.66, -664.39))},
 		],
 		"shield_arm": [
 			{"joint": Rig.OFF_SHOULDER, "texture": ASSETS + "upper-arm.webp",
