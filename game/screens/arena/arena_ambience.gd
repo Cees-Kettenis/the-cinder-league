@@ -11,6 +11,7 @@ var _flames: Array = []
 var _lights: Array = []
 var _walkways: Array = []
 var _smoke: Array = []
+var _drips: Array = []
 
 func _init(backdrop_stem: String) -> void:
 	# Each arena can place an optional ambience.gd alongside its two backdrop resolutions.
@@ -25,6 +26,7 @@ func _init(backdrop_stem: String) -> void:
 	_lights = anchors.get("LIGHTS", [])
 	_walkways = anchors.get("WALKWAYS", [])
 	_smoke = anchors.get("SMOKE", [])
+	_drips = anchors.get("DRIPS", [])
 	for columns: Array in anchors.get("DRAPES", []):
 		var folds := PackedVector3Array(columns)
 		var bounds := Rect2(Vector2(folds[0].x, folds[0].y), Vector2.ZERO)
@@ -69,7 +71,25 @@ func draw(canvas: CanvasItem, painting: Texture2D, crop: Rect2, output: Vector2,
 	for source: Vector2 in _smoke:
 		if visible.grow(75).has_point(source):
 			_draw_smoke(canvas, source, time)
+	for index in _drips.size():
+		var endpoints: Array = _drips[index]
+		if visible.grow(20).intersects(Rect2(endpoints[0], Vector2.ZERO).expand(endpoints[1]).grow(1.0)):
+			_draw_drip(canvas, endpoints[0], endpoints[1], time + index * 1.23)
 	canvas.draw_set_transform(Vector2.ZERO)
+
+func _draw_drip(canvas: CanvasItem, source: Vector2, pool: Vector2, time: float) -> void:
+	var phase := fposmod(time * .53, 1.0)
+	var fall := clampf(phase / .62, 0.0, 1.0)
+	if fall < 1.0:
+		var drop := source.lerp(pool, fall * fall)
+		canvas.draw_line(drop - Vector2(0, 1.0 + fall * 4.0), drop, Color("#b9e6d5", .42 * fall), 1.0, true)
+	else:
+		var ripple := (phase - .62) / .38
+		var arc := PackedVector2Array()
+		for step in 21:
+			var unit := Vector2.from_angle(float(step) * TAU / 20.0)
+			arc.append(pool + unit * Vector2(1.0, .24) * lerpf(2.0, 17.0, ripple))
+		canvas.draw_polyline(arc, Color("#a4dcca", .38 * (1.0 - ripple)), .9, true)
 
 func _draw_smoke(canvas: CanvasItem, source: Vector2, time: float) -> void:
 	for index in 7:

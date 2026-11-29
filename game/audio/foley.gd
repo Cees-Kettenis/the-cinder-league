@@ -2,6 +2,7 @@ extends Node
 ## Plays interface and combat cues. The fight controller calls it at windup and contact.
 
 const Duel = preload("res://game/combat/duel.gd")
+const Content = preload("res://game/catalog/content_catalog.gd")
 
 const CLIPS := {
 	"step": preload("res://game/audio/sfx/combat/step.wav"),
@@ -24,6 +25,8 @@ const CLIPS := {
 	"dawnbolt": preload("res://content/spells/dawnbolt/cast.wav"),
 	"sunseal": preload("res://content/spells/sunseal/cast.wav"),
 	"red-rupture": preload("res://content/spells/red-rupture/cast.wav"),
+	"sporefall": preload("res://content/spells/sporefall/cast.wav"),
+	"root-snare": preload("res://content/spells/root-snare/cast.wav"),
 	"buy": preload("res://game/audio/sfx/ui/buy.wav"),
 	"equip": preload("res://game/audio/sfx/ui/equip.wav"),
 	"shop_bell": preload("res://game/audio/sfx/ui/shop-bell.wav"),
@@ -33,7 +36,7 @@ const CLIPS := {
 }
 # Spell art indexes are stored in bout events and select the same entry for sound.
 const SPELLS: Array[String] = ["fireball", "lightning", "meteor", "hellfire", "prism-pop", "pocket-anvil", "royal-tantrum",
-	"dawnbolt", "sunseal", "red-rupture"]
+	"dawnbolt", "sunseal", "red-rupture", "sporefall"]
 const CROWD_LOOP = preload("res://game/audio/ambience/arena-crowd.ogg")
 var enabled := true
 var _effects: AudioStreamPlayer
@@ -94,6 +97,9 @@ func _play_on(player: AudioStreamPlayer, cue: String, pitch: float) -> void:
 		player.play()
 
 func cast(art_index: int, utility: String = "") -> void:
+	if utility == "pull" and art_index == Content.ROOT_SNARE_ART:
+		play("root-snare")
+		return
 	if not utility.is_empty():
 		play({"shield": "guard", "push": "leap", "pull": "lightning", "enchant": "equip"}.get(utility, ""))
 		return

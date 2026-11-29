@@ -12,8 +12,8 @@ content/arenas/your-arena/
 
 ## Define the league
 
-1. Set `order` to the next zero-based index. Crimson Reliquary is order 4, so the next arena is order 5. Existing saves depend on the earlier indexes.
-2. Set the arena’s name, description, level cap, gold, XP, and rival gear unlock level in `balance`. The opening level is one above the preceding cap. Supply one increasing value in `xp_levels` for every level in the new arena. For a level 21–24 league, that means four values, each above the existing level 20 threshold.
+1. Set `order` to the next zero-based index. Hollowroot Vault is order 5, so the next arena is order 6. Existing saves depend on the earlier indexes.
+2. Set the arena’s name, description, level cap, gold, XP, and rival gear unlock level in `balance`. The opening level is one above the preceding cap. Supply one increasing value in `xp_levels` for every level in the new arena. For a level 25–28 league, that means four values, each above the existing level 24 threshold.
 3. Add regular `opponents` and ordered `tournament` rounds. Include a regular rival available at the opening level. Each opponent has a `name` and a `style`. Use `point_multiplier` for a deliberate change in difficulty and `tactics` when a build should fight with a different strategy. Mark the champion with `boss: true`. Champions can specify a complete `stats` allocation.
 4. Add the two backdrops and the fight track with the filenames above. Use the same composition and crop for both backdrops. The compact version is up to 1280 pixels wide and is used when the window’s longest edge is 1366 pixels or less. Larger windows use the full-size artwork, scaled to fit.
 
@@ -24,6 +24,8 @@ For background movement, add an optional `ambience.gd` beside the backdrops. The
 For curved fabric, trace the top and bottom of each drape using the `DRAPES` columns in the [Suncrest Bastion layout](../../content/arenas/suncrest-bastion/ambience.gd).
 
 The [Crimson Reliquary](../../content/arenas/crimson-reliquary/) also uses `SMOKE` anchors and optional `victory.ogg` and `defeat.ogg` tracks. Its `fight_camera_y` value of `1.0` aligns the bottom of the camera crop with the bottom of the painting so the fighters stand on the floor.
+
+The [Hollowroot Vault layout](../../content/arenas/hollowroot-vault/ambience.gd) uses `DRIPS` pairs to place falling water and pool ripples. The `flooded_pits` setting gives the existing ring-out pits a water surface.
 
 ## Give the champion a presentation
 
