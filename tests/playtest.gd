@@ -600,21 +600,25 @@ func _check_weapon_grips(data: RefCounted) -> void:
 	var bones := Rig.transforms(pose)
 	var sprite := Content.weapon_art("glass_sabre")
 	var grip_angle := stage._weapon_rotation({"weapon": "glass_sabre"})
+	var blade_lean := deg_to_rad(10.0)
 	var blade: Vector2 = bones[Rig.WEAPON_WRIST].basis_xform(((sprite.tip - sprite.grip) * sprite.scale).rotated(grip_angle))
-	_check(blade.y < 0.0 and absf(blade.x) < absf(blade.y) * .05, "The Glass sabre should rest upright in the hand")
+	_check(is_equal_approx(blade.angle(), -PI / 2.0 + blade_lean), "The Glass sabre should lean ten degrees forward")
 	var fist := bones[Rig.WEAPON_WRIST].basis_xform(Vector2.RIGHT)
-	_check(fist.x > .95 and absf(fist.y) < .05 and pose.weapon_arm.y < -.5,
-		"The sabre guard should keep its raised forearm and face the knuckles forward")
+	var upright_arm := Rig.aim_weapon_arm(Vector2(815, 515), 0.0)
+	_check(is_equal_approx(fist.angle(), blade_lean)
+		and absf(pose.weapon_arm.y - upright_arm.y - blade_lean) < .01
+		and absf(pose.weapon_arm.z - upright_arm.z) < .01,
+		"The forearm and fist should turn forward together with the blade")
 	stage.size = Vector2(680, 760)
 	stage.left_loadout = {"weapon": "glass_sabre"}
 	var tip: Vector2 = bones[Rig.WEAPON_WRIST] * Rig.local(Rig.GRIP) + blade
 	_check(stage.size.y * .96 + tip.y * stage._portrait_height() / 1024.0 >= stage.size.y * .04,
-		"The portrait should show the entire upright sabre")
+		"The portrait should show the entire sabre")
 	for recovery in [0.0, 1.0]:
 		var arm := stage._swing_arm(Vector3(752, 516, -1.31), Vector3(891, 568, .94),
 			Vector3(825, 672, 1.48), Vector3(63, -61, 0), recovery, recovery, recovery,
 			stage._rest_hand({"weapon": "glass_sabre"}), grip_angle)
-		_check(arm.is_equal_approx(pose.weapon_arm), "The swing should start and finish at the sabre's upright grip")
+		_check(arm.is_equal_approx(pose.weapon_arm), "The swing should start and finish at the sabre's resting grip")
 	for weapon in data.items.values():
 		if weapon.kind != "weapon":
 			continue
@@ -628,8 +632,8 @@ func _check_weapon_grips(data: RefCounted) -> void:
 			_check(stage._rest_hand(gear).y > Stage.BLADE_REST_HAND.y and absf(arm.weapon_arm.z) < .03
 				and angle < -.55 and angle > -.90, "%s should sit low with a straight wrist and slanted shaft" % weapon.name)
 		else:
-			_check(arm.weapon_arm.is_equal_approx(pose.weapon_arm) and is_equal_approx(angle, -PI / 2.0),
-				"%s should use the upright Glass sabre grip" % weapon.name)
+			_check(arm.weapon_arm.is_equal_approx(pose.weapon_arm) and is_equal_approx(angle, -PI / 2.0 + blade_lean),
+				"%s should use the forward-leaning Glass sabre grip" % weapon.name)
 	stage.free()
 
 func _check_rival_weapon_art(data: RefCounted) -> void:

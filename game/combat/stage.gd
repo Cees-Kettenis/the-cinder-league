@@ -41,7 +41,8 @@ const STRIKE_COLORS := {"quick": Color("#7ee8ff"), "attack": Color("#ffca6e"),
 	"power": Color("#ff9156"), "lunge": Color("#a5eaff")}
 const STRIKE_RELEASE := {"quick": .57, "attack": .73, "power": .83, "lunge": .76}
 # Resting wrist position and angle in the rig's source coordinates.
-const BLADE_REST_HAND := Vector3(815, 515, 0)
+# Turn the sabre forearm and hand forward together around the elbow.
+const BLADE_REST_HAND := Vector3(823.33, 540.08, deg_to_rad(10.0))
 const BLUNT_REST_HAND := Vector3(799, 655, .10)
 # Shaft angle relative to the fist, before the wrist turns.
 const BLUNT_GRIP_ANGLE := deg_to_rad(-49.0)
