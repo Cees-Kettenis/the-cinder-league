@@ -6,30 +6,42 @@ Choose **Play**, select a save slot, and give your gladiator a name. Spend all t
 
 ## Find your way around town
 
-Click a building to visit it. The **Weaponsmith** and **Armory** show how the highlighted item looks and what it changes. At the **Magic shop**, choose a damage or utility spell, preview it, then buy it into a slot. The slot picker shows what you’ll replace and the price. Clearing or replacing a spell means buying it again if you want it back. You can also equip one Health or Armor Potion for each bout. Open the **Arena** when you’re ready to scout.
+Click a building to visit it. The signs show the shortcut for each destination. Open **Character** to review your attributes, combat stats, and equipped gear.
 
-![Town square with signs marking the Weaponsmith, Armory, Magic shop, and Arena.](assets/town-square.webp)
+![The Amber Ring town square with key shortcuts for the Weaponsmith, Armory, Magic shop, and Arena.](assets/town-square.webp)
 
-Your first purchase can be as simple as a short sword. Select a weapon to compare its damage, reach, and stamina cost. In the Armory, pick a slot first. The **Equipped** label marks the item you’re wearing while you browse. Check the price and stat requirement before you buy.
+Your first purchase can be as simple as a short sword. The **Weaponsmith** previews the highlighted weapon and compares its damage, reach, and stamina cost with what you carry. In the **Armory**, pick a gear slot first. The **Equipped** label marks the piece you’re wearing. Check the price and requirements before you buy.
 
 ![The Weaponsmith previews the short sword and lists the requirements, price, and changes to combat stats.](assets/weaponsmith.webp)
 
+### Prepare spells and a potion
+
+At the **Magic shop**, browse the **Damage**, **Utility**, and **Potions** tabs. Select a spell to see its effect, stamina cost, and price. The **Prepared loadout** on the right shows your spell slots and potion pouch.
+
+Buying a spell into an empty slot prepares it immediately. To replace a spell, select the new spell, select an occupied slot, and click **Choose slot**. The picker shows the cost and the spell you’ll lose before you confirm **Replace**. Clearing or replacing a spell means buying it again if you want it back. Equip a Health or Armor Potion in the separate pouch.
+
+![The Magic shop slot picker shows Magic Shield selected, Fireball in the slot to replace, and the price of the replacement.](assets/magic-shop.webp)
+
 ## Fight your first bout
 
-1. At the Arena, choose **Scout rival**. Read the face-off to see who has more reach and whether your rival can cast. You can head back to adjust your gear before choosing **Fight**.
-2. Use **Step in** or **Leap in** to get into range. **Step back** and **Leap back** can buy space for a spell or make an opponent spend a turn closing.
-3. Hover over an action or focus it with the keyboard. Its preview shows what the move costs, what a clean hit can do, and why a move is unavailable. In reach, **Quick** trades damage for accuracy, **Normal** uses the weapon’s usual stats, and **Power** hits harder and can push a rival back.
-4. Watch the three crests above each fighter. An active Magic Shield absorbs part of the next hit, then armor takes damage before health. **Sleep** restores stamina and leaves you exposed for the reply. The bar at the bottom of the fight screen shows your spells and potion. Each supplies one use per bout. Hover over a spell or potion to see its effect.
+1. Open the **Arena** and choose **Regular bout**. The face-off shows health, armor, stamina, and both fighters’ spells and potions. Open **Show all stats** to compare attributes and weapon reach. You can head back to adjust your gear before choosing **Fight**.
+2. Use **Advance** or **Leap forward** to get into range. **Retreat** and **Leap back** can buy space for a spell or make an opponent spend a turn closing.
+3. The combat buttons sit around your fighter. Hover over an action or focus it with the keyboard to see its cost, damage preview, or why it’s unavailable. In reach, **Quick attack** trades damage for accuracy, **Attack** uses the weapon’s usual stats, and **Power attack** hits harder and can push a rival back.
+4. Watch the health, armor, and stamina crests at the top of the screen. An active Magic Shield absorbs part of the next hit, then armor takes damage before health. **Sleep** restores stamina and leaves you exposed. The bottom bar shows your prepared spells and potion. Each provides one use per fight.
 
 ![An Amber Ring bout with health, armor, and stamina crests above the fighters and movement and attack controls around the player.](assets/amber-ring.webp)
 
-Regular rivals yield below **20% health**. A loss costs some gold. Use **Next Bout** to scout a new rival, or return to town to adjust your gear. See the [combat reference](combat-reference.md) for exact ranges, stamina costs, and spell rules.
+Regular rivals yield below **20% health**. A ranged spell cast from outside a full-health rival’s weapon reach can leave them at the yield line. A follow-up hit can make them yield. A loss costs up to eight gold. Use **Next Bout** to scout a new rival, or return to town to adjust your gear.
+
+See the [combat reference](combat-reference.md) for exact ranges, stamina costs, and spell rules.
 
 ## Enter a tournament
 
-Each arena has a level cap. At that cap, win regular bouts for gold to finish your loadout, then select **Scout tournament rival**. You can leave the face-off to prepare. Choosing **Fight to the death** commits your gladiator to the tournament. A loss ends that career.
+Each arena has a level cap. At that cap, win regular bouts for gold to finish your loadout, then select **Tournament**. You can leave the first face-off to prepare. Choosing **Fight to the death** commits your gladiator. In the desktop release, a tournament loss ends that career.
 
-Most rounds take place against seeded rivals before a champion with a fixed build. Knockback can send either fighter into the pit in a death match. Beat the champion to unlock the next arena and gain the experience needed to enter it.
+Choose **Next Match** between rounds. Spells and your potion refill at the start of each match. Rivals can fight down to zero health, and knockback can send either fighter into the pit. The final face-off introduces the arena champion, their story, and their combat loadout. Beat the champion to unlock the next arena and gain the experience needed to enter it.
+
+![The Amber Ring tournament final introduces Idra Vale, the Last Bell, and compares both fighters’ stats and supplies.](assets/tournament-faceoff.webp)
 
 | Arena | Levels | Tournament rounds |
 | --- | --- | --- |
@@ -45,6 +57,9 @@ Each of the three slots saves separately and records resolved turns, so **Contin
 | Default key | Where it helps |
 | --- | --- |
 | **Esc** | Open pause in town or on the title screen. Go back from shops, the arena, or an unlocked face-off or results screen. |
+| **B / C / K** | Open the Arena from town, review Character, or open Settings. |
+| **A / W / M** | Open the Armory, Weaponsmith, or Magic shop from town or another shop. |
+| **R / U / F** | Choose a regular bout or tournament at the Arena, then confirm the fight from the face-off. |
 | **T** | Return to town when available from the results bar. |
 | **N** | Scout the next bout or tournament match from the results bar. |
 | **← / →** | Step back or forward during your turn. |
@@ -53,6 +68,6 @@ Each of the three slots saves separately and records resolved turns, so **Contin
 | **A / S / D** | Guard, sleep, or taunt. |
 | **1–8 / 9** | Cast a prepared spell in dock order or drink your equipped potion with **9**. |
 
-Use **Settings → Controls** to rebind these keys. **Settings** also offers Windowed and Fullscreen. **Audio** has separate switches for title music, town music, venue music, and game sounds.
+Open **Settings** to rebind keys or switch between Windowed and Fullscreen. The audio controls in Settings let you adjust title music, town music, venue music, and game sounds separately.
 
-Careers created before prepared spells require a new gladiator. Use **Replace save** on an earlier alpha slot.
+If an older slot is marked incompatible, use **Replace save** to start a new gladiator.

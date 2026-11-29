@@ -7,7 +7,7 @@
 
 [**Download Alpha 0.1**](https://github.com/Cees-Kettenis/the-cinder-league/releases/tag/v0.1-alpha) · [How to play](docs/how-to-play.md) · [Install guide](docs/install.md)
 
-![The player faces Garran Stoneward in Suncrest Bastion. The fight screen shows both fighters’ resources and the player’s available actions.](docs/assets/suncrest-bastion.webp)
+![Valeria faces Garran Stoneward in his Dawn Gate armor. Combat shortcuts surround Valeria, with prepared spells along the bottom.](docs/assets/suncrest-bastion.webp)
 
 ## How to play
 
