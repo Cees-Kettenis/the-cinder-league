@@ -396,6 +396,42 @@ func record_turn(action: String, winner: int) -> Dictionary:
 func points_to_allocate() -> int:
 	return int(state.pending_points)
 
+func training_points() -> int:
+	return int(state.get("training_points", 0))
+
+func grant_training(points: int, gold: int) -> bool:
+	if state.is_empty() or is_fallen() or has_active_bout() or points < 1 or gold < 0:
+		return false
+	return _save_training(training_points() + points, int(state.gold) + gold, state.stats)
+
+func train(allocation: Dictionary) -> bool:
+	if state.is_empty() or is_fallen() or has_active_bout():
+		return false
+	var stats: Dictionary = state.stats.duplicate()
+	var spent := 0
+	for stat in data.STATS:
+		var points := int(allocation.get(stat, 0))
+		if points < 0:
+			return false
+		stats[stat] += points
+		spent += points
+	if spent < 1 or spent > training_points():
+		return false
+	return _save_training(training_points() - spent, int(state.gold), stats)
+
+# Keep training separate from XP, including any pending points from a level-up.
+func _save_training(points: int, gold: int, stats: Dictionary) -> bool:
+	var previous := state
+	state = state.duplicate()
+	state.training_points = points
+	state.gold = gold
+	state.stats = stats
+	save()
+	if not save_error.is_empty():
+		state = previous
+		return false
+	return true
+
 func confirm_points(allocation: Dictionary) -> bool:
 	if is_fallen() or not state.pending:
 		return false
