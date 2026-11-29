@@ -295,7 +295,7 @@ func refresh(bout: RefCounted, locked: bool) -> void:
 		if Duel.is_spell_action(action):
 			spell = Duel.spell_for_action(player, action)
 			var effect: String = spell.get("effect", "damage")
-			icon = {"shield": "shield", "push": "advance", "pull": "retreat", "enchant": "attack"}.get(effect, "cast")
+			icon = {"shield": "shield", "holdfast": "shield", "push": "advance", "pull": "retreat", "enchant": "attack"}.get(effect, "cast")
 			item_id = spell.get("id", "")
 		elif action == "potion":
 			item_id = "armor_potion" if player.get("draught", "") == "armor_potion" else "potion"
@@ -336,9 +336,12 @@ func _describe_action(bout: RefCounted, action: String, title: String, button: A
 			var description: String
 			match effect:
 				"shield": description = "Absorb up to %d damage from the next hit" % spell.power
+				"holdfast": description = "Prevent the next knockback from Push or a power attack"
 				"push":
 					var shift: int = bout.spell_displacement(spell, 0)
 					description = "Push the rival %s back · Final gap %s" % [_spaces(shift), _spaces(bout.distance() + shift)]
+					if bout.fighters[1].get("holdfast", false):
+						description = "Break the rival's Holdfast ward"
 				"pull":
 					var shift: int = bout.spell_displacement(spell, 0)
 					description = "Bring the rival next to you" if bout.distance() - shift == 1 else "Pull the rival %s closer" % _spaces(shift)

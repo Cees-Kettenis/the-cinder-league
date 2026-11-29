@@ -101,6 +101,7 @@ func music_start(track: AudioStream) -> float:
 func refresh() -> void:
 	stage.positions = bout.positions.duplicate()
 	stage.wards = bout.fighters.map(func(fighter: Dictionary) -> int: return int(fighter.get("magic_shield", 0)))
+	stage.braced = bout.fighters.map(func(fighter: Dictionary) -> bool: return fighter.get("holdfast", false))
 	stage.enchantments = bout.fighters.map(func(fighter: Dictionary) -> int: return int(fighter.get("enchant_hits", 0)))
 	stage.queue_redraw()
 	hud.refresh(bout, _locked)

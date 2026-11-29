@@ -1,0 +1,88 @@
+{
+  "order": 4,
+  "fight_camera_y": 1.0,
+  "xp_levels": [
+    1745,
+    1990,
+    2255,
+    2540
+  ],
+  "balance": {
+    "name": "The Crimson Reliquary",
+    "descriptor": "An oxblood fortress court outside a chained iron gate",
+    "cap": 20,
+    "opponent_gear_level": 17,
+    "gold": 152,
+    "xp": 94,
+    "opponents": [
+      {
+        "name": "Tarin Rusk",
+        "style": "fast_melee",
+        "point_multiplier": 1.30
+      },
+      {
+        "name": "Ione Thorne",
+        "style": "mage",
+        "tactics": "keepaway_mage",
+        "point_multiplier": 1.36
+      },
+      {
+        "name": "Dain Verr",
+        "style": "guard",
+        "point_multiplier": 1.66
+      },
+      {
+        "name": "Lenna Holt",
+        "style": "hybrid",
+        "tactics": "adaptive_hybrid",
+        "point_multiplier": 1.19
+      },
+      {
+        "name": "Hadrin Bell",
+        "style": "charisma",
+        "point_multiplier": 1.58
+      }
+    ],
+    "tournament": [
+      {
+        "name": "Tarin Rusk",
+        "style": "fast_melee",
+        "point_multiplier": 1.14
+      },
+      {
+        "name": "Ione Thorne",
+        "style": "mage",
+        "tactics": "adaptive_hybrid",
+        "armor_level": 18,
+        "point_multiplier": 1.15
+      },
+      {
+        "name": "Dain Verr",
+        "style": "guard",
+        "point_multiplier": 1.07
+      },
+      {
+        "name": "Lenna Holt",
+        "style": "hybrid",
+        "tactics": "adaptive_hybrid",
+        "point_multiplier": 1.18
+      },
+      {
+        "name": "Maera Venn",
+        "style": "weapon",
+        "tactics": "melee_hunter",
+        "boss": true,
+        "weapon": "vowblade",
+        "stats": {
+          "Attack": 47,
+          "Strength": 38,
+          "Defence": 24,
+          "Magic": 21,
+          "Vitality": 36,
+          "Stamina": 24,
+          "Charisma": 0
+        }
+      }
+    ]
+  }
+}

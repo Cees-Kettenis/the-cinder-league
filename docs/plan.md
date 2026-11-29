@@ -174,7 +174,7 @@ Armor pieces contribute armor points as their only combat effect. Decide how tho
 | 2 | 5–8 | Level 8 | Draft concept for a head gladiator. |
 | 3 | 9–12 | Level 12 | Veyra Ashglass, a mobile mage who retreats to preserve casting distance. |
 | 4 | 13–16 | Level 16 | Garran Stoneward, the Suncrest Bastion's armored defender. |
-| 5 | 17–20 | Level 20 | Open. |
+| 5 | 17–20 | Level 20 | Maera Venn, the Crimson Reliquary's mobile warden. |
 
 ### Arenas and champions
 

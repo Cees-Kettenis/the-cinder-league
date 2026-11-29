@@ -309,6 +309,7 @@ func _spell_reason(action: String, fighter: Dictionary, target: Dictionary, gap:
 	match effect:
 		"shield": return "Magic shield is already active" if fighter.get("magic_shield", 0) > 0 else ""
 		"enchant": return "Weapon is already enchanted" if fighter.get("enchant_hits", 0) > 0 else ""
+		"holdfast": return "Holdfast is already active" if fighter.get("holdfast", false) else ""
 		"push", "pull":
 			var side := 0 if is_same(fighter, fighters[0]) else 1
 			if spell_displacement(spell, side) > 0:
@@ -496,7 +497,12 @@ func _cast(action: String, fighter: Dictionary, enemy: Dictionary, event: Dictio
 			fighter.enchant_hits = 3
 			fighter.enchant_damage = enchant_bonus(spell, fighter)
 			event.message = "%s enchants their weapon for three hits." % fighter.name
+		"holdfast":
+			fighter.holdfast = true
+			event.message = "%s braces against the next knockback." % fighter.name
 		"push", "pull":
+			if effect == "push" and _hold_ground(enemy, event):
+				return
 			var shift := spell_displacement(spell, active)
 			var direction := 1 if active == 0 else -1
 			# Utility movement stops at the arena edge and never crosses the other fighter.
@@ -546,6 +552,8 @@ func action_damage(action: String, fighter: Dictionary, target: Dictionary = {})
 func _knock_back(enemy: Dictionary, event: Dictionary) -> void:
 	var target := 1 - active
 	var steps := power_push()
+	if steps > 0 and _hold_ground(enemy, event):
+		return
 	var edge := int(rules.arena_size)
 	var destination := positions[target] + steps * (1 if active == 0 else -1)
 	positions[target] = clampi(destination, -1, edge + 1)
@@ -555,6 +563,15 @@ func _knock_back(enemy: Dictionary, event: Dictionary) -> void:
 		event.message += " %s falls into the pit." % enemy.name
 	elif steps > 0:
 		event.message += " %s is pushed back %d." % [enemy.name, steps]
+
+func _hold_ground(target: Dictionary, event: Dictionary) -> bool:
+	# The ward changes the displacement only. A landed power strike still deals its damage.
+	if not target.get("holdfast", false):
+		return false
+	target.holdfast = false
+	event.held_ground = true
+	event.message += " %s holds their ground." % target.name
+	return true
 
 func _injure(damage: int, target: Dictionary, event: Dictionary) -> void:
 	if target.get("magic_shield", 0) > 0:
@@ -599,7 +616,7 @@ func choose(profile: String) -> String:
 	var protection: int = enemy.armor + (1 if first_blood else int(enemy.hp) - yield_health(enemy))
 	if "power" in legal and not enemy.guarding:
 		var finish := action_damage("attack", fighter) < protection and action_damage("power", fighter) >= protection
-		if power_push() > _edge_distance() or (finish and chance("power") >= .50):
+		if (not enemy.get("holdfast", false) and power_push() > _edge_distance()) or (finish and chance("power") >= .50):
 			return "power"
 	var utility := _choose_utility(fighter, enemy, legal, cast)
 	if not utility.is_empty():
@@ -677,7 +694,7 @@ func _choose_utility(fighter: Dictionary, enemy: Dictionary, legal: Array[String
 					if not health_hit_wins(fighter, health_damage("attack", next_hit - int(spell.power), fighter)):
 						return action
 			"push":
-				if not cast.is_empty() and threatens_cast(enemy) and fighter.energy >= cost(action) + cost(cast):
+				if not enemy.get("holdfast", false) and not cast.is_empty() and threatens_cast(enemy) and fighter.energy >= cost(action) + cost(cast):
 					var space := gap + spell_displacement(spell, active)
 					if space <= spell_for_action(fighter, cast).reach and not _melee_threat_at(enemy, space):
 						return action
@@ -694,6 +711,11 @@ func _choose_utility(fighter: Dictionary, enemy: Dictionary, legal: Array[String
 			"enchant":
 				if (not _melee_threat_at(enemy, gap) and int(enemy.hp) + int(enemy.armor) > 2 * action_damage("attack", fighter)
 						and fighter.energy >= cost(action) + 2 * cost("attack")):
+					return action
+			"holdfast":
+				var room := positions[active] if active == 0 else int(rules.arena_size) - positions[active]
+				if (has_attack_styles() and room <= 2 and gap <= int(enemy.weapon.reach)
+						and enemy.energy >= cost("power", 1 - active)):
 					return action
 	return ""
 

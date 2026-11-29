@@ -260,6 +260,36 @@
 	  "retired": true
 	},
 	{
+	  "id": "red_rupture",
+	  "name": "Red Rupture",
+	  "kind": "spell",
+	  "level": 18,
+	  "price": 108,
+	  "minimum": 20,
+	  "damage": 54,
+	  "reach": 3,
+	  "energy": 18,
+	  "uses": 1,
+	  "art": 9,
+	  "order": 53
+	},
+	{
+	  "id": "holdfast",
+	  "name": "Holdfast",
+	  "kind": "spell",
+	  "level": 17,
+	  "price": 64,
+	  "minimum": 4,
+	  "damage": 0,
+	  "reach": 0,
+	  "energy": 5,
+	  "uses": 1,
+	  "art": 0,
+	  "order": 59,
+	  "effect": "holdfast",
+	  "power": 1
+	},
+	{
 	  "id": "potion",
 	  "name": "Health Potion",
 	  "kind": "potion",

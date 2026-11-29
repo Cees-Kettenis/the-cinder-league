@@ -11,6 +11,7 @@ const PALETTES := {
 	"iron-court": [Color("#262f3a"), Color("#677c90")],
 	"glass-crucible": [Color("#35283e"), Color("#896795")],
 	"suncrest-bastion": [Color("#41351f"), Color("#94794d")],
+	"crimson-reliquary": [Color("#3f222a"), Color("#a5666c")],
 }
 
 var base: Color

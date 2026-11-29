@@ -10,6 +10,7 @@ var _drapes: Array[Dictionary] = []
 var _flames: Array = []
 var _lights: Array = []
 var _walkways: Array = []
+var _smoke: Array = []
 
 func _init(backdrop_stem: String) -> void:
 	# Each arena can place an optional ambience.gd alongside its two backdrop resolutions.
@@ -23,6 +24,7 @@ func _init(backdrop_stem: String) -> void:
 	_flames = anchors.get("FLAMES", [])
 	_lights = anchors.get("LIGHTS", [])
 	_walkways = anchors.get("WALKWAYS", [])
+	_smoke = anchors.get("SMOKE", [])
 	for columns: Array in anchors.get("DRAPES", []):
 		var folds := PackedVector3Array(columns)
 		var bounds := Rect2(Vector2(folds[0].x, folds[0].y), Vector2.ZERO)
@@ -64,7 +66,20 @@ func draw(canvas: CanvasItem, painting: Texture2D, crop: Rect2, output: Vector2,
 			var age := time + index * 1.91
 			var pulse := .18 + .09 * sin(age * 2.1) + .035 * sin(age * 4.7)
 			canvas.draw_texture_rect(_effects.glow, area, false, Color(light[2], pulse))
+	for source: Vector2 in _smoke:
+		if visible.grow(75).has_point(source):
+			_draw_smoke(canvas, source, time)
 	canvas.draw_set_transform(Vector2.ZERO)
+
+func _draw_smoke(canvas: CanvasItem, source: Vector2, time: float) -> void:
+	for index in 7:
+		var age := fposmod(time * .26 + float(index) / 7.0, 1.0)
+		var alpha := smoothstep(.04, .20, age) * (1.0 - smoothstep(.36, .99, age))
+		var drift := sin(age * 5.0 + index * 2.39) * age * 12.0
+		var center := source + Vector2(drift + age * age * 20.0, -age * 76.0)
+		var extent := Vector2(1.0, .8) * lerpf(15.0, 49.0, age)
+		canvas.draw_texture_rect(_effects.glow, Rect2(center - extent * .5, extent),
+			false, Color("#94818c", alpha * .23))
 
 func _draw_walkway(canvas: CanvasItem, route: Array, visible: Rect2, time: float, index: int) -> void:
 	var entry: Vector2 = route[0]
