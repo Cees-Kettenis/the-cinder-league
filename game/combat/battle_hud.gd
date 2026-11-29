@@ -7,18 +7,15 @@ signal settings_requested
 const Duel = preload("res://game/combat/duel.gd")
 const Content = preload("res://game/catalog/content_catalog.gd")
 const Symbol = preload("res://game/screens/ui_symbol.gd")
+const ShopView = preload("res://game/screens/shops/shop_view.gd")
 const SAND := Color("#f4c68c")
 const IVORY := Color("#f8eddb")
-const EDGE := Color("#ae784d")
-const BUTTON_SIZE := Vector2(88, 60)
-const SUPPLY_SIZE := Vector2(106, 64)
-const SUPPLY_GAP := 7
-const STRIKE_SIZE := Vector2(118, 72)
-const BUTTON_LABELS := {
-	"advance": "Step in", "retreat": "Step back", "jump": "Leap in", "jump_back": "Leap back",
-	"attack": "Attack", "quick": "Quick", "power": "Power", "lunge": "Lunge",
-	"guard": "Guard", "sleep": "Sleep", "taunt": "Taunt", "cast": "Spell", "cast_reserve": "Reserve", "potion": "Potion",
-}
+const BUTTON_SIZE := Vector2(58, 58)
+const SUPPLY_SIZE := Vector2(60, 54)
+const BUTTON_GAP := 6
+const STRIKE_SIZE := Vector2(80, 49)
+const PACK_MARGIN := 8
+const PACK_BOTTOM := 22
 const METERS := [
 	["hp", "max_hp", "health", Color("#e25855")],
 	["armor", "max_armor", "armor", Color("#559bd4")],
@@ -66,7 +63,7 @@ class CrestMeter extends ProgressBar:
 class ActionButton extends Button:
 	var glyph: Control
 	var art: TextureRect
-	var caption: Label
+	var keycap: Label
 	var summary: Label
 
 
@@ -82,9 +79,13 @@ var auto_sleep_notice: Label
 var split_attacks := false
 var weapon_action := "attack"
 var spell_buttons: Array[String] = []
+var _palette: ShopView
+var _item_icon: Callable
 
-func build(title_font: Font, spells: Array[String] = Duel.SPELL_ACTIONS) -> void:
+func build(title_font: Font, spells: Array[String], arena_id: String, item_icon: Callable) -> void:
 	spell_buttons = spells
+	_palette = ShopView.new(arena_id)
+	_item_icon = item_icon
 	mouse_filter = MOUSE_FILTER_IGNORE
 	_make_fighter_card(false, title_font)
 	_make_fighter_card(true, title_font)
@@ -96,9 +97,9 @@ func build(title_font: Font, spells: Array[String] = Duel.SPELL_ACTIONS) -> void
 	var supplies := _card(action_layer)
 	pack = supplies.get_parent()
 	# A fixed, centered dock keeps spell access independent of the arena camera.
-	pack.add_theme_stylebox_override("panel", _plate(Color("#30222a", .96), EDGE, 9, 16))
+	pack.add_theme_stylebox_override("panel", _plate(_palette.base.darkened(.24), _palette.edge, PACK_MARGIN, 10))
 	var items := HBoxContainer.new()
-	items.add_theme_constant_override("separation", SUPPLY_GAP)
+	items.add_theme_constant_override("separation", BUTTON_GAP)
 	supplies.add_child(items)
 	pack.hide()
 	var actions := Duel.ACTIONS.filter(func(action: String) -> bool: return not Duel.is_spell_action(action) and action != "potion")
@@ -112,34 +113,35 @@ func build(title_font: Font, spells: Array[String] = Duel.SPELL_ACTIONS) -> void
 		button.pressed.connect(func() -> void: action_selected.emit(weapon_action if action == "attack" else action))
 		var strike: bool = action in Duel.WEAPON_ACTIONS
 		button.custom_minimum_size = SUPPLY_SIZE if supply else (STRIKE_SIZE if strike else BUTTON_SIZE)
-		var content := VBoxContainer.new()
-		button.add_child(content)
-		content.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-		content.mouse_filter = MOUSE_FILTER_IGNORE
-		content.alignment = BoxContainer.ALIGNMENT_CENTER
-		content.add_theme_constant_override("separation", 0)
-		var icon := Symbol.make("cast" if Duel.is_spell_action(action) else action, 26)
-		icon.size_flags_horizontal = SIZE_SHRINK_CENTER
-		content.add_child(icon)
+		var extent := 27 if strike else 31
+		var icon_box := Rect2(Vector2(-4, -6 if strike else 4) - Vector2.ONE * extent * .5, Vector2.ONE * extent)
+		var icon := Symbol.make("cast" if Duel.is_spell_action(action) else action, extent)
+		button.add_child(icon)
+		_dock(icon, Vector2(.5, .5), icon_box)
 		button.glyph = icon
 		if supply:
 			button.art = TextureRect.new()
-			button.art.custom_minimum_size = Vector2(34, 34)
 			button.art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			button.art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			button.art.size_flags_horizontal = SIZE_SHRINK_CENTER
 			button.art.mouse_filter = MOUSE_FILTER_IGNORE
 			button.art.hide()
-			content.add_child(button.art)
-		button.caption = _action_caption(content, BUTTON_LABELS.get(action, "Spell"), 15, IVORY)
-		if supply:
-			button.caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			button.caption.add_theme_font_size_override("font_size", 13)
+			button.add_child(button.art)
+			_dock(button.art, Vector2(.5, .5), icon_box)
 		if strike:
-			button.summary = _action_caption(content, "", 13, SAND)
-		button.add_theme_stylebox_override("normal", _plate(Color("#3b2c2b"), EDGE, 0, 13))
-		button.add_theme_stylebox_override("hover", _plate(Color("#594236"), SAND, 0, 13))
-		button.add_theme_stylebox_override("disabled", _plate(Color("#332a2d"), Color("#675560"), 0, 13))
+			button.summary = _action_caption(button, "", 11, SAND)
+			_dock(button.summary, Vector2(0, 1), Rect2(2, -18, STRIKE_SIZE.x - 4, 15))
+		button.keycap = _palette.keycap(button, "")
+		button.keycap.add_theme_font_size_override("font_size", 11)
+		var cap: PanelContainer = button.keycap.get_parent()
+		cap.custom_minimum_size = Vector2(20, 20)
+		cap.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		_dock(cap, Vector2(1, 0), Rect2(-24, 4, 20, 20))
+		cap.hide()
+		var face := _palette.base.lightened(.11) if action == "attack" else _palette.base
+		button.add_theme_stylebox_override("normal", _plate(face, _palette.edge, 0, 8))
+		button.add_theme_stylebox_override("hover", _plate(face.lightened(.18), SAND, 0, 8))
+		button.add_theme_stylebox_override("pressed", _plate(face.lightened(.25), SAND, 0, 8))
+		button.add_theme_stylebox_override("disabled", _plate(face.darkened(.11), _palette.edge.darkened(.23), 0, 8))
 		button.mouse_entered.connect(_update_action_preview, CONNECT_DEFERRED)
 		button.mouse_exited.connect(_update_action_preview, CONNECT_DEFERRED)
 		button.focus_entered.connect(_update_action_preview, CONNECT_DEFERRED)
@@ -148,15 +150,14 @@ func build(title_font: Font, spells: Array[String] = Duel.SPELL_ACTIONS) -> void
 		button.accessibility_name = Duel.LABELS.get(action, "Spell")
 		action_buttons[action] = button
 	for action in spell_buttons + ["potion"]:
-		var count := _label(action_buttons[action], "", 14, IVORY)
+		var count := _label(action_buttons[action], "", 11, IVORY)
 		count.mouse_filter = MOUSE_FILTER_IGNORE
-		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		count.add_theme_color_override("font_outline_color", Color("#261c24"))
-		count.add_theme_constant_override("outline_size", 4)
-		_dock(count, Vector2(1, 0), Rect2(-32, 4, 24, 20))
+		count.add_theme_constant_override("outline_size", 3)
+		_dock(count, Vector2.ZERO, Rect2(5, 4, 15, 16))
 		charges[action] = count
 	action_preview = _label(action_layer, "", 14, IVORY)
-	var tooltip_style := _plate(Color("#251e21"), EDGE, 8, 8)
+	var tooltip_style := _plate(_palette.base.darkened(.26), _palette.edge, 8, 8)
 	tooltip_style.set_border_width_all(1)
 	action_preview.add_theme_stylebox_override("normal", tooltip_style)
 	action_preview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -173,7 +174,7 @@ func build(title_font: Font, spells: Array[String] = Duel.SPELL_ACTIONS) -> void
 
 	settings_button = _button(self, "")
 	_dock(settings_button, Vector2(1, 1), Rect2(-76, -76, 54, 54))
-	settings_button.add_theme_stylebox_override("normal", _plate(Color("#3b2c2b"), EDGE, 0, 18))
+	settings_button.add_theme_stylebox_override("normal", _plate(_palette.base, _palette.edge, 0, 18))
 	settings_button.add_theme_stylebox_override("hover", _plate(Color("#63503a"), SAND, 0, 18))
 	Symbol.on_button(settings_button, "settings", 32, "Settings")
 	settings_button.pressed.connect(func() -> void:
@@ -185,6 +186,11 @@ func build(title_font: Font, spells: Array[String] = Duel.SPELL_ACTIONS) -> void
 	save_notice = _label(warning, "", 15, Color("#ff9c87"))
 	save_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	warning.get_parent().hide()
+
+func set_keycap(action: String, glyph: String) -> void:
+	var button: ActionButton = action_buttons[action]
+	button.keycap.text = glyph
+	button.keycap.get_parent().visible = not glyph.is_empty()
 
 func show_save_error(message: String) -> void:
 	save_notice.text = message
@@ -223,7 +229,7 @@ func _make_fighter_card(opponent: bool, title_font: Font) -> void:
 		bar.add_theme_stylebox_override("fill", StyleBoxEmpty.new())
 		bar.value_changed.connect(func(_value: float) -> void: bar.queue_redraw())
 		row.add_child(bar)
-		bar.readout = _action_caption(bar, "", 17, IVORY)
+		bar.readout = _action_caption(bar, "", 14, IVORY)
 		_dock(bar.readout, Vector2(.5, 1), Rect2(-32, -22, 64, 22))
 		if opponent:
 			row.move_child(bar, 0)
@@ -268,8 +274,9 @@ func refresh(bout: RefCounted, locked: bool) -> void:
 		supplies += int(not spell.is_empty())
 	action_buttons.potion.visible = has_potion
 	pack.visible = supplies > 0
-	var pack_width := supplies * SUPPLY_SIZE.x + maxi(0, supplies - 1) * SUPPLY_GAP + 18.0
-	_dock(pack, Vector2(.5, 1), Rect2(-pack_width * .5, -101, pack_width, 82))
+	var pack_width := supplies * SUPPLY_SIZE.x + maxi(0, supplies - 1) * BUTTON_GAP + 2 * PACK_MARGIN
+	var pack_height := SUPPLY_SIZE.y + 2 * PACK_MARGIN
+	_dock(pack, Vector2(.5, 1), Rect2(-pack_width * .5, -PACK_BOTTOM - pack_height, pack_width, pack_height))
 	charges.potion.text = str(int(player.potions))
 	# Reuse the main strike button for lunge at range. Quick and power appear at weapon reach.
 	weapon_action = "lunge" if bout.in_lunge_range() else "attack"
@@ -284,8 +291,9 @@ func refresh(bout: RefCounted, locked: bool) -> void:
 		button.glyph.modulate = Color("#afa4a7") if button.disabled else Color.WHITE
 		var icon := action
 		var item_id := ""
+		var spell: Dictionary
 		if Duel.is_spell_action(action):
-			var spell := Duel.spell_for_action(player, action)
+			spell = Duel.spell_for_action(player, action)
 			var effect: String = spell.get("effect", "damage")
 			icon = {"shield": "shield", "push": "advance", "pull": "retreat", "enchant": "attack"}.get(effect, "cast")
 			item_id = spell.get("id", "")
@@ -293,6 +301,8 @@ func refresh(bout: RefCounted, locked: bool) -> void:
 			item_id = "armor_potion" if player.get("draught", "") == "armor_potion" else "potion"
 		if button.art != null:
 			button.art.texture = Content.MAGIC_ICONS.get(item_id)
+			if button.art.texture == null and not spell.is_empty():
+				button.art.texture = _item_icon.call(spell)
 			button.art.visible = button.art.texture != null
 			button.art.modulate = Color("#aeaaa5") if button.disabled else Color.WHITE
 			button.glyph.visible = not button.art.visible
@@ -302,17 +312,12 @@ func refresh(bout: RefCounted, locked: bool) -> void:
 		if reason.begins_with("Needs"):
 			reason = reason.replace("Needs", "Requires")
 		var title: String = Duel.LABELS.get(action, "Spell")
-		button.caption.text = BUTTON_LABELS.get(action, "Spell")
-		if action == "attack":
-			button.caption.text = "Normal" if split_attacks else "Attack"
-			if split_attacks:
-				title = "Normal attack"
-		if Duel.is_spell_action(action) and button.visible:
-			title = Duel.spell_for_action(player, action).name
-			button.caption.text = title
+		if action == "attack" and split_attacks:
+			title = "Normal attack"
+		if not spell.is_empty():
+			title = spell.name
 		if action == "potion":
 			title = "Armor Potion" if player.get("draught", "") == "armor_potion" else "Health Potion"
-			button.caption.text = title
 		button.accessibility_name = title
 		if not button.visible:
 			continue
@@ -347,7 +352,7 @@ func _describe_action(bout: RefCounted, action: String, title: String, button: A
 		var damage := maxi(1, roundi(bout.action_damage(action, player, bout.fighters[1])))
 		var accuracy := roundi(100.0 * bout.chance(action))
 		if button.summary != null:
-			button.summary.text = "%d dmg · %d%% hit" % [damage, accuracy]
+			button.summary.text = "%d dmg · %d%%" % [damage, accuracy]
 		return _strike_preview(bout, action, title, cost, damage, accuracy, reason)
 	if not reason.is_empty():
 		return "%s · %s" % [title, reason]
@@ -371,10 +376,7 @@ func _describe_action(bout: RefCounted, action: String, title: String, button: A
 func _strike_preview(bout: RefCounted, action: String, title: String, cost: String, damage: int, accuracy: int, reason: String) -> String:
 	var rival: Dictionary = bout.fighters[1]
 	var block := 0 if rival.exposed else roundi(100.0 * Duel.block_chance(bout.rules, rival.stats.Defence, rival.guarding))
-	var odds := "%d%% hit · %d%% block if hit" % [accuracy, block]
-	var spell := Duel.is_spell_action(action)
-	if spell:
-		odds = title + "\n" + odds
+	var odds := "%s\n%d%% hit · %d%% block if hit" % [title, accuracy, block]
 	if not reason.is_empty():
 		return odds + "\n" + reason
 	# Use the duel rules for the clean-hit preview, including armor and the regular-bout yield threshold.
@@ -445,31 +447,41 @@ func _update_action_preview() -> void:
 			return
 	action_preview.hide()
 
-## Anchor the buttons to the fighter in screen coordinates so they follow arena camera movement.
-func place_actions(feet: Vector2, fighter_height: float) -> void:
-	var top := maxf(183, feet.y - maxf(118, fighter_height + 38))
+## Anchor the controls to the fighter in screen coordinates so they follow arena camera movement.
+func place_actions(feet: Vector2, fighter_height: float, rival_x: float) -> void:
+	var top := maxf(170, feet.y - fighter_height - STRIKE_SIZE.y * .5 - 9)
+	var strike_step := STRIKE_SIZE.x + BUTTON_GAP
 	if split_attacks:
-		var attack_center := clampf(feet.x, 200, size.x - 200)
-		_place("quick", Vector2(attack_center - 126, top))
+		var strike_margin := strike_step + STRIKE_SIZE.x * .5 + 15
+		var attack_center := clampf(feet.x, strike_margin, size.x - strike_margin)
+		_place("quick", Vector2(attack_center - strike_step, top))
 		_place("attack", Vector2(attack_center, top))
-		_place("power", Vector2(attack_center + 126, top))
+		_place("power", Vector2(attack_center + strike_step, top))
 	else:
 		_place("attack", Vector2(feet.x, top))
-	var movement_offset := clampf(fighter_height * .49, 109, 155)
-	var movement_left := feet.x - movement_offset - 96
-	# Move controls to the other side of the fighter when there is too little room on the left.
-	if movement_left < 59:
-		movement_left = feet.x + movement_offset
-	movement_left = clampf(movement_left, 59, size.x - 155)
-	var movement_top := feet.y - clampf(fighter_height * .69, 108, 180)
+	var step := BUTTON_SIZE.x + BUTTON_GAP
+	var movement_width := BUTTON_SIZE.x + step
+	var clearance := maxf(80, fighter_height * .55)
+	var movement_left := feet.x - clearance - movement_width
+	# At the left wall, use the gap between fighters if it fits, or move past the rival.
+	if movement_left < 15:
+		movement_left = feet.x + clearance
+		if movement_left + movement_width > rival_x - clearance:
+			movement_left = rival_x + clearance
+	movement_left = clampf(movement_left, 15, size.x - movement_width - 15) + BUTTON_SIZE.x * .5
+	var movement_top := feet.y - maxf(95, fighter_height * .68) + BUTTON_SIZE.y * .5
 	_place("retreat", Vector2(movement_left, movement_top))
-	_place("advance", Vector2(movement_left + 96, movement_top))
-	_place("jump_back", Vector2(movement_left, movement_top + 68))
-	_place("jump", Vector2(movement_left + 96, movement_top + 68))
-	var center := clampf(feet.x, 155, size.x - 155)
-	_place("guard", Vector2(center - 96, feet.y + 56))
-	_place("sleep", Vector2(center, feet.y + 56))
-	_place("taunt", Vector2(center + 96, feet.y + 56))
+	_place("advance", Vector2(movement_left + step, movement_top))
+	_place("jump_back", Vector2(movement_left, movement_top + step))
+	_place("jump", Vector2(movement_left + step, movement_top + step))
+	var margin := step + BUTTON_SIZE.x * .5 + 15
+	var center := clampf(feet.x, margin, size.x - margin)
+	var below := feet.y + BUTTON_SIZE.y * .5 + 15
+	if pack.visible:
+		below = minf(below, pack.position.y - BUTTON_SIZE.y * .5 - BUTTON_GAP)
+	_place("guard", Vector2(center - step, below))
+	_place("sleep", Vector2(center, below))
+	_place("taunt", Vector2(center + step, below))
 	_update_action_preview()
 
 func _place(action: String, center: Vector2) -> void:
@@ -479,7 +491,7 @@ func _place(action: String, center: Vector2) -> void:
 
 func _card(parent: Control) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _plate(Color("#3a292e"), EDGE, 12, 16))
+	panel.add_theme_stylebox_override("panel", _plate(_palette.base.darkened(.12), _palette.edge, 12, 16))
 	parent.add_child(panel)
 	var content := VBoxContainer.new()
 	panel.add_child(content)

@@ -1492,7 +1492,7 @@ func _check_game_buttons() -> void:
 	var power = ui.fight.hud.action_buttons.power
 	var hit := roundi(ui.fight.bout.chance("power") * 100.0)
 	var block := roundi(Duel.block_chance(ui.fight.bout.rules, rival.stats.Defence, true) * 100.0)
-	_check(power.summary.text.contains("%d%% hit" % hit) and power.accessibility_description.contains("%d%% block" % block)
+	_check(power.summary.text.ends_with("%d%%" % hit) and power.accessibility_description.contains("%d%% block" % block)
 		and power.accessibility_description.contains("2 armor and"), "Power should show its live hit chance, block chance, and armor absorption")
 	rival.exposed = true
 	ui.fight.refresh()
@@ -1510,8 +1510,8 @@ func _check_game_buttons() -> void:
 	ui.fight.bout.positions[1] = rival_start
 	ui.fight.refresh()
 	for action_button in ui.fight.hud.action_buttons.values():
-		_check(not action_button.caption.text.is_empty() and not action_button.accessibility_name.is_empty(),
-			"Combat actions should have visible captions and accessible names")
+		_check(not action_button.keycap.text.is_empty() and not action_button.accessibility_name.is_empty(),
+			"Combat actions should show their keycap and have an accessible name")
 	ui.fight.hud.settings_button.pressed.emit()
 	if _check(is_instance_valid(ui.settings_popup), "Settings should open from combat"):
 		_check(_find_button(ui.settings_popup, "Simulator") == null, "Combat settings should keep the player in the bout")
@@ -1666,11 +1666,22 @@ func _check_fight_turn_flow() -> void:
 	var ui = Game.instantiate()
 	root.add_child(ui)
 	ui.game.create(0, "Turn flow", 0, 0, ui.data.build_stats("weapon", 10))
+	ui.game.state.stats.Magic = 10
+	ui.game.state.loadout.spells = ["fireball", "", "magic_shield"]
+	ui.game.state.loadout.draught = "potion"
 	var snapshot: Dictionary = ui.game.start_bout(false, 42)
 	ui._open_bout(snapshot)
 	_check(ui.fight.stage.kind == "battle" and ui.fight.stage.full_arena, "The fight scene should initialize a full arena stage")
-	ui.fight.play_action("advance")
-	if not _check(ui.game.state.active_bout.actions == ["advance"], "Save the player's action as soon as the turn resolves"):
+	var actions: Dictionary = ui.fight.hud.action_buttons
+	_check(actions.cast_slot_0.keycap.text == "1" and actions.cast_slot_2.keycap.text == "2"
+		and actions.potion.keycap.text == "9", "Equipped spells should be numbered in dock order and potion should use 9")
+	_press_key(KEY_W)
+	_press_key(KEY_9)
+	_check(ui.fight.bout.turn == 0, "Keys should respect unavailable attacks and potions")
+	_press_key(KEY_RIGHT)
+	_press_key(KEY_LEFT)
+	if not _check(ui.game.state.active_bout.actions == ["advance"] and not ui.fight.hud.action_layer.visible,
+			"Save the shortcut move immediately and lock out further input while it animates"):
 		ui.queue_free()
 		return
 	await ui.fight.stage.turn_animation_finished
@@ -1684,6 +1695,21 @@ func _check_fight_turn_flow() -> void:
 	var history: Array = ui.fight.bout.history.duplicate(true)
 	ui._open_bout(snapshot)
 	_check(ui.fight.bout.history == history, "Reopening the fight scene should replay both recorded turns")
+	_press_key(KEY_2)
+	if _check(ui.game.state.active_bout.actions.back() == "cast_slot_2", "The spell key should resolve its prepared slot"):
+		await ui.fight.stage.turn_animation_finished
+		await process_frame
+		await ui.fight.stage.turn_animation_finished
+		await process_frame
+		_check(ui.fight.hud.action_buttons.cast_slot_2.keycap.text == "2" and ui.fight.hud.action_buttons.cast_slot_2.disabled,
+			"A spent spell should keep its number and cannot be cast again")
+		ui.fight.bout.positions[1] = ui.fight.bout.positions[0] + 2
+		ui.fight.refresh()
+		_press_key(KEY_W)
+		if _check(ui.fight.bout.history.back().action == "lunge", "The main attack key should lunge when in lunge range"):
+			while ui.current_screen == "battle" and not ui.fight.hud.action_layer.visible:
+				await ui.fight.stage.turn_animation_finished
+				await process_frame
 	ui.queue_free()
 
 func _check_music_cues() -> void:
@@ -1773,7 +1799,8 @@ func _check_control_settings() -> void:
 		"Settings should dim and freeze the screen while its controls stay active")
 	_check(_find_button(ui.settings_popup, "Display") != null and _find_button(ui.settings_popup, "Town music") != null,
 		"Controls should be shown alongside display and audio settings")
-	var choices := {"Back / Pause": KEY_B, "Return to town": KEY_J, "Next bout or match": KEY_M, "Tab 2 · Chest / Utility": KEY_5}
+	var choices := {"Back / Pause": KEY_B, "Return to town": KEY_J, "Next bout or match": KEY_M,
+		"Tab 2 · Chest / Utility": KEY_5, "Attack / Lunge": KEY_R}
 	for caption in choices:
 		_find_button(ui.settings_popup, "Rebind " + caption).pressed.emit()
 		_press_key(choices[caption])
@@ -1794,6 +1821,7 @@ func _check_control_settings() -> void:
 	_check(ui.current_screen == "town", "The new Back key should navigate to town")
 	var snapshot: Dictionary = ui.game.start_bout(false, 42)
 	ui._open_bout(snapshot)
+	_check(ui.fight.hud.action_buttons.attack.keycap.text == "R", "Combat keycaps should reflect the player's binding")
 	ui.fight.bout.winner = 0
 	var outcome: Dictionary = ui.game.record_turn("attack", 0)
 	ui.fight.finished.emit(outcome)
@@ -1818,6 +1846,8 @@ func _check_control_settings() -> void:
 		"Changed navigation and result bindings should survive restarting the game")
 	_check(reloaded.key_bindings.shop_tab_2 == KEY_5 and reloaded.key_bindings.shop_tab_5 == KEY_2,
 		"Shared shop tabs and their swapped keys should survive restarting the game")
+	_check(reloaded.key_bindings.battle_attack == KEY_R and reloaded.key_bindings.scout_regular == KEY_R,
+		"Combat bindings should persist and can share keys with navigation")
 	reloaded._show_settings()
 	_find_button(reloaded.settings_popup, "Reset defaults").pressed.emit()
 	_check(reloaded.key_bindings == reloaded.DEFAULT_KEYS, "Reset should restore every shortcut default")
