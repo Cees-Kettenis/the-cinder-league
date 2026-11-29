@@ -28,8 +28,9 @@ const PARTS := {
 	},
 	"helmet": {
 		"texture": "res://content/gear/armor/crimson-vow/helmet.webp",
-		"offset": Vector2(-116, -214),
-		"size": Vector2(239, 263),
+		# Seat the lower edge inside the raised collar.
+		"offset": Vector2(-118, -203),
+		"size": Vector2(232, 269),
 		"closed": true,
 	},
 	"pants": {
@@ -72,20 +73,21 @@ const PARTS := {
 	},
 	"shoes": {
 		"texture": "res://content/gear/armor/crimson-vow/shoes.webp",
+		# Fit the cuffs to the shins and shape the toes below the ankle.
 		"mesh": [
 			{"leg": 0, "rows": [
-				[Vector3(0, 147, 11), Vector3(112, 264, 1285)],
-				[Vector3(0, 147, 65), Vector3(112, 264, 1339)],
-				[Vector3(0, 147, 125), Vector3(112, 264, 1400)],
-				[Vector3(0, 147, 176), Vector3(112, 264, 1452)],
-				[Vector3(0, 147, 234), Vector3(112, 264, 1511)],
+				[Vector3(0, 147, 11), Vector3(65, 257, 1289)],
+				[Vector3(0, 147, 65), Vector3(53, 247, 1339)],
+				[Vector3(0, 147, 125), Vector3(60, 253, 1400)],
+				[Vector3(0, 147, 176), Vector3(56, 257, 1452)],
+				[Vector3(0, 147, 234), Vector3(51, 264, 1511)],
 			], "joined_rows": 0},
 			{"leg": 1, "rows": [
 				[Vector3(450, 768, 2), Vector3(612, 875, 1288)],
 				[Vector3(450, 768, 57), Vector3(612, 875, 1338)],
-				[Vector3(450, 768, 119), Vector3(612, 875, 1395)],
-				[Vector3(450, 768, 172), Vector3(612, 875, 1443)],
-				[Vector3(450, 768, 232), Vector3(612, 875, 1497)],
+				[Vector3(450, 768, 119), Vector3(610, 850, 1395)],
+				[Vector3(450, 768, 172), Vector3(610, 832, 1443)],
+				[Vector3(450, 768, 232), Vector3(610, 832, 1497)],
 			], "joined_rows": 0},
 		],
 	},
