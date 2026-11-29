@@ -54,12 +54,31 @@ const DEFAULT_KEYS := {
 	"shop_up": KEY_UP, "shop_down": KEY_DOWN, "shop_buy": KEY_P,
 	"shop_tab_1": KEY_1, "shop_tab_2": KEY_2, "shop_tab_3": KEY_3, "shop_tab_4": KEY_4, "shop_tab_5": KEY_5,
 	"magic_clear": KEY_DELETE,
+	"battle_retreat": KEY_LEFT, "battle_advance": KEY_RIGHT, "battle_jump_back": KEY_DOWN, "battle_jump": KEY_UP,
+	"battle_quick": KEY_Q, "battle_attack": KEY_W, "battle_power": KEY_E,
+	"battle_guard": KEY_A, "battle_sleep": KEY_S, "battle_taunt": KEY_D,
+	"battle_spell_1": KEY_1, "battle_spell_2": KEY_2, "battle_spell_3": KEY_3, "battle_spell_4": KEY_4,
+	"battle_spell_5": KEY_5, "battle_spell_6": KEY_6, "battle_spell_7": KEY_7, "battle_spell_8": KEY_8,
+	"battle_potion": KEY_9,
 }
 const NAVIGATION_CONTROLS := {
 	"back": "Back / Pause", "town": "Return to town", "next": "Next bout or match", "character": "Character", "settings": "Settings",
 	"armory": "Armory", "weaponsmith": "Weaponsmith", "magic_shop": "Magic shop", "arena": "Arena",
 }
 const ARENA_CONTROLS := {"scout_regular": "Regular bout", "scout_tournament": "Tournament", "fight_confirm": "Confirm fight"}
+const BATTLE_CONTROLS := {
+	"battle_retreat": "Step back", "battle_advance": "Step forward",
+	"battle_jump_back": "Leap back", "battle_jump": "Leap forward",
+	"battle_quick": "Quick attack", "battle_attack": "Attack / Lunge", "battle_power": "Power attack",
+	"battle_guard": "Guard", "battle_sleep": "Sleep", "battle_taunt": "Taunt",
+}
+const BATTLE_SUPPLY_CONTROLS := {
+	"battle_spell_1": "Prepared spell 1", "battle_spell_2": "Prepared spell 2",
+	"battle_spell_3": "Prepared spell 3", "battle_spell_4": "Prepared spell 4",
+	"battle_spell_5": "Prepared spell 5", "battle_spell_6": "Prepared spell 6",
+	"battle_spell_7": "Prepared spell 7", "battle_spell_8": "Prepared spell 8",
+	"battle_potion": "Drink potion",
+}
 const SHOP_CONTROLS := {
 	"shop_up": "Previous item", "shop_down": "Next item", "shop_buy": "Buy or equip",
 	"magic_clear": "Clear prepared spell",
@@ -239,6 +258,10 @@ func _exit_tree() -> void:
 
 func _input(event: InputEvent) -> void:
 	if is_instance_valid(settings_popup):
+		return
+	if current_screen == "battle":
+		if is_instance_valid(fight) and _plain_key_press(event) and fight.play_shortcut(event.keycode):
+			get_viewport().set_input_as_handled()
 		return
 	if spell_checkout != SpellCheckout.CLOSED:
 		if _spell_checkout_input(event):
@@ -645,10 +668,12 @@ func _settings_contents(menu: VBoxContainer, palette: ShopView) -> ScrollContain
 	var navigation := palette.card(columns, 7)
 	_fill(navigation.get_parent())
 	_binding_group(navigation, "Navigation", NAVIGATION_CONTROLS)
+	_binding_group(navigation, "Combat", BATTLE_CONTROLS)
 	var shops := palette.card(columns, 7)
 	_fill(shops.get_parent())
 	_binding_group(shops, "Shops", SHOP_CONTROLS)
 	_binding_group(shops, "Shop tabs", SHOP_TAB_CONTROLS)
+	_binding_group(shops, "Combat supplies", BATTLE_SUPPLY_CONTROLS)
 	binding_notice = _settings_notice(menu)
 	_refresh_control_settings()
 	return scroll
@@ -668,7 +693,7 @@ func _binding_group(list: VBoxContainer, heading: String, actions: Dictionary) -
 		binding_buttons[action] = button
 
 func _binding_caption(action: String) -> String:
-	for group in [NAVIGATION_CONTROLS, ARENA_CONTROLS, SHOP_CONTROLS, SHOP_TAB_CONTROLS]:
+	for group in [NAVIGATION_CONTROLS, ARENA_CONTROLS, SHOP_CONTROLS, SHOP_TAB_CONTROLS, BATTLE_CONTROLS, BATTLE_SUPPLY_CONTROLS]:
 		if action in group:
 			return group[action]
 	return action
@@ -687,6 +712,8 @@ func _refresh_control_settings() -> void:
 
 	for entry in shortcut_labels:
 		_update_shortcut_label(entry)
+	if current_screen == "battle" and is_instance_valid(fight):
+		fight.set_shortcuts(key_bindings, _key_name)
 	if current_screen == "shop" and shop_view != null and selected_item in shop_entries:
 		_set_shop_buy_caption(data.items[selected_item])
 
@@ -702,6 +729,9 @@ func _key_conflicts(action: String, code: int, bindings: Dictionary) -> Array[St
 	var conflicts: Array[String] = []
 	for other in bindings:
 		if other == action or bindings[other] != code:
+			continue
+		# Combat has its own input context. Town, shop and results keys can be reused there.
+		if action.begins_with("battle_") != other.begins_with("battle_"):
 			continue
 		# Next bout is only active on results. Town and Back also work there.
 		if action == "next" or other == "next":
@@ -2334,7 +2364,8 @@ func _open_bout(snapshot: Dictionary) -> void:
 	fight.finished.connect(_finish_bout)
 	add_child(fight)
 	_sync_audio.call_deferred()
-	fight.start(serif, is_instance_valid(settings_popup))
+	fight.start(serif, is_instance_valid(settings_popup), _item_icon)
+	fight.set_shortcuts(key_bindings, _key_name)
 
 func _finish_bout(outcome: Dictionary) -> void:
 	if current_screen != "battle":

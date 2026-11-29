@@ -19,6 +19,7 @@ var _campaign: Campaign
 var _sound: Foley
 var _locked := false
 var _input_blocked := false
+var _shortcut_actions: Dictionary[int, String] = {}
 
 ## Configure the stage before it enters the tree so it loads the correct arena on its first draw.
 func configure(campaign: Campaign, duel: Duel, snapshot: Dictionary, sound: Foley) -> void:
@@ -47,9 +48,9 @@ func configure(campaign: Campaign, duel: Duel, snapshot: Dictionary, sound: Fole
 				combat_stage.etching_ranks[index] = Duel.enchant_rank(spell, fighter)
 				break
 
-func start(font: Font, input_blocked: bool) -> void:
+func start(font: Font, input_blocked: bool, item_icon: Callable) -> void:
 	_input_blocked = input_blocked
-	hud.build(font, Duel.spell_actions(bout.fighters[0]))
+	hud.build(font, Duel.spell_actions(bout.fighters[0]), str(Content.arena(stage.arena).get("id", "")), item_icon)
 	hud.action_selected.connect(play_action)
 	hud.settings_requested.connect(func() -> void: settings_requested.emit())
 	hud.resized.connect(_place_actions)
@@ -59,6 +60,29 @@ func start(font: Font, input_blocked: bool) -> void:
 		_play_opponent_turn()
 	else:
 		_offer_auto_sleep()
+
+func set_shortcuts(bindings: Dictionary, key_name: Callable) -> void:
+	_shortcut_actions.clear()
+	var spell_number := 0
+	for action: String in hud.action_buttons:
+		var binding := "battle_" + action
+		if Duel.is_spell_action(action):
+			if Duel.spell_for_action(bout.fighters[0], action).is_empty():
+				continue
+			# Number the spells in dock order. A spent spell keeps its key until the end of the bout.
+			spell_number += 1
+			binding = "battle_spell_%d" % spell_number
+		if bindings.has(binding):
+			_shortcut_actions[int(bindings[binding])] = action
+			hud.set_keycap(action, key_name.call(binding))
+
+func play_shortcut(code: int) -> bool:
+	if not _shortcut_actions.has(code):
+		return false
+	var button: Button = hud.action_buttons[_shortcut_actions[code]]
+	if not _input_blocked and button.is_visible_in_tree() and not button.disabled:
+		button.pressed.emit()
+	return true
 
 func music() -> AudioStream:
 	var path: String = Content.arena(stage.arena).get("music", "")
@@ -85,7 +109,7 @@ func celebrate() -> void:
 	stage.celebrate(bout.winner)
 
 func _place_actions() -> void:
-	hud.place_actions(stage.fighter_feet(0), stage.fighter_height())
+	hud.place_actions(stage.fighter_feet(0), stage.fighter_height(), stage.fighter_feet(1).x)
 
 func _offer_auto_sleep() -> void:
 	if _input_blocked or _locked or bout.active != 0 or not bout.must_sleep():

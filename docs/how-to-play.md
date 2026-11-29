@@ -47,6 +47,11 @@ Each of the three slots saves separately and records resolved turns, so **Contin
 | **Esc** | Open pause in town or on the title screen. Go back from shops, the arena, or an unlocked face-off or results screen. |
 | **T** | Return to town when available from the results bar. |
 | **N** | Scout the next bout or tournament match from the results bar. |
+| **← / →** | Step back or forward during your turn. |
+| **↓ / ↑** | Leap back or forward. |
+| **Q / W / E** | Quick, normal, or power attack. **W** becomes Lunge at the right distance. |
+| **A / S / D** | Guard, sleep, or taunt. |
+| **1–8 / 9** | Cast a prepared spell in dock order or drink your equipped potion with **9**. |
 
 Use **Settings → Controls** to rebind these keys. **Settings** also offers Windowed and Fullscreen. **Audio** has separate switches for title music, town music, venue music, and game sounds.
 
