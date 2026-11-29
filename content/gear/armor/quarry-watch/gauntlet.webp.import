@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://drhlj5mjw14l"
-path="res://.godot/imported/helmet.webp-290063846f7ec564b41ac9742df133bb.ctex"
+uid="uid://jbyt77nvvnuw"
+path="res://.godot/imported/gauntlet.webp-63c5b703eb9bb4c6013a846cf44813b3.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://content/arenas/amber-ring/champion/helmet.webp"
-dest_files=["res://.godot/imported/helmet.webp-290063846f7ec564b41ac9742df133bb.ctex"]
+source_file="res://content/gear/armor/quarry-watch/gauntlet.webp"
+dest_files=["res://.godot/imported/gauntlet.webp-63c5b703eb9bb4c6013a846cf44813b3.ctex"]
 
 [params]
 

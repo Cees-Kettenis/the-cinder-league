@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://6havmlsuoim0"
-path="res://.godot/imported/chest.webp-1dc6f7b8dd400828e789018224bc44fa.ctex"
+uid="uid://csg031aotd2kk"
+path="res://.godot/imported/upper-arm.webp-c08fa71be2c578607404746dd050a62a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://content/arenas/glass-crucible/champion/chest.webp"
-dest_files=["res://.godot/imported/chest.webp-1dc6f7b8dd400828e789018224bc44fa.ctex"]
+source_file="res://content/gear/armor/quarry-watch/upper-arm.webp"
+dest_files=["res://.godot/imported/upper-arm.webp-c08fa71be2c578607404746dd050a62a.ctex"]
 
 [params]
 

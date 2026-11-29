@@ -74,7 +74,7 @@ static func champion(index: int, fighter_name: String) -> Dictionary:
 
 static func armor_parts(family: String) -> Dictionary:
 	_load_armor()
-	return _armor_definitions.get(family, {}).get("PARTS", {})
+	return _armor_definitions.get(family.replace("-", "_"), {}).get("PARTS", {})
 
 static func weapon_art(id: String, rival: bool = false) -> Dictionary:
 	return _weapons().get(id, {}).get("RIVAL" if rival else "PLAYER", {})

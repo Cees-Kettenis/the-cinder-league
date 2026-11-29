@@ -27,7 +27,7 @@ For curved fabric, trace the top and bottom of each drape using the `DRAPES` col
 
 Use [Suncrest Bastion’s champion](../../content/arenas/suncrest-bastion/champion/champion.gd) as a template. Put the champion’s presentation in the arena’s `champion/` folder. Match the name in the tournament roster and keep the epithet separate. Write a short paragraph of lore for the face-off and a scouting tip for the expanded stats.
 
-Keep the champion’s combat gear in the roster. In `champion.gd`, set the fitted armor family, custom art overrides, and the signature weapon’s grip and striking point. Add a one-shot `entrance.ogg` for the face-off and a `fight.ogg` with its loop offset set after the opening phrase. In-game, preview the final and verify that the fighter looks the same when combat starts.
+Keep the champion’s combat gear in the roster. In `champion.gd`, select a complete armor family from [the gear catalog](../../content/gear/armor/) and set the signature weapon’s grip and striking point. A dedicated family such as [Quarry Watch](../../content/gear/armor/quarry-watch/armor.gd) uses the same joints and meshes as other armor. Add a one-shot `entrance.ogg` for the face-off and a `fight.ogg` with its loop offset set after the opening phrase. Check the full set in the face-off and during movement, strikes, and guards.
 
 ## Add gear
 

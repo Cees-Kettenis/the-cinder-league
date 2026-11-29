@@ -67,13 +67,16 @@ static func draw(canvas: CanvasItem, sprite: Dictionary, slot: String, bones: Ar
 	if not sprite.has("mesh"):
 		var size: Vector2 = sprite.get("size", texture.get_size())
 		if slot == "shield":
-			canvas.draw_texture_rect(texture, Rect2(SHIELD_CENTER - size * .5, size), false, tint)
+			canvas.draw_texture_rect(texture, Rect2(shield_center(sprite) - size * .5, size), false, tint)
 			return
 		var origin: Vector2 = Rig.local(Rig.PIVOTS[ANCHORS[slot]]) + sprite.offset
 		canvas.draw_texture_rect(texture, Rect2(origin, size), false, tint)
 		return
 	for part in sprite.mesh:
 		_draw_leg(canvas, texture, part, bones, tint, rigid_feet)
+
+static func shield_center(sprite: Dictionary) -> Vector2:
+	return sprite.get("center", SHIELD_CENTER)
 
 static func _draw_leg(canvas: CanvasItem, texture: Texture2D, part: Dictionary, bones: Array[Transform2D],
 		tint: Color, rigid_feet: bool) -> void:
