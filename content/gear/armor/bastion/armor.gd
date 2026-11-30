@@ -3,11 +3,11 @@ extends RefCounted
 const Rig = preload("res://game/combat/fighter_rig.gd")
 # Item IDs are saved in loadouts. Armor values here are separate from sprite placement below.
 const ITEMS := [
-	{"id": "bastion_helmet", "name": "Suncrest helmet", "kind": "armor", "slot": "helmet", "level": 13, "price": 85, "minimum": 14, "armor": 16, "tier": 4, "order": 44},
-	{"id": "bastion_pants", "name": "Suncrest pants", "kind": "armor", "slot": "pants", "level": 13, "price": 85, "minimum": 14, "armor": 16, "tier": 4, "order": 45},
+	{"id": "bastion_helmet", "name": "Suncrest helmet", "kind": "armor", "slot": "helmet", "level": 14, "price": 85, "minimum": 14, "armor": 16, "tier": 4, "order": 44},
+	{"id": "bastion_pants", "name": "Suncrest pants", "kind": "armor", "slot": "pants", "level": 15, "price": 85, "minimum": 14, "armor": 16, "tier": 4, "order": 45},
 	{"id": "bastion_chest", "name": "Suncrest chest plate", "kind": "armor", "slot": "chest", "level": 14, "price": 102, "minimum": 15, "armor": 21, "tier": 4, "order": 46},
-	{"id": "bastion_shield", "name": "Suncrest shield", "kind": "armor", "slot": "shield", "level": 14, "price": 92, "minimum": 15, "armor": 18, "tier": 4, "order": 47},
-	{"id": "bastion_shoes", "name": "Suncrest boots", "kind": "armor", "slot": "shoes", "level": 15, "price": 80, "minimum": 15, "armor": 15, "tier": 4, "order": 48},
+	{"id": "bastion_shield", "name": "Suncrest shield", "kind": "armor", "slot": "shield", "level": 13, "price": 92, "minimum": 15, "armor": 18, "tier": 4, "order": 47},
+	{"id": "bastion_shoes", "name": "Suncrest boots", "kind": "armor", "slot": "shoes", "level": 13, "price": 80, "minimum": 15, "armor": 15, "tier": 4, "order": 48},
 ]
 
 const PARTS := {

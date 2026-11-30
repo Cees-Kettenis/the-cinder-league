@@ -175,8 +175,35 @@ static func _root_snare(canvas: CanvasItem, hand: Vector2, feet: Vector2, height
 	canvas.draw_polyline(vine, Color("#344f22", alpha), maxf(2.0, height * .029), true)
 	canvas.draw_polyline(vine, Color("#a6d96e", alpha * .78), maxf(1.0, height * .007), true)
 	var root := smoothstep(.63, 1.0, approach)
-	_sprite(canvas, Content.MAGIC_ICONS.root_snare, feet, height * lerpf(.20, .53, root), facing,
+	_sprite(canvas, Content.ROOT_SNARE_ICON, feet, height * lerpf(.20, .53, root), facing,
 		alpha * root, Vector2(.52, .88))
+
+static func murk_wave(canvas: CanvasItem, hand: Vector2, target: Vector2, height: float,
+		phase: float, contact: float, facing: float, missed: bool) -> void:
+	var travel := smoothstep(.14, contact, phase)
+	var wash := clampf((phase - contact) / (1.0 - contact), 0.0, 1.0)
+	var alpha := smoothstep(.14, .32, phase) * (1.0 - smoothstep(0.0, .64, wash))
+	if missed:
+		target += Vector2(.25 * facing, -.37) * height
+		alpha *= 1.0 - smoothstep(.45, contact, phase)
+	var texture: Texture2D = Content.MAGIC_ICONS.root_snare
+	var extent := texture.get_size() / texture.get_width()
+	extent *= height * lerpf(.23, 1.21, travel)
+	var crest := hand.lerp(target, travel) + Vector2(.14 * facing, .16) * height * wash
+	canvas.draw_set_transform(crest, .12 * facing * wash, Vector2(facing, 1.0))
+	canvas.draw_texture_rect(texture, Rect2(-extent * Vector2(.81, .37), extent), false, Color(Color.WHITE, alpha))
+	canvas.draw_set_transform(Vector2.ZERO)
+	if missed or wash <= 0.0:
+		return
+	# Foam and drops climb across the rival's face as the body of the wave falls away.
+	var spray_alpha := 1.0 - smoothstep(.18, .92, wash)
+	for index in 13:
+		var spread := float(index * 7 % 13) / 12.0
+		var lift := .30 + .46 * spread
+		var drop := target + Vector2(facing * lerpf(-.32, .61, spread) * wash,
+			-.06 - lift * wash + .63 * wash * wash) * height
+		canvas.draw_circle(drop, height * (.008 + .011 * spread) * spray_alpha,
+			Color("#bac1a8", spray_alpha * .78), true, -1, true)
 
 static func _sprite(canvas: CanvasItem, texture: Texture2D, position: Vector2, extent: float, facing: float,
 		alpha: float, anchor: Vector2 = Vector2(.5, .5)) -> void:

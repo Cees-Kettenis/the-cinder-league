@@ -4,11 +4,11 @@ const BASE := preload("res://content/gear/armor/crimson/armor.gd").PARTS
 const ASSETS := "res://content/gear/armor/briarplate/"
 
 const ITEMS := [
-	{"id": "briarplate_helmet", "name": "Briarplate helmet", "kind": "armor", "slot": "helmet", "level": 21, "price": 122, "minimum": 21, "armor": 20, "tier": 6, "order": 64},
-	{"id": "briarplate_pants", "name": "Briarplate greaves", "kind": "armor", "slot": "pants", "level": 21, "price": 124, "minimum": 21, "armor": 20, "tier": 6, "order": 65},
-	{"id": "briarplate_chest", "name": "Briarplate cuirass", "kind": "armor", "slot": "chest", "level": 22, "price": 148, "minimum": 22, "armor": 27, "tier": 6, "order": 66},
+	{"id": "briarplate_helmet", "name": "Briarplate helmet", "kind": "armor", "slot": "helmet", "level": 22, "price": 122, "minimum": 21, "armor": 20, "tier": 6, "order": 64},
+	{"id": "briarplate_pants", "name": "Briarplate greaves", "kind": "armor", "slot": "pants", "level": 23, "price": 124, "minimum": 21, "armor": 20, "tier": 6, "order": 65},
+	{"id": "briarplate_chest", "name": "Briarplate cuirass", "kind": "armor", "slot": "chest", "level": 23, "price": 148, "minimum": 22, "armor": 27, "tier": 6, "order": 66},
 	{"id": "briarplate_shield", "name": "Briarplate shield", "kind": "armor", "slot": "shield", "level": 22, "price": 131, "minimum": 22, "armor": 24, "tier": 6, "order": 67},
-	{"id": "briarplate_shoes", "name": "Briarplate boots", "kind": "armor", "slot": "shoes", "level": 23, "price": 115, "minimum": 22, "armor": 19, "tier": 6, "order": 68},
+	{"id": "briarplate_shoes", "name": "Briarplate boots", "kind": "armor", "slot": "shoes", "level": 21, "price": 115, "minimum": 22, "armor": 19, "tier": 6, "order": 68},
 ]
 
 # These sprites use the same source dimensions and seams as the Crimson plate.

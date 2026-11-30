@@ -3,11 +3,11 @@ extends RefCounted
 const SUNCREST_ARM := preload("res://content/gear/armor/bastion/armor.gd").PARTS.chest.weapon_arm
 
 const ITEMS := [
-	{"id": "crimson_vow_helmet", "name": "Crimson Vow helmet", "kind": "armor", "slot": "helmet", "level": 17, "price": 103, "minimum": 17, "armor": 18, "tier": 5, "order": 54},
-	{"id": "crimson_vow_pants", "name": "Crimson Vow greaves", "kind": "armor", "slot": "pants", "level": 17, "price": 106, "minimum": 17, "armor": 18, "tier": 5, "order": 55},
-	{"id": "crimson_vow_chest", "name": "Crimson Vow plate", "kind": "armor", "slot": "chest", "level": 18, "price": 126, "minimum": 18, "armor": 24, "tier": 5, "order": 56},
-	{"id": "crimson_vow_shield", "name": "Crimson Vow shield", "kind": "armor", "slot": "shield", "level": 18, "price": 112, "minimum": 18, "armor": 21, "tier": 5, "order": 57},
-	{"id": "crimson_vow_shoes", "name": "Crimson Vow boots", "kind": "armor", "slot": "shoes", "level": 19, "price": 97, "minimum": 18, "armor": 17, "tier": 5, "order": 58},
+	{"id": "crimson_vow_helmet", "name": "Crimson Vow helmet", "kind": "armor", "slot": "helmet", "level": 19, "price": 103, "minimum": 17, "armor": 18, "tier": 5, "order": 54},
+	{"id": "crimson_vow_pants", "name": "Crimson Vow greaves", "kind": "armor", "slot": "pants", "level": 19, "price": 106, "minimum": 17, "armor": 18, "tier": 5, "order": 55},
+	{"id": "crimson_vow_chest", "name": "Crimson Vow plate", "kind": "armor", "slot": "chest", "level": 17, "price": 126, "minimum": 18, "armor": 24, "tier": 5, "order": 56},
+	{"id": "crimson_vow_shield", "name": "Crimson Vow shield", "kind": "armor", "slot": "shield", "level": 17, "price": 112, "minimum": 18, "armor": 21, "tier": 5, "order": 57},
+	{"id": "crimson_vow_shoes", "name": "Crimson Vow boots", "kind": "armor", "slot": "shoes", "level": 18, "price": 97, "minimum": 18, "armor": 17, "tier": 5, "order": 58},
 ]
 
 const PARTS := {

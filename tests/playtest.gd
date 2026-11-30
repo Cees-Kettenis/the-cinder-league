@@ -977,10 +977,31 @@ func _check_hollowroot_spells(data: RefCounted) -> void:
 	_check(cast.valid and cast.spell_art == Content.SPOREFALL_ART
 		and data.is_prepared_spell(data.items.sporefall) and Duel.spell_charges(spores.fighters[0], "cast_slot_0") == 0,
 		"Sporefall should spend a normal damage spell slot and select its own projectile art")
-	var vines := Duel.new(data, caster, rival, 42, 5)
-	cast = vines.act("cast_slot_1")
+	var wave := Duel.new(data, caster, rival, 42, 5)
+	var wave_action := Duel.slot_action(1)
+	var spore_damage := Duel.strike_damage(wave.rules, caster, true, false, Duel.slot_action(0))
+	var wave_damage := Duel.strike_damage(wave.rules, caster, true, false, wave_action)
+	_check(is_equal_approx(wave_damage, spore_damage * .3), "Murk Wave should do 30% of Sporefall's scaled damage")
+	cast = wave.act(wave_action)
+	_check(cast.valid and cast.spell_art == Content.MURK_WAVE_ART and wave.distance() == 5
+		and Duel.spell_charges(wave.fighters[0], wave_action) == 0 and wave.fighters[0].guarding,
+		"Murk Wave should spend one cast and raise Guard without moving the opponent")
+	wave.act("guard")
+	_check(wave.fighters[0].guarding, "Murk Wave should protect the caster through the rival's reply")
+	wave.act("sleep")
+	_check(not wave.fighters[0].guarding, "Murk Wave's guard must expire when the caster acts again")
+	var miss_rules: Dictionary = data.rules.duplicate()
+	miss_rules.minimum_hit = 0.0
+	miss_rules.maximum_hit = 0.0
+	var miss := Duel.new(data, caster, rival, 42, 5, {"rules": miss_rules})
+	_check(miss.act(wave_action).miss and miss.fighters[0].guarding, "Murk Wave should still grant Guard on a miss")
+	var legacy: Dictionary = caster.duplicate(true)
+	legacy.prepared[1] = {"id": "root_snare", "name": "Root Snare", "kind": "spell", "effect": "pull",
+		"art": Content.ROOT_SNARE_ART, "energy": 5.0, "reach": 8.0, "power": 2.0, "uses": 1.0}
+	var vines := Duel.new(data, legacy, rival, 42, 5)
+	cast = vines.act(wave_action)
 	_check(cast.valid and cast.utility == "pull" and cast.spell_art == Content.ROOT_SNARE_ART and vines.distance() == 1,
-		"Root Snare should use the shared Pull movement and select its own animation")
+		"An in-progress fight should preserve its saved Root Snare")
 
 func _check_previous_save_version(data: RefCounted) -> void:
 	var run := Campaign.new(data)

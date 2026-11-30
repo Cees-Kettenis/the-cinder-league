@@ -7,6 +7,8 @@ const ARMOR_DIR := "res://content/gear/armor"
 const WEAPON_DIR := "res://content/gear/weapons"
 const SPOREFALL_ART := 10
 const ROOT_SNARE_ART := 11
+const MURK_WAVE_ART := 12
+const ROOT_SNARE_ICON := preload("res://content/spells/root-snare/icon.webp")
 const MAGIC_ICONS := {
 	"magic_shield": preload("res://content/spells/magic-shield/icon.webp"),
 	"push": preload("res://content/spells/push/icon.webp"),
@@ -15,7 +17,7 @@ const MAGIC_ICONS := {
 	"red_rupture": preload("res://content/spells/red-rupture/icon.webp"),
 	"holdfast": preload("res://content/spells/holdfast/icon.webp"),
 	"sporefall": preload("res://content/spells/sporefall/icon.webp"),
-	"root_snare": preload("res://content/spells/root-snare/icon.webp"),
+	"root_snare": preload("res://content/spells/murk-wave/icon.webp"),
 	"potion": preload("res://content/gear/potions/health-potion/icon.webp"),
 	"armor_potion": preload("res://content/gear/potions/armor-potion/icon.webp"),
 }
