@@ -1976,7 +1976,7 @@ func _kit_row(caption: String, item: Dictionary, value: String = "", active: boo
 	shop_view.ignore_mouse(line)
 
 func _spell_damage(item: Dictionary) -> String:
-	return String.num(item.damage + float(game.state.stats.Magic) * data.rules.damage_per_magic, 1)
+	return String.num(Data.spell_damage(data.rules, item, game.state.stats.Magic), 1)
 
 func _magic_effect(item: Dictionary) -> String:
 	if item.is_empty():
@@ -1986,6 +1986,8 @@ func _magic_effect(item: Dictionary) -> String:
 		fighter.draught = item.id
 		var resource_name := "armor" if item.id == "armor_potion" else "health"
 		return "Restores up to %d %s" % [Duel.potion_amount(data.rules, fighter), resource_name]
+	if item.get("guard_on_cast", false):
+		return "%s damage · Guards until your next turn" % _spell_damage(item)
 	match item.get("effect", "damage"):
 		"shield": return "Absorbs %d damage" % item.power
 		"push":
@@ -2088,7 +2090,7 @@ func _refresh_equipment_detail(item: Dictionary) -> void:
 		_gear_comparison("attack", "Damage", _weapon_damage(current), _weapon_damage(item))
 		_gear_comparison("stamina", "Stamina", str(int(current.energy)), str(int(item.energy)), true)
 		_gear_comparison("advance", "Reach", str(int(current.reach)), str(int(item.reach)))
-	elif prepared and item.get("effect", "damage") == "damage":
+	elif prepared and _spell_shop_category(item) == "Damage":
 		_shop_stat("attack", "Damage", _spell_damage(item))
 		_shop_stat("stamina", "Stamina", str(int(item.energy)))
 	else:
@@ -2148,11 +2150,15 @@ func _select_armor(part: String) -> void:
 func _spell_shop_category(item: Dictionary) -> String:
 	if item.kind == "potion":
 		return "Potions"
+	if item.get("guard_on_cast", false):
+		return "Utility"
 	return "Damage" if item.get("effect", "damage") == "damage" else "Utility"
 
 func _item_icon(item: Dictionary) -> Texture2D:
 	if item.kind == "weapon":
 		return Stage.weapon_icon(item)
+	if item.get("art", -1) == Content.ROOT_SNARE_ART:
+		return Content.ROOT_SNARE_ICON
 	var magic_icon: Texture2D = Content.MAGIC_ICONS.get(item.id)
 	if magic_icon != null:
 		return magic_icon

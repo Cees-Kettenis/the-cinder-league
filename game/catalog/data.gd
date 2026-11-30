@@ -4,7 +4,7 @@ extends RefCounted
 const STATS: Array[String] = ["Attack", "Strength", "Defence", "Magic", "Vitality", "Stamina", "Charisma"]
 const SLOTS: Array[String] = ["helmet", "chest", "pants", "shoes", "shield"]
 const Content = preload("res://game/catalog/content_catalog.gd")
-const PREPARED_ITEM_FIELDS := ["effect", "power", "retired"]
+const PREPARED_ITEM_FIELDS := ["effect", "power", "retired", "damage_multiplier", "guard_on_cast"]
 const DEFAULT_FILE = Content.BALANCE_PATH
 const GIVEN_NAMES := ["Ari", "Bram", "Cleo", "Dara", "Ember", "Finn", "Iona", "Jory", "Lark", "Mara", "Niall", "Quinn", "Rook", "Sera", "Tess", "Wren"]
 const FAMILY_NAMES := ["Ash", "Briar", "Copper", "Dale", "Fen", "Flint", "Holt", "Reed", "Rowan", "Slate", "Thorn", "Vale"]
@@ -169,6 +169,14 @@ func load_profile(path: String = DEFAULT_FILE) -> String:
 			return "Invalid stamina cost: " + item.id
 		if item.kind == "spell" and item.uses < 1:
 			return "A spell needs at least one use: " + item.id
+		if item.has("damage_multiplier") or item.has("guard_on_cast"):
+			if item.kind != "spell" or item.get("effect", "damage") != "damage":
+				return "Spell damage and guard bonuses must belong to a damaging spell: " + item.id
+			var multiplier = item.get("damage_multiplier", 1.0)
+			if not multiplier is float or multiplier <= 0.0:
+				return "Spell damage multiplier must be positive: " + item.id
+			if not item.get("guard_on_cast", false) is bool:
+				return "Invalid spell guard flag: " + item.id
 		if legacy_magic and item.kind == "spell" and item.get("effect", "damage") == "damage":
 			# Start existing profiles from their previous regular-bout spell values.
 			item.damage = maxf(1.0, roundf(item.damage * old_bout_scale))
@@ -189,6 +197,8 @@ func load_profile(path: String = DEFAULT_FILE) -> String:
 		# Old overrides can omit the metadata that determines the effect and active shop roster.
 		for field in PREPARED_ITEM_FIELDS:
 			if reference_item.has(field) and not items[reference_item.id].has(field):
+				if field in ["damage_multiplier", "guard_on_cast"] and items[reference_item.id].get("effect", "damage") != "damage":
+					continue
 				items[reference_item.id][field] = reference_item[field]
 		if reference_item.id == "ember_etching" and not items.ember_etching.has("energy"):
 			items.ember_etching.energy = reference_item.energy
@@ -280,10 +290,16 @@ func spell_slots(magic: int) -> int:
 func is_prepared_spell(item: Dictionary) -> bool:
 	return item.get("kind") in ["spell", "enchant"] and not item.get("retired", false)
 
+static func spell_damage(rule: Dictionary, spell: Dictionary, magic: float, base_scale: float = 1.0) -> float:
+	var damage: float = spell.damage * base_scale + magic * rule.damage_per_magic
+	return damage * float(spell.get("damage_multiplier", 1.0))
+
 func _spell_options(level: int, stats: Dictionary, effect: String) -> Array[Dictionary]:
 	var available: Array[Dictionary] = []
 	for item in items.values():
-		if (is_prepared_spell(item) and item.get("effect", "damage") == effect
+		# Guarding spells belong with utility when filling out an automatic loadout.
+		var role: String = "guard" if item.get("guard_on_cast", false) else item.get("effect", "damage")
+		if (is_prepared_spell(item) and role == effect
 				and lock_reason({"level": level, "stats": stats}, item).is_empty()):
 			available.append(item)
 	available.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
@@ -375,6 +391,8 @@ func _prepared_loadout(loadout: Dictionary, level: int, stats: Dictionary, style
 			prepared.append(utility[0].id)
 	if mage:
 		for item in damage:
+			prepared.append(item.id)
+		for item in _spell_options(level, stats, "guard"):
 			prepared.append(item.id)
 	loadout.spells = prepared.slice(0, spell_slots(int(stats.Magic)))
 	var armor := 0

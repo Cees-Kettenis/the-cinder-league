@@ -300,9 +300,7 @@ func refresh(bout: RefCounted, locked: bool) -> void:
 		elif action == "potion":
 			item_id = "armor_potion" if player.get("draught", "") == "armor_potion" else "potion"
 		if button.art != null:
-			button.art.texture = Content.MAGIC_ICONS.get(item_id)
-			if button.art.texture == null and not spell.is_empty():
-				button.art.texture = _item_icon.call(spell)
+			button.art.texture = _item_icon.call(spell) if not spell.is_empty() else Content.MAGIC_ICONS.get(item_id)
 			button.art.visible = button.art.texture != null
 			button.art.modulate = Color("#aeaaa5") if button.disabled else Color.WHITE
 			button.glyph.visible = not button.art.visible
@@ -353,7 +351,10 @@ func _describe_action(bout: RefCounted, action: String, title: String, button: A
 		var accuracy := roundi(100.0 * bout.chance(action))
 		if button.summary != null:
 			button.summary.text = "%d dmg · %d%%" % [damage, accuracy]
-		return _strike_preview(bout, action, title, cost, damage, accuracy, reason)
+		var preview := _strike_preview(bout, action, title, cost, damage, accuracy, reason)
+		if Duel.is_spell_action(action) and Duel.spell_for_action(player, action).get("guard_on_cast", false):
+			preview += "\nRaises your guard until your next turn"
+		return preview
 	if not reason.is_empty():
 		return "%s · %s" % [title, reason]
 	match action:

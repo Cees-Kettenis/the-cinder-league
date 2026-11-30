@@ -29,6 +29,7 @@ const FIREBALL_ART := 0
 const FALLING_EMBER_ART := 2
 const RED_RUPTURE_ART := 9
 const SPOREFALL_ART := Content.SPOREFALL_ART
+const MURK_WAVE_ART := Content.MURK_WAVE_ART
 const PROJECTILE_ART := [FIREBALL_ART, FALLING_EMBER_ART, SPOREFALL_ART]
 const FIREBALL_RELEASE := .28
 const SPELL_PREVIEW_DURATION := 1.9
@@ -37,7 +38,7 @@ const MOVEMENT_PREVIEW_CONTACT := .43
 const MOVEMENT_PREVIEW_RESET := .72
 const SPELL_COLORS := [Color("#ffc378"), Color("#cf9eff"), Color("#ffb66e"), Color("#7cdfff"),
 	Color("#e59bff"), Color("#d5b4e9"), Color("#ff855d"), Color("#f6c558"), Color("#ffc55e"), Color("#ff544d"),
-	Color("#b6f573")]
+	Color("#b6f573"), Color("#a6d96e"), Color("#bac1a8")]
 const FIRE_CORES := {0: Color("#fff9bd"), 2: Color("#ffad65"), 3: Color("#c5f6ff"), 6: Color("#ffd777"), 8: Color("#fff0a6"), RED_RUPTURE_ART: Color("#ffd0a9")}
 const FIRE_EDGES := {0: Color("#ff5025"), 2: Color("#ff662b"), 3: Color("#366fea"), 6: Color("#f04d78"), 8: Color("#ff7a36"), RED_RUPTURE_ART: Color("#d03036")}
 const STRIKE_COLORS := {"quick": Color("#7ee8ff"), "attack": Color("#ffca6e"),
@@ -228,6 +229,7 @@ func animate(change: Dictionary) -> void:
 			match finishing_spell_art:
 				1, 4, 7: finisher = "ash"
 				5: finisher = "crush"
+				SPOREFALL_ART, MURK_WAVE_ART: finishing_spell_art = -1
 				_: finisher = "burn"
 		elif event.action in Duel.WEAPON_ACTIONS and int(_item(kit.get("weapon", "")).get("art", 1)) != 1:
 			finisher = "arm" if event.action == "power" else "decapitation"
@@ -352,7 +354,7 @@ func _draw() -> void:
 			if preview_spell_effect == "damage":
 				if spell_art == FIREBALL_ART:
 					target.y = fighter.hand.y
-				elif spell_art in [FALLING_EMBER_ART, SPOREFALL_ART]:
+				elif spell_art in [FALLING_EMBER_ART, SPOREFALL_ART, MURK_WAVE_ART]:
 					target.y = feet_y - caster_height * .55
 				_draw_spell(fighter.hand, target, height, spell_art, phase, 1.0)
 			elif preview_spell_effect != "shield":
@@ -845,7 +847,7 @@ func _draw_battle() -> void:
 		var spell_phase := clampf(elapsed * SPELL_CONTACT / impact_time, 0.0, 1.0)
 		var caster := points[side]
 		if utility.is_empty():
-			if attack_art in PROJECTILE_ART:
+			if attack_art in PROJECTILE_ART or attack_art == MURK_WAVE_ART:
 				# Projectiles and hit sparks meet at the same point on the defender.
 				if impact_anchor_set:
 					target = view * (impact_anchor * Vector2(1.0, height))
@@ -856,7 +858,7 @@ func _draw_battle() -> void:
 			elif event.blocked and defender != null and defender.has_shield:
 				target.x = defender.shield.x - direction * height * .09
 			_draw_spell(caster.hand, target, height, attack_art, spell_phase, direction, event.miss)
-			if attack_art not in PROJECTILE_ART and approach < .65:
+			if attack_art not in PROJECTILE_ART and attack_art != MURK_WAVE_ART and approach < .65:
 				var charge := sin(approach / .65 * PI)
 				var color := Color("#7cbeff") if attack_art == 3 else Color("#ffd795")
 				draw_arc(caster.hand, height * (.07 + .06 * charge), approach * TAU, approach * TAU + PI * 1.65,
@@ -989,6 +991,9 @@ func _draw_fighter(feet: Vector2, height: float, loadout: Dictionary, index: int
 				elif utility == "shield":
 					var lift := .60 * smoothstep(.20, .84, approach) * (1.0 - recovery)
 					_brace(pose, lift, true, grip_angle)
+				elif event.get("guard_on_cast", false):
+					var brace := smoothstep(.08, .42, recovery) * (1.0 - smoothstep(.76, 1.0, recovery))
+					_brace(pose, brace, shielded, grip_angle)
 			"guard":
 				_brace(pose, smoothstep(.0, .32, phase) * (1.0 - smoothstep(.67, 1.0, phase)), shielded, grip_angle)
 			"taunt", "sleep", "potion":
@@ -1311,7 +1316,7 @@ func _draw_impact(feet: Array[Vector2], defender: FighterPoints, height: float, 
 		var tint := Color("#ffdc79") if metal else Color("#ffead1")
 		if spell and not metal:
 			tint = SPELL_COLORS[_casting_art(side)]
-		if spell or (not weapon and metal):
+		if (spell and _casting_art(side) != MURK_WAVE_ART) or (not spell and not weapon and metal):
 			_draw_sparks(contact, height * (.48 if event.critical else .36), tint, particle_phase)
 		if weapon:
 			var radius := .16
@@ -1341,10 +1346,17 @@ func _draw_impact(feet: Array[Vector2], defender: FighterPoints, height: float, 
 		at = feet[side]
 	elif event.action == "taunt":
 		symbol = "taunt"
-	if symbol.is_empty() or (_knockout() and recovery > .55):
+	if _knockout() and recovery > .55:
+		return
+	if event.get("guard_on_cast", false) and recovery >= .25:
+		_draw_action_marker(feet[side], height, recovery, "guard")
+	if symbol.is_empty():
 		return
 	if weapon and not event.miss and elapsed - impact_time + contact_hold_elapsed < .12:
 		return
+	_draw_action_marker(at, height, recovery, symbol)
+
+func _draw_action_marker(at: Vector2, height: float, recovery: float, symbol: String) -> void:
 	var extent := lerpf(42.0, 28.0, recovery)
 	var center := Vector2(at.x, maxf(36.0, at.y - height * .94 - recovery * 30.0))
 	draw_circle(center, extent * .58, Color("#392831"), true, -1, true)
@@ -1632,6 +1644,9 @@ func _draw_flying_spell(hand: Vector2, target: Vector2, height: float, art: int,
 
 func _draw_spell(start: Vector2, target: Vector2, height: float, art: int, phase: float, direction: float, missed: bool = false) -> void:
 	art = clampi(art, 0, SPELL_COLORS.size() - 1)
+	if art == MURK_WAVE_ART:
+		MagicEffects.murk_wave(self, start, target, height, phase, SPELL_CONTACT, direction, missed)
+		return
 	if art in PROJECTILE_ART:
 		_draw_flying_spell(start, target, height, art, phase, direction, missed)
 		return

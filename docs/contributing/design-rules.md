@@ -6,6 +6,7 @@
 - Aim for roughly 60–70% wins for well-played builds in campaign playtests. Report regular bouts and tournament matches separately, by arena and build. Use the same seed range and comparable gear budgets when comparing changes. The target guides tuning and depends on the tactics used in the test. Report champion results separately and check that each champion qualifies for their intended gear.
 - Regular bouts let a player earn gold, gain experience, and experiment. A defeat sends them back to town or to a new rival. A death match puts the career at stake. Players can close the game and continue an unfinished fight or tournament.
 - Check shop costs and stat requirements against the gold and points a fighter can reasonably earn before each tournament.
+- Give each arena a different unlock order for armor slots, weapons, and spells. Compare opening bouts, later levels, and tournament rounds with the same builds before and after moving an unlock.
 
 ## Magic and potions
 
@@ -18,11 +19,11 @@ Prepare two spell slots, plus one for every 10 points in Magic. Each slot holds 
 | Glass Crucible | Falling Ember, a long-range strike | Pull, which brings the rival to the adjacent space on their side |
 | Suncrest Bastion | Pocket Anvil, a heavy hit at high stamina cost | Ember Etching, a ranked enchantment for the next few weapon hits |
 | Crimson Reliquary | Red Rupture, a heavy hit at close range | Holdfast, a Crimson shield spell that absorbs up to 11 damage |
-| Hollowroot Vault | Sporefall, a falling seed at medium range | Root Snare, a lower-stamina Pull with its own art |
+| Hollowroot Vault | Sporefall, a falling seed at medium range | Murk Wave, a muddy surge that deals reduced spell damage and raises the caster's guard |
 
 Each arena adds one spell in each category. Buy a spell to prepare it in a slot. A prepared spell refreshes between bouts. Replacing or clearing it means buying it again to prepare it later. Show the replacement cost and which spell will be removed before the player confirms.
 
-Apply +0.4 spell damage per Magic point to damage spells. Compare opening burst, utility casts, and win rates by build in regular bouts and tournaments. Preserve recorded spell rules in unfinished fights.
+Apply +0.4 spell damage per Magic point before spell-specific multipliers. Compare opening burst, utility casts, and win rates by build in regular bouts and tournaments. Preserve recorded spell rules in unfinished fights.
 
 Let fighters bring one potion to each bout in its own pouch. A **Health Potion** restores 12 health plus half of Vitality, rounded down. An **Armor Potion** restores 30% of the armor the fighter started the bout with, rounded up. Cap both at the missing amount. The armor potion repairs worn gear, while Magic Shield adds protection before that gear takes damage.
 

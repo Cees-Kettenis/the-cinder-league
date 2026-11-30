@@ -165,7 +165,7 @@ static func strike_damage(rule: Dictionary, fighter: Dictionary, spell: bool, is
 	if spell:
 		# Old fight snapshots retain their original bout-only base damage.
 		var scale := float(rule.get("bout_spell_base_multiplier", 1.0)) if is_bout else 1.0
-		return spell_for_action(fighter, action).damage * scale + fighter.stats.Magic * rule.damage_per_magic
+		return Data.spell_damage(rule, spell_for_action(fighter, action), fighter.stats.Magic, scale)
 	# Strength above the threshold still adds damage at the smaller excess rate.
 	var strength: float = fighter.stats.Strength
 	var excess := maxf(0.0, strength - strength_damage_threshold(rule, fighter.stats))
@@ -486,6 +486,10 @@ func _cast(action: String, fighter: Dictionary, enemy: Dictionary, event: Dictio
 	var effect: String = spell.get("effect", "damage") if fighter.has("prepared") else "damage"
 	if effect == "damage":
 		_strike(action, fighter, enemy, event, chance(action))
+		if spell.get("guard_on_cast", false):
+			fighter.guarding = true
+			event.guard_on_cast = true
+			event.message += " %s raises their guard." % fighter.name
 		return
 	event.utility = effect
 	match effect:

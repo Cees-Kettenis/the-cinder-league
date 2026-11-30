@@ -27,6 +27,7 @@ const CLIPS := {
 	"red-rupture": preload("res://content/spells/red-rupture/cast.wav"),
 	"sporefall": preload("res://content/spells/sporefall/cast.wav"),
 	"root-snare": preload("res://content/spells/root-snare/cast.wav"),
+	"murk-wave": preload("res://content/spells/murk-wave/cast.wav"),
 	"buy": preload("res://game/audio/sfx/ui/buy.wav"),
 	"equip": preload("res://game/audio/sfx/ui/equip.wav"),
 	"shop_bell": preload("res://game/audio/sfx/ui/shop-bell.wav"),
@@ -36,7 +37,7 @@ const CLIPS := {
 }
 # Spell art indexes are stored in bout events and select the same entry for sound.
 const SPELLS: Array[String] = ["fireball", "lightning", "meteor", "hellfire", "prism-pop", "pocket-anvil", "royal-tantrum",
-	"dawnbolt", "sunseal", "red-rupture", "sporefall"]
+	"dawnbolt", "sunseal", "red-rupture", "sporefall", "root-snare", "murk-wave"]
 const CROWD_LOOP = preload("res://game/audio/ambience/arena-crowd.ogg")
 var enabled := true
 var _effects: AudioStreamPlayer
