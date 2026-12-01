@@ -30,6 +30,7 @@ const CLIPS := {
 	"murk-wave": preload("res://content/spells/murk-wave/cast.wav"),
 	"buy": preload("res://game/audio/sfx/ui/buy.wav"),
 	"equip": preload("res://game/audio/sfx/ui/equip.wav"),
+	"shop_bell": preload("res://game/audio/sfx/ui/shop-bell.wav"),
 	"armory_window": preload("res://game/audio/sfx/town/armory-window.wav"),
 	"armor_landing": preload("res://game/audio/sfx/town/armor-landing.wav"),
 	"victory": preload("res://game/audio/sfx/ui/victory.wav"),
@@ -74,7 +75,7 @@ func stop() -> void:
 		player.stop()
 		player.volume_linear = 0.0
 
-func set_ambience(in_bout: bool, in_town: bool) -> void:
+func set_ambience(in_bout: bool, in_town: bool, town_fade_in: float = .42) -> void:
 	var wanted: AudioStreamPlayer
 	if enabled:
 		if in_bout:
@@ -95,18 +96,15 @@ func set_ambience(in_bout: bool, in_town: bool) -> void:
 		if player == wanted:
 			if not player.playing:
 				player.play()
-			var volume := -16.0 if player == _crowd else -8.0
-			_ambience_fade.tween_property(player, "volume_linear", db_to_linear(volume), .42)
+			var volume := -16.0 if player == _crowd else -12.0
+			var duration := town_fade_in if player == _town else .42
+			_ambience_fade.tween_property(player, "volume_linear", db_to_linear(volume), duration)
 		elif player.playing:
 			_ambience_fade.tween_property(player, "volume_linear", 0.0, .42)
 			_ambience_fade.finished.connect(player.stop)
 
 func play(cue: String) -> void:
 	_play_on(_effects, cue, 1.0)
-
-func play_victory() -> void:
-	# Raise the cue two semitones so its fanfare lands in the key of the victory music.
-	_play_on(_effects, "victory", pow(2.0, 2.0 / 12.0))
 
 func _play_on(player: AudioStreamPlayer, cue: String, pitch: float) -> void:
 	if enabled and CLIPS.has(cue):

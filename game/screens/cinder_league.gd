@@ -24,13 +24,10 @@ const TITLE_LOGO = preload("res://game/screens/title/league-logo.webp")
 const TITLE_THEME = preload("res://game/audio/music/title-theme.ogg")
 const TITLE_ANNOUNCER = preload("res://game/audio/sfx/ui/title-announcer.ogg")
 const TOWN_THEME = preload("res://game/audio/music/town-theme.ogg")
-const ARENA_LOBBY_THEME = preload("res://game/audio/music/arena-theme.ogg")
 const MULTIPLAYER_LOBBY_THEME = preload("res://game/audio/music/multiplayer-theme.ogg")
 const MULTIPLAYER_SETUP_THEME = preload("res://game/audio/music/multiplayer-setup.ogg")
-const PRE_FIGHT_THEME = preload("res://game/audio/music/before-the-fight.ogg")
 const VICTORY_THEME = preload("res://game/audio/music/victory-theme.ogg")
 const DEFEAT_THEME = preload("res://game/audio/music/defeat-theme.ogg")
-const BOUT_DEFEAT_THEME = preload("res://game/audio/music/bout-defeat.ogg")
 
 const SAND := Color("#e1b880")
 const TEXT := Color("#f3e8d6")
@@ -119,10 +116,11 @@ var music_player := AudioStreamPlayer.new()
 var fading_music := AudioStreamPlayer.new()
 var music_transition: Tween
 var _title_announcer := AudioStreamPlayer.new()
+var _champion_announcer := AudioStreamPlayer.new()
 var _title_intro_started := false
-var _champion_entrance: AudioStream
-var _champion_entrance_key := ""
-var _heard_champion_entrances: Dictionary = {}
+var _champion_track: AudioStream
+var _champion_offer_key := ""
+var _heard_champion_announcements: Dictionary = {}
 var music_enabled := true
 var town_music_enabled := true
 var venue_music_enabled := true
@@ -225,8 +223,9 @@ func _ready() -> void:
 	_title_announcer.stream = TITLE_ANNOUNCER
 	_title_announcer.volume_db = -5.0
 	add_child(_title_announcer)
-	music_player.finished.connect(_music_finished.bind(music_player))
-	fading_music.finished.connect(_music_finished.bind(fading_music))
+	_champion_announcer.process_mode = Node.PROCESS_MODE_ALWAYS
+	_champion_announcer.volume_db = -5.0
+	add_child(_champion_announcer)
 	if get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]:
 		display_mode = DisplayMode.FULLSCREEN
 	_apply_display_mode()
@@ -990,13 +989,10 @@ func _audio_settings(menu: VBoxContainer) -> void:
 		save_notice.visible = not _save_settings())
 
 func _music_for_screen() -> AudioStream:
-	var faceoff_track := _champion_entrance if _champion_entrance != null else PRE_FIGHT_THEME
 	if current_screen in ["character", "training"]:
 		match character_return:
 			"shop": return TOWN_THEME if venue_music_enabled else null
-			"arena": return ARENA_LOBBY_THEME if venue_music_enabled else null
-			"scout": return faceoff_track if venue_music_enabled else null
-			"tournament": return PRE_FIGHT_THEME if venue_music_enabled else null
+			"arena", "scout", "tournament": return _arena_menu_music(character_return) if venue_music_enabled else null
 	if town_music_enabled and current_screen in ["town", "allocate", "character", "training"]:
 		return TOWN_THEME
 	if music_enabled and current_screen in ["menu", "slots", "hall", "create"]:
@@ -1006,40 +1002,33 @@ func _music_for_screen() -> AudioStream:
 	match current_screen:
 		# Keep the town theme playing while the street ambience fades out.
 		"shop": return TOWN_THEME
-		"arena": return ARENA_LOBBY_THEME
+		"arena", "scout", "tournament": return _arena_menu_music(current_screen)
 		"multiplayer": return MULTIPLAYER_LOBBY_THEME if lan.state.is_empty() else MULTIPLAYER_SETUP_THEME
-		"scout": return faceoff_track
-		"tournament": return PRE_FIGHT_THEME
 		"battle":
 			if _lan_battle and _lan_outcome_ready and fight.bout.winner >= 0:
-				return _result_music(fight.bout.winner == fight.local_side)
+				return VICTORY_THEME if fight.bout.winner == fight.local_side else DEFEAT_THEME
 			return fight.music()
-		"result": return _result_music(fight.bout.winner == 0)
+		"result": return VICTORY_THEME if fight.bout.winner == 0 else DEFEAT_THEME
 	return null
 
-func _result_music(won: bool) -> AudioStream:
-	var venue := Content.arena(fight.stage.arena)
-	var outcome := "victory" if won else "defeat"
-	if venue.has(outcome):
-		return load(venue[outcome])
-	if won:
-		return VICTORY_THEME
-	return BOUT_DEFEAT_THEME if fight.bout.regular_bout else DEFEAT_THEME
-
-func _music_finished(player: AudioStreamPlayer) -> void:
-	if player == music_player and _champion_entrance != null and player.stream == _champion_entrance:
-		_champion_entrance = null
-		_sync_audio()
+func _arena_menu_music(screen: String) -> AudioStream:
+	if screen == "scout" and _champion_track != null:
+		return _champion_track
+	if game.state.is_empty():
+		return null
+	return load(Content.arena(game.arena_index()).music)
 
 func _sync_audio() -> void:
 	if quitting or is_queued_for_deletion() or DisplayServer.get_name() == "headless":
 		return
-	sound.set_ambience(current_screen == "battle", current_screen == "town")
 	var wanted := _music_for_screen()
+	var title_to_town := music_player.stream == TITLE_THEME and wanted == TOWN_THEME
+	var crowd_audible := current_screen == "battle" and bool(Content.arena(fight.stage.arena).get("crowd", true))
+	sound.set_ambience(crowd_audible, current_screen == "town", 3.1 if title_to_town else .42)
 	if wanted != TITLE_THEME and _title_announcer.playing:
 		_title_announcer.stop()
-	if wanted != _champion_entrance and _heard_champion_entrances.has(_champion_entrance_key):
-		_champion_entrance = null
+	if wanted != _champion_track and _champion_announcer.playing:
+		_champion_announcer.stop()
 	if music_player.stream == wanted:
 		return
 	if music_transition != null:
@@ -1064,15 +1053,22 @@ func _sync_audio() -> void:
 			incoming.play(TITLE_THEME.loop_offset)
 	elif wanted != null and not incoming.playing:
 		incoming.play(fight.music_start(wanted) if current_screen == "battle" else 0.0)
-		if wanted == _champion_entrance:
-			_heard_champion_entrances[_champion_entrance_key] = true
+		if (wanted == _champion_track and not _lan_battle and _champion_announcer.stream != null
+				and not _heard_champion_announcements.has(_champion_offer_key)):
+			_heard_champion_announcements[_champion_offer_key] = true
+			_champion_announcer.play()
 	music_player = incoming
 	fading_music = outgoing
 	var fade_time := .18 if current_screen == "result" else (.28 if current_screen == "battle" else .55)
 	# Audio settings can change the music even while the game animation clock is paused.
 	music_transition = music_player.create_tween().set_parallel()
-	music_transition.tween_property(incoming, "volume_linear", db_to_linear(-5.0) if wanted != null else 0.0, fade_time)
-	music_transition.tween_property(outgoing, "volume_linear", 0.0, fade_time)
+	var fade_in := music_transition.tween_property(incoming, "volume_linear", db_to_linear(-5.0) if wanted != null else 0.0,
+		.96 if title_to_town else fade_time)
+	var fade_out := music_transition.tween_property(outgoing, "volume_linear", 0.0, .72 if title_to_town else fade_time)
+	if title_to_town:
+		# The title recedes before the first town drum hit, and the street sounds rise behind the music.
+		fade_in.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		fade_out.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	music_transition.finished.connect(func() -> void:
 		outgoing.stop()
 		outgoing.stream = null)
@@ -1086,6 +1082,7 @@ func _quit_game() -> void:
 	music_player.stop()
 	fading_music.stop()
 	_title_announcer.stop()
+	_champion_announcer.stop()
 	sound.stop()
 	# The mixer releases the looping stream after playback stops.
 	await get_tree().create_timer(.30).timeout
@@ -1676,6 +1673,7 @@ func _close_character() -> void:
 
 
 func _enter_shop(kind: String) -> void:
+	var from_town := current_screen == "town"
 	var entering := current_screen != "shop"
 	if kind == "spell" and (entering or shop_type != kind):
 		magic_category = "Damage"
@@ -1688,6 +1686,8 @@ func _enter_shop(kind: String) -> void:
 	shop_type = kind
 	selected_item = ""
 	show_shop()
+	if from_town and current_screen == "shop":
+		sound.play("shop_bell")
 
 func show_shop() -> void:
 	if game.is_fallen():
@@ -2472,7 +2472,7 @@ func _show_faceoff(offer: Dictionary) -> void:
 	var player: Dictionary = data.fighter(game.state.name, game.state.stats, game.state.loadout)
 	faceoff_tournament = offer.tournament
 	var champion := Content.champion(game.arena_index(), rival.name) if offer.tournament else {}
-	_select_champion_entrance(offer, champion)
+	_select_champion_track(offer, champion)
 	var palette := _arena_palette()
 	_page("scout", "", palette)
 	var stage := _stage(content, "arena_preview", 350, game.arena_index())
@@ -2496,15 +2496,15 @@ func _show_faceoff(offer: Dictionary) -> void:
 	if not game.tournament_in_progress():
 		_arena_button(view.corner(stage), palette, "Back", "back", show_arena)
 
-func _select_champion_entrance(offer: Dictionary, champion: Dictionary) -> void:
+func _select_champion_track(offer: Dictionary, champion: Dictionary) -> void:
 	var key := "" if champion.is_empty() else "%s:%d:%s" % [game.state.career_id, game.arena_index(), offer.opponent_seed]
-	if key == _champion_entrance_key:
+	if key == _champion_offer_key:
 		return
-	_champion_entrance = null
-	_champion_entrance_key = key
-	# Returning from the character screen keeps the same cue. A second visit to the same offer does not replay it.
-	if not key.is_empty() and not _heard_champion_entrances.has(key):
-		_champion_entrance = load(champion.entrance)
+	_champion_offer_key = key
+	_champion_track = load(champion.music) if not champion.is_empty() else null
+	# Keep spoken introductions separate so they can play once over the looping fight track.
+	_champion_announcer.stop()
+	_champion_announcer.stream = load(champion.announcement) if champion.has("announcement") else null
 
 func _new_bout(tournament: bool) -> void:
 	var snapshot: Dictionary = game.start_bout(tournament, randi())
@@ -2620,7 +2620,7 @@ func _finish_lan_bout(_outcome: Dictionary) -> void:
 	fight.celebrate()
 	_sync_audio()
 	_announce_bout_result(won, "", draw)
-	if not won and not draw:
+	if not won and not draw and not venue_music_enabled:
 		sound.play("defeat")
 	_lan_status.get_parent().hide()
 	_lan_overlay.show_rematch()
@@ -2770,13 +2770,13 @@ func _announce_bout_result(won: bool, detail: String, draw: bool = false) -> voi
 	if won:
 		# Let the word crest with the fanfare, then settle into its emerald color.
 		reveal.tween_property(overlay, "scale", Vector2.ONE * 1.09, .25)
-		reveal.tween_callback(sound.play_victory).set_delay(.18)
+		if not venue_music_enabled:
+			reveal.tween_callback(sound.play.bind("victory")).set_delay(.18)
 		reveal.tween_method(func(tint: Color) -> void: caption.add_theme_color_override("font_color", tint),
 			caption.get_theme_color("font_color"), VICTORY_GREEN, .32).set_delay(.18)
 		reveal.tween_property(overlay, "scale", Vector2.ONE, .29).set_delay(.25)
 	else:
 		reveal.tween_property(overlay, "scale", Vector2.ONE, .38)
-	reveal.chain().tween_property(overlay, "modulate:a", 0.0, .38).set_delay(1.04)
 
 func _result_button(parent: Control, palette: ShopView, caption: String, callback: Callable,
 		primary: bool, action: String = "") -> Button:

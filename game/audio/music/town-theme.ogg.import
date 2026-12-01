@@ -13,7 +13,7 @@ dest_files=["res://.godot/imported/town-theme.ogg-0d9d35c617a0f461d1185cb878e4da
 [params]
 
 loop=true
-loop_offset=0
+loop_offset=1.93548
 bpm=0
 beat_count=0
 bar_beats=4

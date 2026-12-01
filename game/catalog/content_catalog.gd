@@ -112,10 +112,6 @@ static func _arenas() -> Array[Dictionary]:
 		entry.id = folder
 		entry.backdrop = directory.path_join("backdrop")
 		entry.music = directory.path_join("fight.ogg")
-		for outcome in ["victory", "defeat"]:
-			var track := directory.path_join(outcome + ".ogg")
-			if ResourceLoader.exists(track):
-				entry[outcome] = track
 		entries.append(entry)
 	# Saves store the arena's position and tournament seeds depend on it. Append new arenas.
 	entries.sort_custom(func(left: Dictionary, right: Dictionary) -> bool: return left.order < right.order)

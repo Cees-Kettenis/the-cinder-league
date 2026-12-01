@@ -19,5 +19,5 @@ const DESIGN := {
 	},
 	"weapon_art": {"texture": ASSETS + "weapon.webp", "grip": Vector2(207, 310), "tip": Vector2(409, 92)},
 	"music": ASSETS + "fight.ogg",
-	"entrance": ASSETS + "entrance.ogg",
+	"announcement": ASSETS + "entrance.ogg",
 }
