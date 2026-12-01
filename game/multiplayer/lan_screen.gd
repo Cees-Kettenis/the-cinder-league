@@ -7,6 +7,7 @@ const Session = preload("res://game/multiplayer/lan_session.gd")
 const Match = preload("res://game/multiplayer/versus_match.gd")
 const ShopView = preload("res://game/screens/shops/shop_view.gd")
 const SLOT_NAMES := {"helmet": "Helmet", "chest": "Chest", "pants": "Legs", "shoes": "Boots", "shield": "Shield"}
+const JOIN_NOTICE_SECONDS := 5
 
 var session: Session
 var player_name := ""
@@ -14,6 +15,8 @@ var _palette := ShopView.new("amber-ring")
 var _view := -2
 var _selected := ""
 var _draft := {}
+var _setup_match := ""
+var _waited_for_guest := false
 var _name: LineEdit
 var _title_field: LineEdit
 var _host_password: LineEdit
@@ -21,7 +24,6 @@ var _join_password: LineEdit
 var _lobby_list: ItemList
 var _join_button: Button
 var _refresh_button: Button
-var _start_button: Button
 var _ready_button: Button
 var _notice: Label
 var _clock: Label
@@ -47,8 +49,12 @@ func show_state(state: Dictionary) -> void:
 	var phase := int(state.get("phase", -1))
 	if phase in [Match.Phase.TOSS, Match.Phase.FIGHT, Match.Phase.RESULT]:
 		return
-	if phase != _view:
-		_view = phase
+	# The host sees the same setup form while waiting and during the countdown.
+	var next_view := Match.Phase.SETUP if phase == Match.Phase.LOBBY else phase
+	if next_view != _view:
+		_view = next_view
+		_setup_match = ""
+		_waited_for_guest = phase == Match.Phase.LOBBY
 		_save_timer.stop()
 		for child in get_children():
 			if child != _save_timer:
@@ -56,14 +62,16 @@ func show_state(state: Dictionary) -> void:
 				child.queue_free()
 		_notice = _label(self, "", 16)
 		_notice.hide()
-		match phase:
-			Match.Phase.LOBBY: _lobby()
+		match _view:
 			Match.Phase.SETUP: _setup(state)
 			_: _browser()
 	if state.is_empty():
 		return
 	if phase in [Match.Phase.LOBBY, Match.Phase.SETUP]:
 		_refresh_match(state)
+	if phase == Match.Phase.SETUP and state.match != _setup_match:
+		_setup_match = state.match
+		_acknowledge_setup.call_deferred(_setup_match)
 
 func show_error(message: String) -> void:
 	_notice.text = message
@@ -170,38 +178,31 @@ func _join() -> void:
 	_join_password.clear()
 	session.join(_selected, player_name.strip_edges(), password)
 
-func _lobby() -> void:
-	_players = _label(self, "", 24)
-	_host_ip = _label(self, "Hosting on %s" % ", ".join(session.host_addresses), 16)
-	_host_ip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_start_button = _button(self, "Start setup", func() -> void: session.send({"type": "start"}), true)
-	_button(self, "Leave lobby", session.leave_lobby)
-
 func _refresh_match(state: Dictionary) -> void:
-	var names: Array = state.names
+	var waiting: bool = state.phase == Match.Phase.LOBBY
+	var seconds := int(state.seconds)
 	var opponent := int(1 - state.seat)
-	match _view:
-		Match.Phase.LOBBY:
-			_players.text = "%s  ·  %s" % [names[0], names[1] if not names[1].is_empty() else "Waiting for an opponent"]
-			_start_button.visible = int(state.seat) == 0
-			_host_ip.visible = _start_button.visible
-			_start_button.disabled = names[1].is_empty()
-		Match.Phase.SETUP:
-			var seconds := int(state.seconds)
-			_clock.text = ("Setup  ·  %d:%02d" % [seconds / 60, seconds % 60]
-				if seconds > 0 else "Waiting for both players to load…")
-			_players.text = "%s  ·  %s" % [names[opponent], "Ready" if state.ready[opponent] else "Preparing"]
-			if state.ready[int(state.seat)]:
-				_ready_button.text = "Ready"
-				_ready_button.disabled = true
-				_setup_lock(true)
-			else:
-				_ready_button.disabled = state.seconds <= 0 or not session.rules.build_error(_draft).is_empty()
+	_host_ip.visible = waiting
+	var joined := false
+	if waiting:
+		_clock.text = "Setup"
+		_players.text = "Waiting for an opponent"
+	else:
+		_clock.text = ("Setup  ·  %d:%02d" % [seconds / 60, seconds % 60]
+			if seconds > 0 else "Waiting for both players to load…")
+		joined = _waited_for_guest and not state.ready[opponent] and (
+			seconds == 0 or seconds > Match.BUILD_TIME / 1000 - JOIN_NOTICE_SECONDS)
+		_players.text = ("%s joined" % state.names[opponent] if joined else
+			"%s  ·  %s" % [state.names[opponent], "Ready" if state.ready[opponent] else "Preparing"])
+	_players.add_theme_color_override("font_color", ShopView.GOLD if joined else ShopView.TEXT)
+	_refresh_setup_controls()
 
 func _setup(state: Dictionary) -> void:
 	_draft = state.build.duplicate(true)
 	_clock = _label(self, "", 25)
 	_players = _label(self, "", 16)
+	_host_ip = _label(self, "Hosting on %s" % ", ".join(session.host_addresses), 16)
+	_host_ip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var grid := HBoxContainer.new()
 	grid.add_theme_constant_override("separation", 14)
 	grid.size_flags_vertical = SIZE_EXPAND_FILL
@@ -240,18 +241,24 @@ func _setup(state: Dictionary) -> void:
 	_ready_button = _button(footer, "Ready", func() -> void: _send_build("ready"), true)
 	_button(footer, "Leave lobby", session.leave_lobby)
 	_refresh_draft()
-	_acknowledge_setup.call_deferred(str(state.match))
 
 func _acknowledge_setup(match_id: String) -> void:
 	if not session.state.is_empty() and session.state.match == match_id and session.state.phase == Match.Phase.SETUP:
 		session.send({"type": "loaded", "match": match_id})
 
-func _setup_lock(locked: bool) -> void:
+func _can_edit() -> bool:
+	var state := session.state
+	return state.get("phase") == Match.Phase.SETUP and state.seconds > 0 and not state.ready[int(state.seat)]
+
+func _refresh_setup_controls() -> void:
+	var locked := not _can_edit()
+	var at_spell_capacity: bool = _draft.gear.spells.size() >= session.rules.data.spell_slots(int(_draft.stats.Magic))
 	for input in _spin.values():
 		input.editable = not locked
 	for control in find_children("*", "BaseButton", true, false):
 		if control.is_in_group("build_controls"):
-			control.disabled = locked
+			control.disabled = locked or (control is CheckButton and not control.button_pressed and at_spell_capacity)
+	_ready_button.disabled = locked or not session.rules.build_error(_draft).is_empty()
 
 func _set_stat(value: float, stat: String) -> void:
 	_draft.stats[stat] = int(value)
@@ -288,12 +295,12 @@ func _refresh_draft() -> void:
 		var toggle := CheckButton.new()
 		toggle.text = item.name
 		toggle.button_pressed = item.id in _draft.gear.spells
-		toggle.disabled = not toggle.button_pressed and _draft.gear.spells.size() >= capacity
 		toggle.toggled.connect(_set_spell.bind(item.id))
 		_gear_panel.add_child(toggle)
 		toggle.add_to_group("build_controls")
-	_ready_button.disabled = session.state.seconds <= 0 or not session.rules.build_error(_draft).is_empty()
-	_save_timer.start()
+	_refresh_setup_controls()
+	if _can_edit():
+		_save_timer.start()
 
 func _stock(kind: String, slot: String = "") -> Array[Dictionary]:
 	var player := {"level": session.rules.data.max_level(), "stats": _draft.stats}
@@ -350,13 +357,13 @@ func _set_spell(enabled: bool, id: String) -> void:
 	_refresh_draft()
 
 func _submit_draft() -> void:
-	if (_view == Match.Phase.SETUP and not session.state.is_empty()
-			and not session.state.ready[int(session.state.seat)] and session.rules.build_error(_draft).is_empty()):
+	if _can_edit() and session.rules.build_error(_draft).is_empty():
 		_send_build("build")
 
 func _send_build(type: String) -> void:
 	_save_timer.stop()
-	session.send({"type": type, "match": session.state.match, "build": _draft.duplicate(true)})
+	if _can_edit():
+		session.send({"type": type, "match": session.state.match, "build": _draft.duplicate(true)})
 
 func _pane(parent: Control) -> VBoxContainer:
 	var pane := _palette.card(parent, 12)

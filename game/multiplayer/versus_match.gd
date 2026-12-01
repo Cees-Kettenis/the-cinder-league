@@ -3,7 +3,7 @@ extends RefCounted
 
 const Data = preload("res://game/catalog/data.gd")
 const Duel = preload("res://game/combat/duel.gd")
-const VERSION := 2
+const VERSION := 3
 const BUILD_TIME := 120_000
 const TOSS_TIME := 30_000
 const REMATCH_TIME := 30_000
@@ -37,6 +37,14 @@ func budget() -> int:
 func preset(style: String) -> Dictionary:
 	var stats := data.build_stats(style, budget())
 	return {"stats": stats, "gear": data.eligible_loadout(data.max_level(), stats, style)}
+
+func open_lobby(host_name: String) -> void:
+	names[0] = host_name
+	builds[0] = preset("hybrid")
+
+func admit_guest(guest_name: String) -> void:
+	names[1] = guest_name
+	_begin_setup()
 
 static func whole(value: Variant, minimum: int, maximum: int) -> bool:
 	return (value is int or value is float) and value >= minimum and value <= maximum and value == floorf(value)
@@ -167,9 +175,6 @@ func request(seat: int, command: Dictionary, now: int) -> Dictionary:
 	if type == "leave" and command.size() == 1:
 		phase = Phase.CLOSED
 		return {}
-	if type == "start" and command.size() == 1 and phase == Phase.LOBBY and seat == 0 and not names[1].is_empty():
-		_begin_setup()
-		return {}
 	if command.get("match") != match_id or match_id.is_empty():
 		return {"error": "That match has ended."}
 	if phase == Phase.SETUP and (deadline == 0 or now < deadline):
@@ -181,14 +186,14 @@ func request(seat: int, command: Dictionary, now: int) -> Dictionary:
 						deadline = now + BUILD_TIME
 					return {}
 			"build", "ready":
-				if command.size() == 3 and not ready[seat] and _loaded[seat]:
+				if command.size() == 3 and not ready[seat] and deadline > 0:
 					var error := build_error(command.get("build"))
 					if not error.is_empty():
 						return {"error": error}
 					builds[seat] = command.build.duplicate(true)
 					if type == "ready":
 						ready[seat] = true
-						if ready[0] and ready[1] and deadline != 0:
+						if ready[0] and ready[1]:
 							_open_arena(now)
 					return {}
 	if phase == Phase.TOSS and type == "choose_first" and command.size() == 3 and now < deadline:

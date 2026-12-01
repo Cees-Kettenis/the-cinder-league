@@ -49,6 +49,14 @@ func run() -> void:
 		return
 	if not _start_host("TLS playtest", "friends only"):
 		return
+	var waiting_screen = host._lan_screen
+	var waiting_ready: Button = waiting_screen._ready_button
+	if (waiting_screen._players.text != "Waiting for an opponent" or not waiting_screen._host_ip.visible
+			or not waiting_ready.disabled or waiting_screen._spin.Attack.editable
+			or waiting_screen.find_children("*", "BaseButton", true, false).any(
+				func(button: BaseButton) -> bool: return button.is_in_group("build_controls") and not button.disabled)):
+		fail("The waiting host should see the setup form with all build controls locked.")
+		return
 	if not test_address.is_empty():
 		for address in host.lan.host_addresses:
 			guest.lan.find_lobby(address)
@@ -82,8 +90,8 @@ func run() -> void:
 	guest.lan.join(ip_address, "Guest", "incorrect")
 	if not await wait_for(func() -> bool: return _failure == "Incorrect lobby password.", "An incorrect password should be rejected."):
 		return
-	if not host.lan.state.names[1].is_empty():
-		fail("An incorrect password reserved the guest seat.")
+	if not host.lan.state.names[1].is_empty() or host.lan.state.phase != Match.Phase.LOBBY or host.lan.state.seconds != 0:
+		fail("An incorrect password should leave the host waiting with no countdown.")
 		return
 	if not test_address.is_empty():
 		guest.lan.find_lobby(ip_address)
@@ -93,8 +101,13 @@ func run() -> void:
 	if not await wait_for(func() -> bool: return guest.lan.state.has("seat"), "Guest should join with the right password."):
 		return
 	var socket = guest.lan._socket
-	host.lan.send({"type": "start"})
 	if not await wait_for(func() -> bool: return guest.lan.state.get("seconds", 0) > 0, "Both setup screens should acknowledge loading."):
+		return
+	if (host.lan.state.phase != Match.Phase.SETUP or guest.lan.state.phase != Match.Phase.SETUP
+			or host.lan.state.seconds != guest.lan.state.seconds
+			or waiting_ready != waiting_screen._ready_button or waiting_ready.disabled or not waiting_screen._spin.Attack.editable
+			or not guest._lan_screen._spin.Attack.editable or waiting_screen._players.text != "Guest joined"):
+		fail("A successful join should unlock both forms on a shared countdown and tell the host who joined.")
 		return
 	var initial_build: Dictionary = guest.lan.state.build.duplicate(true)
 	var invalid := initial_build.duplicate(true)
@@ -268,13 +281,19 @@ func _check_build_rules() -> bool:
 	illegal_spells.gear.spells.append(illegal_spells.gear.spells[0])
 	if rules.build_error(illegal_armor).is_empty() or rules.build_error(illegal_spells).is_empty():
 		return fail("Build validation accepted a piece in the wrong slot or a duplicate spell.")
-	rules.names.assign(["Host", "Guest"])
-	rules.request(0, {"type": "start"}, 10)
+	rules.open_lobby("Host")
+	if not rules.request(0, {"type": "ready", "match": "", "build": valid}, 10).has("error"):
+		return fail("A waiting host should not be able to confirm a build.")
+	rules.admit_guest("Guest")
 	rules.request(0, {"type": "loaded", "match": rules.match_id}, 20)
-	rules.request(1, {"type": "loaded", "match": rules.match_id}, 20)
 	var selected := rules.preset("mage")
-	rules.request(1, {"type": "build", "match": rules.match_id, "build": selected}, 30)
-	if rules.tick(20 + Match.BUILD_TIME - 1) or not rules.tick(20 + Match.BUILD_TIME):
+	if (rules.deadline != 0
+			or not rules.request(0, {"type": "build", "match": rules.match_id, "build": selected}, 25).has("error")
+			or not rules.request(0, {"type": "ready", "match": rules.match_id, "build": selected}, 25).has("error")):
+		return fail("The server should reject edits and Ready while waiting for the second setup screen.")
+	rules.request(1, {"type": "loaded", "match": rules.match_id}, 30)
+	rules.request(1, {"type": "build", "match": rules.match_id, "build": selected}, 31)
+	if rules.tick(30 + Match.BUILD_TIME - 1) or not rules.tick(30 + Match.BUILD_TIME):
 		return fail("Setup should last exactly two minutes after both seats load.")
 	if rules.bout == null or rules.bout.fighters[1].stats != selected.stats:
 		return fail("Setup timeout should use the last legal draft.")

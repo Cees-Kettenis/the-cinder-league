@@ -26,7 +26,7 @@ Open the same project revision in Godot on both computers and connect them to th
 
 1. On the host, enter a gladiator name and a lobby name. Leave the password blank for an open lobby, or enter a password to share with the guest. Select **Host** to advertise one lobby on all eligible LAN and VPN addresses. The waiting screen shows the IPs you can share.
 2. On the guest, enter a gladiator name and select the lobby. The list searches the LAN and peers known to the local Tailscale client every 10 seconds. Select **Refresh** to search immediately. If the host is on another VPN or the search misses it, use **Find by IP** with the address shown on the host screen. Select **Join**. For a locked lobby, enter the password first.
-3. On the host, select **Start setup**. Both players get two minutes to edit their builds. Select **Ready** on both sides to begin early.
+3. The host waits on the locked setup screen. When a guest joins, their name appears on the host's screen. Both players can edit their builds once both setup screens are ready and the shared two-minute timer starts. Select **Ready** on both sides to begin early.
 4. Both players enter the same randomly chosen arena. The coin toss winner can choose **Go first** (F) or **Go second** (G). If they take no action for 30 seconds, they go first.
 5. Play the duel through the victory or defeat animation. Select **Rematch** (R) on both computers to reopen setup and confirm that the next fight uses your edited builds. Either player can select **Leave** (L) to return to the lobby list.
 
