@@ -186,9 +186,9 @@ func run() -> void:
 		fail("Both clients should agree on the winner and show the rematch buttons inside the arena.")
 		return
 	var winner: int = host.lan.state.winner
-	if winner >= 0 and (host._music_for_screen() != host._result_music(winner == 0)
-			or guest._music_for_screen() != guest._result_music(winner == 1)):
-		fail("Victory and defeat should choose music from each player's perspective.")
+	if winner >= 0 and (host._music_for_screen() != (host.VICTORY_THEME if winner == 0 else host.DEFEAT_THEME)
+			or guest._music_for_screen() != (guest.VICTORY_THEME if winner == 1 else guest.DEFEAT_THEME)):
+		fail("Victory and defeat should select the shared themes from each player's perspective.")
 		return
 	_press(host, "versus_rematch")
 	if not await wait_for(func() -> bool: return guest.lan.state.votes[0], "Both players should see the host's rematch vote."):

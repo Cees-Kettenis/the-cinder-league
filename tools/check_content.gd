@@ -18,15 +18,13 @@ func _initialize() -> void:
 		var arena := Content.arena(index)
 		_check_backdrops(arena.backdrop)
 		_require_resource(arena.music, "AudioStream")
-		for outcome in ["victory", "defeat"]:
-			if arena.has(outcome):
-				_require_resource(arena[outcome], "AudioStream")
 		var champion: Dictionary = Content.champion(index, data.arenas[index].tournament.back().name)
 		if not champion.is_empty():
 			if not Content.armor_parts(champion.armor_family).has_all(data.SLOTS):
 				_errors.append("Incomplete armor set for " + champion.name)
 			_check_weapon_art(champion.weapon_art)
-			_require_resource(champion.entrance, "AudioStream")
+			if champion.has("announcement"):
+				_require_resource(champion.announcement, "AudioStream")
 			_require_resource(champion.music, "AudioStream")
 	_check_backdrops(Backdrops.TOWN)
 	_check_backdrops(Backdrops.TITLE)

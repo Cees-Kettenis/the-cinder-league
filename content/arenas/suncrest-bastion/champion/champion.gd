@@ -16,5 +16,4 @@ const DESIGN := {
 	"stance": {"shield_arm": Vector3(-.28, -.36, .63)},
 	"weapon_art": {"texture": ASSETS + "weapon.webp", "grip": Vector2(145, 431), "tip": Vector2(436, 113)},
 	"music": ASSETS + "fight.ogg",
-	"entrance": ASSETS + "entrance.ogg",
 }

@@ -23,15 +23,19 @@ For background movement, add an optional `ambience.gd` beside the backdrops. The
 
 For curved fabric, trace the top and bottom of each drape using the `DRAPES` columns in the [Suncrest Bastion layout](../../content/arenas/suncrest-bastion/ambience.gd).
 
-The [Crimson Reliquary](../../content/arenas/crimson-reliquary/) also uses `SMOKE` anchors and optional `victory.ogg` and `defeat.ogg` tracks. Its `fight_camera_y` value of `1.0` aligns the bottom of the camera crop with the bottom of the painting so the fighters stand on the floor.
+The [Crimson Reliquary](../../content/arenas/crimson-reliquary/) also uses `SMOKE` anchors. Its `fight_camera_y` value of `1.0` aligns the bottom of the camera crop with the bottom of the painting so the fighters stand on the floor.
 
 The [Hollowroot Vault layout](../../content/arenas/hollowroot-vault/ambience.gd) uses `DRIPS` pairs to place falling water and pool ripples. The `flooded_pits` setting gives the existing ring-out pits a water surface.
+
+The arena’s `fight.ogg` plays continuously from the lobby through the regular face-off and bout. All leagues use the same victory and defeat themes from `game/audio/music/`.
 
 ## Give the champion a presentation
 
 Use [Suncrest Bastion’s champion](../../content/arenas/suncrest-bastion/champion/champion.gd) as a template. Put the champion’s presentation in the arena’s `champion/` folder. Match the name in the tournament roster and keep the epithet separate. Write a short paragraph of lore for the face-off and a scouting tip for the expanded stats.
 
-The standard loadout selector equips champions from their roster style, level, and stats. Set those values so the champion qualifies for the weapon and armor that match their artwork. In `champion.gd`, select a complete armor family from [the gear catalog](../../content/gear/armor/) and set the signature weapon’s grip and striking point. A dedicated family such as [Quarry Watch](../../content/gear/armor/quarry-watch/armor.gd) uses the same joints and meshes as other armor. Add a one-shot `entrance.ogg` for the face-off and a `fight.ogg` with its loop offset set after the opening phrase. Check the full set in the face-off and during movement, strikes, and guards.
+The standard loadout selector equips champions from their roster style, level, and stats. Set those values so the champion qualifies for the weapon and armor that match their artwork. In `champion.gd`, select a complete armor family from [the gear catalog](../../content/gear/armor/) and set the signature weapon’s grip and striking point. A dedicated family such as [Quarry Watch](../../content/gear/armor/quarry-watch/armor.gd) uses the same joints and meshes as other armor. Check the full set in the face-off and during movement, strikes, and guards.
+
+The champion’s `fight.ogg` starts at the face-off and carries through the fight. Set its loop offset after the opening phrase. Add an optional `announcement` audio path in `champion.gd` to play a spoken introduction once over the theme, as [Idra Vale](../../content/arenas/amber-ring/champion/champion.gd) does.
 
 ## Add gear
 

@@ -1836,38 +1836,30 @@ func _check_music_cues() -> void:
 	ui.venue_music_enabled = false
 	_check(ui._music_for_screen() == null, "The venue music setting should mute the shop track")
 	ui.venue_music_enabled = true
-	ui.current_screen = "scout"
-	_check(ui._music_for_screen() == ui.PRE_FIGHT_THEME, "A face-off should select the pre-fight cue")
+	ui.game.state = {"arena": 0}
 	ui.fight = FightScreen.instantiate()
 	ui.add_child(ui.fight)
-	ui.current_screen = "battle"
 	for arena in ui.data.arenas.size():
+		ui.game.state.arena = arena
 		ui.fight.stage.arena = arena
-		var track: AudioStreamOggVorbis = ui._music_for_screen()
-		_check(track.resource_path == Content.arena(arena).music and track.loop, "Each arena should select a looping combat track")
+		for screen in ["arena", "scout", "tournament", "battle"]:
+			ui.current_screen = screen
+			var track: AudioStreamOggVorbis = ui._music_for_screen()
+			_check(track.resource_path == Content.arena(arena).music and track.loop,
+				"An arena should use its own continuous track through %s" % screen)
 	var stats: Dictionary = ui.data.stats_empty()
 	var fighter: Dictionary = ui.data.fighter("Music test", stats, {})
 	ui.fight.bout = Duel.new(ui.data, fighter, fighter, 42)
 	ui.current_screen = "result"
-	ui.fight.stage.arena = 0
-	for winner in [0, 1]:
-		ui.fight.bout.winner = winner
-		var track: AudioStreamOggVorbis = ui._music_for_screen()
-		_check(track == (ui.VICTORY_THEME if winner == 0 else ui.DEFEAT_THEME)
-			and track.loop and track.loop_offset > 0, "A result should select its own cue and play its intro once")
-	ui.fight.bout.regular_bout = true
-	_check(ui._music_for_screen() == ui.BOUT_DEFEAT_THEME and not ui.BOUT_DEFEAT_THEME.loop,
-		"A regular loss should use the shorter defeat cue")
 	for arena in ui.data.arenas.size():
-		var venue := Content.arena(arena)
 		ui.fight.stage.arena = arena
-		for winner in [0, 1]:
-			var outcome := "victory" if winner == 0 else "defeat"
-			if venue.has(outcome):
+		for regular_bout in [true, false]:
+			ui.fight.bout.regular_bout = regular_bout
+			for winner in [0, 1]:
 				ui.fight.bout.winner = winner
 				var track: AudioStreamOggVorbis = ui._music_for_screen()
-				_check(track.resource_path == venue[outcome] and not track.loop,
-					"An arena with custom result music should play its own single-play cue")
+				_check(track == (ui.VICTORY_THEME if winner == 0 else ui.DEFEAT_THEME)
+					and track.loop and track.loop_offset > 0, "Results should play the same shared cues in every league")
 	ui.venue_music_enabled = false
 	_check(ui._music_for_screen() == null, "The shop and arena toggle should mute result music")
 	ui.free()
@@ -1892,11 +1884,14 @@ func _check_champion_presentation() -> void:
 		_check(lore.size() == 1 and lore[0].get_theme_font_size("font_size") < 15,
 			"The face-off should show the full lore in smaller type")
 		var entrance: AudioStreamOggVorbis = ui._music_for_screen()
-		_check(entrance.resource_path == champion.entrance and not entrance.loop, "The entrance should be a one-shot cue")
+		_check(entrance.resource_path == champion.music and entrance.loop, "The champion's theme should begin at the face-off")
+		if champion.has("announcement"):
+			var announcement: AudioStreamOggVorbis = ui._champion_announcer.stream
+			_check(announcement != null and announcement.resource_path == champion.announcement
+				and not announcement.loop, "The spoken announcement should play once over the champion's theme")
 		ui._new_bout(true)
 		var track: AudioStreamOggVorbis = ui._music_for_screen()
-		_check(track.resource_path == champion.music and track.loop and track.loop_offset > 0,
-			"The final should play the champion's track with a repeatable section")
+		_check(track == entrance and track.loop_offset > 0, "The final should continue the champion's track")
 		_check(ui.fight.stage.rival_look.get("champion_weapon", {}) == champion.weapon_art
 			and ui.fight.bout.fighters[1].loadout == rival.loadout,
 			"Signature gear should draw over the original combat loadout")

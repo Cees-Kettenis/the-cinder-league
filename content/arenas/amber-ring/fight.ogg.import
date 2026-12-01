@@ -13,7 +13,7 @@ dest_files=["res://.godot/imported/fight.ogg-9555caac8fe3e893487c470c8e939c1a.og
 [params]
 
 loop=true
-loop_offset=0
+loop_offset=1.666667
 bpm=0
 beat_count=0
 bar_beats=4
