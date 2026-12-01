@@ -1591,6 +1591,7 @@ func show_town() -> void:
 	var palette := _arena_palette()
 	_page("town", "", palette)
 	var map := _stage(content, "town", 350)
+	map.town_sound_requested.connect(sound.play)
 	_town_destination(map, palette, Rect2(44, 375, 345, 414), "attack", "Weaponsmith", _enter_shop.bind("weapon"), "weaponsmith")
 	_town_destination(map, palette, Rect2(397, 383, 309, 301), "helmet", "Armory", _enter_shop.bind("armor"), "armory")
 	_town_destination(map, palette, Rect2(779, 410, 390, 266), "cast", "Magic shop", _enter_shop.bind("spell"), "magic_shop")

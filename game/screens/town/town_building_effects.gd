@@ -1,6 +1,8 @@
 extends RefCounted
 ## Animated details anchored to the storefronts and hillside in the town painting.
 
+signal sound_requested(cue: String)
+
 const Armor = preload("res://game/combat/armor_art.gd")
 const LANTERN := Vector2(1147, 422)
 const CHIMNEY := Vector2(866, 292)
@@ -28,6 +30,7 @@ var _toss_ground: Vector2
 var _toss_turn: float
 var _hill_start: float
 var _hill_drift: float
+var _previous_time := 0.0
 
 func _init(data: RefCounted, armor_ids: Dictionary, rng: RandomNumberGenerator, glow: GradientTexture2D) -> void:
 	_rng = rng
@@ -41,8 +44,16 @@ func _init(data: RefCounted, armor_ids: Dictionary, rng: RandomNumberGenerator, 
 func advance(now: float) -> void:
 	if now > _toss_start + WINDOW_CLOSED:
 		_schedule_toss(now + _rng.randf_range(19.0, 34.0))
+	elif _toss_texture != null:
+		# Trigger each cue when the animation crosses its time, even between rendered frames.
+		if _previous_time < _toss_start and now >= _toss_start:
+			sound_requested.emit("armory_window")
+		var landing := _toss_start + TOSS_LANDING
+		if _previous_time < landing and now >= landing:
+			sound_requested.emit("armor_landing")
 	if now > _hill_start + HILL_DROP_TIME:
 		_schedule_drop(now + _rng.randf_range(23.0, 41.0))
+	_previous_time = now
 
 func _schedule_toss(start: float) -> void:
 	_toss_start = start
