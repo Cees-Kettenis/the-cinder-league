@@ -39,12 +39,14 @@ const CLIPS := {
 const SPELLS: Array[String] = ["fireball", "lightning", "meteor", "hellfire", "prism-pop", "pocket-anvil", "royal-tantrum",
 	"dawnbolt", "sunseal", "red-rupture", "sporefall", "root-snare", "murk-wave"]
 const CROWD_LOOP = preload("res://game/audio/ambience/arena-crowd.ogg")
+const TOWN_LOOP = preload("res://game/audio/ambience/town-avenue.ogg")
 var enabled := true
 var _effects: AudioStreamPlayer
 var _contact: AudioStreamPlayer
 var _crowd: AudioStreamPlayer
-var _crowd_requested := false
-var _crowd_fade: Tween
+var _town: AudioStreamPlayer
+var _ambience_requested: AudioStreamPlayer
+var _ambience_fade: Tween
 
 func _ready() -> void:
 	# Separate the swing and contact players so an impact can overlap the swing.
@@ -52,6 +54,8 @@ func _ready() -> void:
 	_contact = _player(-12.0)
 	_crowd = _player(-80.0)
 	_crowd.stream = CROWD_LOOP
+	_town = _player(-80.0)
+	_town.stream = TOWN_LOOP
 
 func _player(volume: float) -> AudioStreamPlayer:
 	var player := AudioStreamPlayer.new()
@@ -62,26 +66,36 @@ func _player(volume: float) -> AudioStreamPlayer:
 func stop() -> void:
 	_effects.stop()
 	_contact.stop()
-	if _crowd_fade != null:
-		_crowd_fade.kill()
-	_crowd_requested = false
-	_crowd.stop()
-	_crowd.volume_linear = 0.0
+	if _ambience_fade != null:
+		_ambience_fade.kill()
+	_ambience_requested = null
+	for player: AudioStreamPlayer in [_crowd, _town]:
+		player.stop()
+		player.volume_linear = 0.0
 
-func set_crowd(in_bout: bool) -> void:
-	var wanted := in_bout and enabled
-	if wanted == _crowd_requested:
+func set_ambience(in_bout: bool, in_town: bool) -> void:
+	var wanted: AudioStreamPlayer
+	if enabled:
+		if in_bout:
+			wanted = _crowd
+		elif in_town:
+			wanted = _town
+	if wanted == _ambience_requested:
 		return
-	_crowd_requested = wanted
-	if _crowd_fade != null:
-		_crowd_fade.kill()
-	if wanted and not _crowd.playing:
-		_crowd.play()
-	_crowd_fade = create_tween()
-	_crowd_fade.tween_property(_crowd, "volume_linear", db_to_linear(-16.0) if wanted else 0.0, .42)
-	# Let the crowd fade out before stopping it. A new request cancels the previous tween.
-	if not wanted:
-		_crowd_fade.finished.connect(_crowd.stop)
+	_ambience_requested = wanted
+	if _ambience_fade != null:
+		_ambience_fade.kill()
+	_ambience_fade = create_tween().set_parallel()
+	# Cancel any pending stop when a screen starts fading its ambience back in.
+	for player: AudioStreamPlayer in [_crowd, _town]:
+		if player == wanted:
+			if not player.playing:
+				player.play()
+			var volume := -16.0 if player == _crowd else -8.0
+			_ambience_fade.tween_property(player, "volume_linear", db_to_linear(volume), .42)
+		elif player.playing:
+			_ambience_fade.tween_property(player, "volume_linear", 0.0, .42)
+			_ambience_fade.finished.connect(player.stop)
 
 func play(cue: String) -> void:
 	_play_on(_effects, cue, 1.0)

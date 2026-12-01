@@ -1038,7 +1038,7 @@ func _music_finished(player: AudioStreamPlayer) -> void:
 func _sync_audio() -> void:
 	if quitting or is_queued_for_deletion() or DisplayServer.get_name() == "headless":
 		return
-	sound.set_crowd(current_screen == "battle")
+	sound.set_ambience(current_screen == "battle", current_screen == "town")
 	var wanted := _music_for_screen()
 	if wanted != TITLE_THEME and _title_announcer.playing:
 		_title_announcer.stop()
