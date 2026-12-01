@@ -45,7 +45,8 @@ func run() -> void:
 	guest.lan.problem.connect(func(message: String) -> void: _rejection = message)
 	if not _check_build_rules():
 		return
-	host.lan.host("TLS playtest", "Host", "friends only")
+	if not _start_host("TLS playtest", "friends only"):
+		return
 	if not test_address.is_empty():
 		guest.lan.find_lobby(ip_address)
 	if not await wait_for(func() -> bool: return guest.lan.lobbies.has(ip_address), "Guest could not discover the TLS lobby."):
@@ -147,7 +148,8 @@ func run() -> void:
 	guest.lan.leave_lobby()
 	if not await wait_for(func() -> bool: return host.lan.state.is_empty(), "Leaving the duel should close the host session."):
 		return
-	host.lan.host("Open playtest", "Host", "")
+	if not _start_host("Open playtest", ""):
+		return
 	if not test_address.is_empty():
 		guest.lan.find_lobby(ip_address)
 	if not await wait_for(func() -> bool:
@@ -166,6 +168,24 @@ func run() -> void:
 	await process_frame
 	print("LAN lobby, TLS, validation, two-player fight, and rematch passed.")
 	quit()
+
+func _start_host(title: String, password: String) -> bool:
+	if ip_address == "127.0.0.1":
+		host.lan.host(title, "Host", password, ip_address)
+	else:
+		var screen = host._lan_screen
+		var options: OptionButton = screen._host_network
+		for index in options.item_count:
+			if options.get_item_metadata(index).address == ip_address:
+				options.select(index)
+				screen.player_name = "Host"
+				screen._title_field.text = title
+				screen._host_password.text = password
+				screen._host()
+				break
+	if host.lan.host_address != ip_address:
+		return fail("Host did not bind the selected network address.")
+	return true
 
 func _check_build_rules() -> bool:
 	var rules := Match.new(host.lan.rules.data)
