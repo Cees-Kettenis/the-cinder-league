@@ -52,9 +52,11 @@ Choose **Next Match** between rounds. Spells and your potion refill at the start
 | Crimson Reliquary | 17–20 | 5 |
 | Hollowroot Vault | 21–24 | 5 |
 
-The Crimson Reliquary and Hollowroot Vault are available in the current source build. A saved Suncrest champion can continue into Crimson at level 17, and a Crimson champion can enter Hollowroot at level 21.
+Alpha 0.2 ends at the Suncrest Bastion. The current source campaign continues into Crimson at level 17 and Hollowroot at level 21. Beat Sera Fenward in the Hollowroot final to become League Champion and complete the campaign.
 
 ![A gladiator in Crimson Vow armor faces Maera Venn before the sealed gate of the Crimson Reliquary.](assets/crimson-reliquary.webp)
+
+![Valeria faces Sera Fenward in the flooded Hollowroot Vault. The tournament final panel shows Sera’s story and compares the fighters’ health, armor, stamina, spells, and potions.](assets/hollowroot-vault.webp)
 
 ## Keep playing
 

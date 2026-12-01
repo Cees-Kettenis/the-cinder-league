@@ -38,4 +38,4 @@ The archives and checksums are written to the ignored `dist/` folder. Pass a dir
 
 ## Exported content
 
-The [export presets](../../export_presets.cfg) exclude documentation, tests, tools, and local build output. Put guide screenshots under `docs/assets/`, where `.gdignore` also keeps them out of Godot’s imports. The build script copies the third-party notices into the archives alongside the game.
+The [export presets](../../export_presets.cfg) exclude documentation, tests, tools, and local build output. Put guide screenshots under `docs/assets/`, where `.gdignore` also keeps them out of Godot’s imports. The build script copies the game license, credits, and third-party notices into each archive alongside the game.

@@ -40,7 +40,7 @@ In a regular bout, a spell cast from outside the weapon reach of a full-health r
 | Glass Crucible | Falling Ember strikes at long range | Pull brings the rival directly in front of you, one space away |
 | Suncrest Bastion | Pocket Anvil deals a heavy hit at medium range and costs the most stamina | Ember Etching adds damage to the next three landed weapon hits. Its two higher ranks unlock at 26 and 36 Magic |
 | Crimson Reliquary | Red Rupture hits hard within three spaces | Holdfast absorbs up to 11 damage using the same rules as Magic Shield |
-| Hollowroot Vault | Sporefall drops a glowing seed on a target within six spaces | Murk Wave deals 30% of Sporefall's damage before resistance, costs 5 stamina, and raises your guard until your next turn even on a miss |
+| Hollowroot Vault | Sporefall drops a glowing seed on a target within six spaces | Murk Wave reaches five spaces, costs 5 stamina, and deals 30% of Sporefall's damage before resistance. It raises your guard until your next turn even on a miss |
 
 Each fight allows one potion in a separate pouch. Drinking takes a turn. A **Health Potion** restores 12 HP plus half your Vitality, rounded down. An **Armor Potion** repairs 30% of the armor you started with, rounded up. Both stop at the missing amount. The pouch refills for the next fight.
 

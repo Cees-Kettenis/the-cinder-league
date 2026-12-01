@@ -14,7 +14,7 @@
 1. **Make a gladiator.** Spend your starting points on the stats that suit your fighting style.
 2. **Scout a fight.** Visit the Arena from town. Read your rival’s weapon reach, spells, and armor before you commit.
 3. **Fight one turn at a time.** Close the distance, pick your moment to strike, and save enough stamina for the reply.
-4. **Upgrade and move up.** Spend your winnings at the shops. Win tournaments to climb through the Amber Ring, Iron Court, Glass Crucible, and Suncrest Bastion.
+4. **Upgrade and move up.** Spend your winnings at the shops. Win tournaments to climb from the Amber Ring to the Hollowroot Vault across six arenas in the current source. Alpha 0.2 goes through the Suncrest Bastion.
 
 Start with the [illustrated play guide](docs/how-to-play.md) for a walkthrough of town, shops, and your first bout.
 
@@ -23,3 +23,5 @@ Start with the [illustrated play guide](docs/how-to-play.md) for a walkthrough o
 Grab the desktop archive for your platform and extract it before launching. The [install guide](docs/install.md) covers the packaged game and running a source checkout in Godot.
 
 To work on the game, start with [Contributing](CONTRIBUTING.md). The [docs index](docs/README.md) links to the architecture, design rules, and guides for adding and testing arenas.
+
+The game is open source under the [MIT License](LICENSE). See [Credits](CREDITS.md) for the engine and soundtrack instruments.

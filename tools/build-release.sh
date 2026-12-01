@@ -37,7 +37,7 @@ for notice in LICENSE COPYRIGHT; do
     "https://raw.githubusercontent.com/godotengine/godot/$engine_version-stable/$notice.txt" \
     -o "$scratch/notices/Godot-$notice.txt"
 done
-cp "$project/docs/licenses/FluidR3-LICENSE.txt" "$scratch/notices/"
+cp "$project/LICENSE" "$project/CREDITS.md" "$project/docs/licenses/FluidR3-LICENSE.txt" "$scratch/notices/"
 
 echo "Importing assets and running playtest regressions"
 run_checked "$godot_bin" --headless --path "$project" --import
