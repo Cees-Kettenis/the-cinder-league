@@ -1828,7 +1828,14 @@ func _check_music_cues() -> void:
 	ui.current_screen = "shop"
 	for kind in ["armor", "weapon", "spell"]:
 		ui.shop_type = kind
-		_check(ui._music_for_screen() == ui.SHOP_THEMES[kind], "Each shop should select its own cue")
+		_check(ui._music_for_screen() == ui.SHOP_THEME, "All shops should share one looping track")
+	_check(ui.SHOP_THEME.loop, "The shared shop track should loop")
+	ui.current_screen = "character"
+	ui.character_return = "shop"
+	_check(ui._music_for_screen() == ui.SHOP_THEME, "The character sheet should keep the shop track")
+	ui.venue_music_enabled = false
+	_check(ui._music_for_screen() == null, "The venue music setting should mute the shop track")
+	ui.venue_music_enabled = true
 	ui.current_screen = "scout"
 	_check(ui._music_for_screen() == ui.PRE_FIGHT_THEME, "A face-off should select the pre-fight cue")
 	ui.fight = FightScreen.instantiate()

@@ -24,11 +24,7 @@ const TITLE_LOGO = preload("res://game/screens/title/league-logo.webp")
 const TITLE_THEME = preload("res://game/audio/music/title-theme.ogg")
 const TITLE_ANNOUNCER = preload("res://game/audio/sfx/ui/title-announcer.ogg")
 const TOWN_THEME = preload("res://game/audio/music/town-theme.ogg")
-const SHOP_THEMES := {
-	"spell": preload("res://game/audio/music/magic-shop.ogg"),
-	"weapon": preload("res://game/audio/music/weaponsmith.ogg"),
-	"armor": preload("res://game/audio/music/armory.ogg"),
-}
+const SHOP_THEME = preload("res://game/audio/music/shop-theme.ogg")
 const ARENA_LOBBY_THEME = preload("res://game/audio/music/arena-theme.ogg")
 const MULTIPLAYER_LOBBY_THEME = preload("res://game/audio/music/multiplayer-theme.ogg")
 const MULTIPLAYER_SETUP_THEME = preload("res://game/audio/music/multiplayer-setup.ogg")
@@ -998,7 +994,7 @@ func _music_for_screen() -> AudioStream:
 	var faceoff_track := _champion_entrance if _champion_entrance != null else PRE_FIGHT_THEME
 	if current_screen in ["character", "training"]:
 		match character_return:
-			"shop": return SHOP_THEMES.get(shop_type) if venue_music_enabled else null
+			"shop": return SHOP_THEME if venue_music_enabled else null
 			"arena": return ARENA_LOBBY_THEME if venue_music_enabled else null
 			"scout": return faceoff_track if venue_music_enabled else null
 			"tournament": return PRE_FIGHT_THEME if venue_music_enabled else null
@@ -1009,7 +1005,7 @@ func _music_for_screen() -> AudioStream:
 	if not venue_music_enabled:
 		return null
 	match current_screen:
-		"shop": return SHOP_THEMES.get(shop_type)
+		"shop": return SHOP_THEME
 		"arena": return ARENA_LOBBY_THEME
 		"multiplayer": return MULTIPLAYER_LOBBY_THEME if lan.state.is_empty() else MULTIPLAYER_SETUP_THEME
 		"scout": return faceoff_track
@@ -1680,8 +1676,9 @@ func _close_character() -> void:
 
 
 func _enter_shop(kind: String) -> void:
-	var entering := current_screen != "shop" or shop_type != kind
-	if kind == "spell" and entering:
+	var entering := current_screen != "shop"
+	var from_shop_sheet := current_screen in ["character", "training"] and character_return == "shop"
+	if kind == "spell" and (entering or shop_type != kind):
 		magic_category = "Damage"
 		shop_spell_slot = 0
 		spell_slot_chosen = false
@@ -1692,7 +1689,7 @@ func _enter_shop(kind: String) -> void:
 	shop_type = kind
 	selected_item = ""
 	show_shop()
-	if entering and current_screen == "shop":
+	if entering and not from_shop_sheet and current_screen == "shop":
 		sound.play("shop_bell")
 
 func show_shop() -> void:
