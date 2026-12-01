@@ -3,12 +3,12 @@ extends RefCounted
 
 const Data = preload("res://game/catalog/data.gd")
 const Duel = preload("res://game/combat/duel.gd")
-const VERSION := 1
+const VERSION := 2
 const BUILD_TIME := 120_000
+const TOSS_TIME := 30_000
 const REMATCH_TIME := 30_000
-const ARENA := 0
 
-enum Phase { LOBBY, SETUP, FIGHT, RESULT, CLOSED }
+enum Phase { LOBBY, SETUP, TOSS, FIGHT, RESULT, CLOSED }
 
 var data: Data
 var phase := Phase.LOBBY
@@ -21,6 +21,8 @@ var match_id := ""
 var deadline := 0
 var turn_token := ""
 var first_side := -1
+var toss_winner := -1
+var arena := -1
 var compatibility: String
 var _crypto := Crypto.new()
 var _loaded: Array[bool] = [false, false]
@@ -101,19 +103,35 @@ func snapshot(seat: int, now: int) -> Dictionary:
 	return {"phase": phase, "names": names.duplicate(), "ready": ready.duplicate(), "votes": votes.duplicate(),
 		"seat": seat, "match": match_id, "build": builds[seat].duplicate(true),
 		"seconds": ceili(maxf(0, deadline - now) / 1000.0), "winner": bout.winner if bout != null else -2,
-		"token": turn_token if phase == Phase.FIGHT and bout.active == seat else "",
+		"token": turn_token if phase == Phase.FIGHT and bout.active == seat else "", "first": first_side,
 		"turn": bout.turn if bout != null else 0}
 
 func tick(now: int) -> bool:
 	if deadline == 0 or now < deadline:
 		return false
 	if phase == Phase.SETUP:
-		_start_fight()
+		_open_arena(now)
+	elif phase == Phase.TOSS:
+		_start_fight(toss_winner)
 	elif phase == Phase.RESULT:
 		phase = Phase.CLOSED
 	return true
 
-func _start_fight() -> void:
+func _begin_setup() -> void:
+	match_id = _crypto.generate_random_bytes(16).hex_encode()
+	bout = null
+	deadline = 0
+	first_side = -1
+	toss_winner = -1
+	_loaded.assign([false, false])
+	ready.assign([false, false])
+	votes.assign([false, false])
+	for index in 2:
+		if builds[index].is_empty():
+			builds[index] = preset("hybrid")
+	phase = Phase.SETUP
+
+func _open_arena(now: int) -> void:
 	# Recheck the complete loadouts even when Ready has already validated them.
 	for build in builds:
 		if not build_error(build).is_empty():
@@ -122,7 +140,20 @@ func _start_fight() -> void:
 	var left := data.fighter(names[0], builds[0].stats, builds[0].gear)
 	var right := data.fighter(names[1], builds[1].stats, builds[1].gear)
 	bout = Duel.new(data, left, right, 0)
-	bout.active = first_side
+	# Draw from the catalog once for both peers. Skip the last venue when there is a choice.
+	var arena_count := data.arenas.size()
+	if arena >= 0 and arena_count > 1:
+		var pick := randi_range(0, arena_count - 2)
+		arena = pick + int(pick >= arena)
+	else:
+		arena = randi_range(0, arena_count - 1)
+	toss_winner = _crypto.generate_random_bytes(1)[0] & 1
+	deadline = now + TOSS_TIME
+	phase = Phase.TOSS
+
+func _start_fight(starter: int) -> void:
+	first_side = starter
+	bout.active = starter
 	turn_token = _crypto.generate_random_bytes(16).hex_encode()
 	deadline = 0
 	phase = Phase.FIGHT
@@ -137,17 +168,7 @@ func request(seat: int, command: Dictionary, now: int) -> Dictionary:
 		phase = Phase.CLOSED
 		return {}
 	if type == "start" and command.size() == 1 and phase == Phase.LOBBY and seat == 0 and not names[1].is_empty():
-		match_id = _crypto.generate_random_bytes(16).hex_encode()
-		first_side = (_crypto.generate_random_bytes(1)[0] & 1) if first_side < 0 else 1 - first_side
-		bout = null
-		deadline = 0
-		_loaded.assign([false, false])
-		ready.assign([false, false])
-		votes.assign([false, false])
-		for index in 2:
-			if builds[index].is_empty():
-				builds[index] = preset("hybrid")
-		phase = Phase.SETUP
+		_begin_setup()
 		return {}
 	if command.get("match") != match_id or match_id.is_empty():
 		return {"error": "That match has ended."}
@@ -168,8 +189,13 @@ func request(seat: int, command: Dictionary, now: int) -> Dictionary:
 					if type == "ready":
 						ready[seat] = true
 						if ready[0] and ready[1] and deadline != 0:
-							_start_fight()
+							_open_arena(now)
 					return {}
+	if phase == Phase.TOSS and type == "choose_first" and command.size() == 3 and now < deadline:
+		if seat != toss_winner or not whole(command.get("first"), 0, 1):
+			return {"error": "Only the coin toss winner can choose who starts."}
+		_start_fight(int(command.first))
+		return {}
 	if phase == Phase.FIGHT and type == "turn" and command.size() == 4:
 		if seat != bout.active or command.get("token") != turn_token:
 			return {"error": "That turn is no longer available."}
@@ -195,8 +221,7 @@ func request(seat: int, command: Dictionary, now: int) -> Dictionary:
 		elif not votes[seat]:
 			votes[seat] = true
 			if votes[0] and votes[1]:
-				deadline = 0
-				phase = Phase.LOBBY
+				_begin_setup()
 		return {}
 	return {"error": "That request is unavailable right now."}
 
@@ -210,10 +235,11 @@ static func turn_checksum(duel: Duel) -> String:
 	return JSON.stringify(result).sha256_text()
 
 func opening() -> Dictionary:
-	return {"match": match_id, "names": names.duplicate(), "builds": builds.duplicate(true), "first": first_side}
+	return {"match": match_id, "names": names.duplicate(), "builds": builds.duplicate(true), "arena": arena, "toss": toss_winner}
 
 func make_view(opening_state: Dictionary) -> Duel:
-	if opening_state.size() != 4 or not short_text(opening_state.get("match"), 32) or not whole(opening_state.get("first"), 0, 1):
+	if (opening_state.size() != 5 or not short_text(opening_state.get("match"), 32)
+			or not whole(opening_state.get("arena"), 0, data.arenas.size() - 1) or not whole(opening_state.get("toss"), 0, 1)):
 		return null
 	var fighters: Array[Dictionary] = []
 	var labels: Variant = opening_state.get("names")
@@ -224,6 +250,4 @@ func make_view(opening_state: Dictionary) -> Duel:
 		if not short_text(labels[index], 24) or not build_error(loadouts[index]).is_empty():
 			return null
 		fighters.append(data.fighter(labels[index], loadouts[index].stats, loadouts[index].gear))
-	var view := Duel.new(data, fighters[0], fighters[1], 0)
-	view.active = int(opening_state.first)
-	return view
+	return Duel.new(data, fighters[0], fighters[1], 0)

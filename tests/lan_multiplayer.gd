@@ -49,6 +49,14 @@ func run() -> void:
 		return
 	if not test_address.is_empty():
 		guest.lan.find_lobby(ip_address)
+	else:
+		var now := Time.get_ticks_msec()
+		guest.lan._discovery_at = now + 60_000
+		var refresh: Button = guest._lan_screen.find_child("RefreshLobbies", true, false)
+		refresh.pressed.emit()
+		if not Match.whole(guest.lan._discovery_at - now, 10_000, 10_100):
+			fail("Refresh should search immediately and schedule the next scan in ten seconds.")
+			return
 	if not await wait_for(func() -> bool: return guest.lan.lobbies.has(ip_address), "Guest could not discover the TLS lobby."):
 		return
 	if not guest.lan.lobbies[ip_address].locked:
@@ -88,8 +96,9 @@ func run() -> void:
 	guest._lan_screen._apply_preset("mage")
 	guest._lan_screen._send_build("ready")
 	host._lan_screen._send_build("ready")
-	if not await wait_for(func() -> bool: return is_instance_valid(guest.fight) and guest.lan.state.phase == Match.Phase.FIGHT, "Both players should start a fight."):
+	if not await _check_toss(true):
 		return
+	var first_arena: int = host.fight.stage.arena
 	if not Match.Data.STATS.all(func(stat: String) -> bool: return guest.fight.bout.fighters[1].stats[stat] == changed.stats[stat]):
 		fail("The server should use the accepted build, not an earlier invalid submission.")
 		return
@@ -115,20 +124,25 @@ func run() -> void:
 		actor.fight.play_action(actor.fight.bout.choose("hybrid"))
 		if not await wait_for(func() -> bool: return int(host.lan.state.turn) == turn + 1, "Exactly one action should advance the turn."):
 			return
-	if not await wait_for(func() -> bool: return host.current_screen == "multiplayer" and guest.current_screen == "multiplayer", "Both players should see the match result."):
+	if not await wait_for(func() -> bool: return host._lan_outcome_ready and guest._lan_outcome_ready, "Both players should see the arena result."):
 		return
-	if int(guest.lan.state.winner) != int(host.lan.state.winner):
-		fail("Both clients should display the same winner.")
+	if (int(guest.lan.state.winner) != int(host.lan.state.winner) or host.current_screen != "battle" or guest.current_screen != "battle"
+			or not host._lan_overlay.visible or not guest._lan_overlay.visible):
+		fail("Both clients should agree on the winner and show the rematch buttons inside the arena.")
 		return
-	host._lan_screen._vote(true)
-	guest._lan_screen._vote(true)
-	if not await wait_for(func() -> bool: return guest.lan.state.phase == Match.Phase.LOBBY, "Mutual rematch should return to the lobby."):
+	var winner: int = host.lan.state.winner
+	if winner >= 0 and (host._music_for_screen() != host._result_music(winner == 0)
+			or guest._music_for_screen() != guest._result_music(winner == 1)):
+		fail("Victory and defeat should choose music from each player's perspective.")
+		return
+	_press(host, "versus_rematch")
+	if not await wait_for(func() -> bool: return guest.lan.state.votes[0], "Both players should see the host's rematch vote."):
+		return
+	_press(guest, "versus_rematch")
+	if not await wait_for(func() -> bool: return guest.lan.state.phase == Match.Phase.SETUP and guest.lan.state.seconds > 0, "Mutual rematch should reopen two-minute setup."):
 		return
 	if guest.lan._socket != socket:
 		fail("Rematch replaced the TLS connection.")
-		return
-	host.lan.send({"type": "start"})
-	if not await wait_for(func() -> bool: return guest.lan.state.phase == Match.Phase.SETUP and guest.lan.state.seconds > 0, "Rematch should reopen two-minute setup."):
 		return
 	if guest.lan.state.match == match_id or guest.lan.state.ready.has(true):
 		fail("Rematch reused the previous match ID or Ready state.")
@@ -137,7 +151,10 @@ func run() -> void:
 	guest._lan_screen._send_build("ready")
 	host._lan_screen._apply_preset("weapon")
 	host._lan_screen._send_build("ready")
-	if not await wait_for(func() -> bool: return guest.lan.state.phase == Match.Phase.FIGHT, "Both edited rematch builds should validate."):
+	if not await _check_toss(false):
+		return
+	if host.lan.rules.data.arenas.size() > 1 and host.fight.stage.arena == first_arena:
+		fail("The rematch should roll a different arena.")
 		return
 	active.lan.send(command)
 	await process_frame
@@ -152,6 +169,8 @@ func run() -> void:
 		return
 	if not test_address.is_empty():
 		guest.lan.find_lobby(ip_address)
+	else:
+		guest.lan.refresh_lobbies()
 	if not await wait_for(func() -> bool:
 		return guest.lan.lobbies.has(ip_address) and guest.lan.lobbies[ip_address].name == "Open playtest",
 		"Guest should discover the next lobby."):
@@ -168,6 +187,40 @@ func run() -> void:
 	await process_frame
 	print("LAN lobby, TLS, validation, two-player fight, and rematch passed.")
 	quit()
+
+func _press(client: Control, binding: String) -> void:
+	var event := InputEventKey.new()
+	event.keycode = client.key_bindings[binding]
+	event.pressed = true
+	client._input(event)
+
+func _check_toss(go_first: bool) -> bool:
+	if not await wait_for(func() -> bool:
+		return guest.lan.state.phase == Match.Phase.TOSS and guest._lan_overlay._toss_revealed and host._lan_overlay._toss_revealed,
+		"Both players should see the coin toss."):
+		return false
+	var winner: int = host.lan._host.toss_winner
+	var chosen := host if winner == 0 else guest
+	var other := guest if winner == 0 else host
+	if (host.fight.stage.arena != guest.fight.stage.arena or not host.fight._locked or not guest.fight._locked
+			or not host.lan.state.token.is_empty() or not guest.lan.state.token.is_empty()
+			or not other._lan_overlay._buttons.is_empty()):
+		return fail("Only the toss winner should have a choice, with combat locked in the same arena on both clients.")
+	var rejected: Dictionary = host.lan._host.request(1 - winner,
+		{"type": "choose_first", "match": host.lan.state.match, "first": 1 - winner}, Time.get_ticks_msec())
+	if not rejected.has("error"):
+		return fail("The host accepted an opening choice from the wrong seat.")
+	var action := "versus_first" if go_first else "versus_second"
+	if not await wait_for(func() -> bool: return not chosen._lan_overlay._buttons[action].disabled, "The coin toss winner's shortcut should become available."):
+		return false
+	_press(chosen, action)
+	if not await wait_for(func() -> bool: return guest.lan.state.phase == Match.Phase.FIGHT, "The toss winner should be able to start the fight."):
+		return false
+	var first := winner if go_first else 1 - winner
+	if (host.fight.bout.active != first or guest.fight.bout.active != first
+			or host.fight._locked != (first != 0) or guest.fight._locked != (first != 1)):
+		return fail("Both clients should grant the opening turn to the chosen player.")
+	return true
 
 func _start_host(title: String, password: String) -> bool:
 	if ip_address == "127.0.0.1":
@@ -206,4 +259,7 @@ func _check_build_rules() -> bool:
 		return fail("Setup should last exactly two minutes after both seats load.")
 	if rules.bout == null or rules.bout.fighters[1].stats != selected.stats:
 		return fail("Setup timeout should use the last legal draft.")
+	if (rules.phase != Match.Phase.TOSS or rules.tick(rules.deadline - 1) or not rules.tick(rules.deadline)
+			or rules.phase != Match.Phase.FIGHT or rules.bout.active != rules.toss_winner):
+		return fail("An unanswered coin toss should give the first turn to the toss winner.")
 	return true

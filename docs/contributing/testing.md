@@ -25,11 +25,12 @@ For the same isolated checks on GitHub, use the [Desktop release workflow](deskt
 Open the same project revision in Godot on both computers and connect them to the same local network or VPN. At the title screen, open **Multiplayer**.
 
 1. On the host, enter a gladiator name and a lobby name. Under **Hosting network**, select the local network or your VPN address. Leave the password blank for an open lobby, or enter a password to share with the guest. Select **Host**.
-2. On the guest, enter a gladiator name and select the lobby. For VPN play or when local discovery misses it, use **Find by IP** with the address shown on the host screen. Select **Join**. For a locked lobby, enter the password first.
+2. On the guest, enter a gladiator name and select the lobby. The list searches every 10 seconds. Select **Refresh** to search immediately. For VPN play or when local discovery misses it, use **Find by IP** with the address shown on the host screen. Select **Join**. For a locked lobby, enter the password first.
 3. On the host, select **Start setup**. Both players get two minutes to edit their builds. Select **Ready** on both sides to begin early.
-4. Play a duel, then select **Rematch** on both computers. The host can start another setup round. Change both builds and confirm that the next fight uses them.
+4. Both players enter the same randomly chosen arena. The coin toss winner can choose **Go first** (F) or **Go second** (G). If they take no action for 30 seconds, they go first.
+5. Play the duel through the victory or defeat animation. Select **Rematch** (R) on both computers to reopen setup and confirm that the next fight uses your edited builds. Either player can select **Leave** (L) to return to the lobby list.
 
-The host listens on TCP port `37841` for encrypted gameplay and UDP port `37842` for local discovery. On a private network, allow Godot on those ports if the host's firewall asks. The first LAN playtest uses the Amber Ring.
+The host listens on TCP port `37841` for encrypted gameplay and UDP port `37842` for local discovery. On a private network, allow Godot on those ports if the host's firewall asks.
 
 Run the two-client regression with separate test settings and certificate storage.
 

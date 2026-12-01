@@ -3,7 +3,7 @@ extends Node
 
 signal lobbies_changed
 signal updated(state: Dictionary)
-signal fight_started(opening: Dictionary)
+signal arena_opened(opening: Dictionary)
 signal turn_resolved(result: Dictionary)
 signal problem(message: String)
 signal left(message: String)
@@ -12,6 +12,8 @@ const Match = preload("res://game/multiplayer/versus_match.gd")
 const PORT := 37841
 const DISCOVERY_PORT := 37842
 const DISCOVER := "cinder-league-lan-1"
+const DISCOVERY_INTERVAL := 10_000
+const DISCOVERY_EXPIRY := 15_000
 const CERT_NAME := "cinder-league.lan"
 const CERT_FILE := "user://lan-host.crt"
 const KEY_FILE := "user://lan-host.key"
@@ -84,6 +86,18 @@ func find_lobby(address: String) -> void:
 	if _discovery.is_bound() and _host == null:
 		_direct_address = address
 		_query_lobby(address)
+
+func refresh_lobbies() -> void:
+	browse()
+	if _discovery.is_bound() and _socket == null:
+		_search_lobbies(Time.get_ticks_msec())
+
+func _search_lobbies(now: int) -> void:
+	_discovery_at = now + DISCOVERY_INTERVAL
+	for address in ["255.255.255.255", "127.0.0.1"]:
+		_query_lobby(address)
+	if not _direct_address.is_empty():
+		_query_lobby(_direct_address)
 
 func _query_lobby(address: String) -> void:
 	if _discovery.set_dest_address(address, DISCOVERY_PORT) == OK:
@@ -316,14 +330,11 @@ func _process(_delta: float) -> void:
 				_poll_guest(now)
 
 func _poll_discovery(now: int) -> void:
-	if _host == null and _socket == null and now >= _discovery_at:
-		_discovery_at = now + 1800
-		for address in ["255.255.255.255", "127.0.0.1"]:
-			_query_lobby(address)
-		if not _direct_address.is_empty():
-			_query_lobby(_direct_address)
+	if _host == null and _socket == null:
+		if now >= _discovery_at:
+			_search_lobbies(now)
 		for address in lobbies.keys():
-			if now - int(lobbies[address].seen) > 6500:
+			if now - int(lobbies[address].seen) > DISCOVERY_EXPIRY:
 				lobbies.erase(address)
 				lobbies_changed.emit()
 	for index in mini(_discovery.get_available_packet_count(), 12):
@@ -499,14 +510,14 @@ func _poll_guest(now: int) -> void:
 				_join_until = 0
 				state = next
 				updated.emit(state)
-			"fight":
+			"arena":
 				if (not command.get("opening") is Dictionary or command.size() != 2 or rules.make_view(command.opening) == null
 						or state.get("phase") != Match.Phase.SETUP or command.opening.match != state.get("match")
 						or command.opening.match == _last_opening):
 					_end("Invalid fight setup.")
 					return
 				_last_opening = command.opening.match
-				fight_started.emit(command.opening)
+				arena_opened.emit(command.opening)
 			"turn":
 				var result: Variant = command.get("result")
 				if (command.size() != 2 or not result is Dictionary or result.size() != 5
@@ -526,11 +537,14 @@ func _poll_guest(now: int) -> void:
 			return
 
 func _valid_state(value: Variant) -> bool:
-	if not value is Dictionary or value.size() != 11 or value.get("seat") != 1:
+	if not value is Dictionary or value.size() != 12 or value.get("seat") != 1:
 		return false
 	if (not Match.whole(value.get("phase"), Match.Phase.LOBBY, Match.Phase.RESULT)
 			or not Match.whole(value.get("seconds"), 0, 120) or not Match.whole(value.get("winner"), -2, 1)
-			or not Match.whole(value.get("turn"), 0, int(rules.data.rules.turn_limit))):
+			or not Match.whole(value.get("turn"), 0, int(rules.data.rules.turn_limit))
+			or not Match.whole(value.get("first"), -1, 1)):
+		return false
+	if (value.first == -1) != (value.phase < Match.Phase.FIGHT):
 		return false
 	for field in ["names", "ready", "votes"]:
 		if not value.get(field) is Array or value[field].size() != 2:
@@ -553,14 +567,17 @@ func _valid_transition(next: Dictionary) -> bool:
 	if next.names != state.names:
 		return false
 	if next.match != state.match:
-		return state.phase == Match.Phase.LOBBY and next.phase == Match.Phase.SETUP and not next.match.is_empty() and next.turn == 0
+		return (int(state.phase) in [Match.Phase.LOBBY, Match.Phase.RESULT] and next.phase == Match.Phase.SETUP
+			and not next.match.is_empty() and next.turn == 0)
 	if next.turn != _received_turn:
+		return false
+	if state.first >= 0 and next.first != state.first:
 		return false
 	if next.phase == state.phase:
 		return true
-	return ((state.phase == Match.Phase.SETUP and next.phase == Match.Phase.FIGHT and _last_opening == next.match)
-		or (state.phase == Match.Phase.FIGHT and next.phase == Match.Phase.RESULT)
-		or (state.phase == Match.Phase.RESULT and next.phase == Match.Phase.LOBBY))
+	return ((state.phase == Match.Phase.SETUP and next.phase == Match.Phase.TOSS and _last_opening == next.match)
+		or (state.phase == Match.Phase.TOSS and next.phase == Match.Phase.FIGHT)
+		or (state.phase == Match.Phase.FIGHT and next.phase == Match.Phase.RESULT))
 
 func _apply(seat: int, command: Dictionary) -> void:
 	var now := Time.get_ticks_msec()
@@ -575,7 +592,7 @@ func _apply(seat: int, command: Dictionary) -> void:
 	if _host.phase == Match.Phase.CLOSED:
 		_close_host("The other player left the lobby." if seat == 1 else "The host closed the lobby.")
 		return
-	if previous == Match.Phase.LOBBY and _host.phase == Match.Phase.SETUP:
+	if previous != Match.Phase.SETUP and _host.phase == Match.Phase.SETUP:
 		_setup_until = now + 15_000
 	if result.has("action"):
 		_send(_socket, _guest, {"type": "turn", "result": result})
@@ -583,11 +600,11 @@ func _apply(seat: int, command: Dictionary) -> void:
 	_publish(now)
 
 func _publish(now: int) -> void:
-	if _host.phase == Match.Phase.FIGHT and _last_opening != _host.match_id:
+	if _host.phase == Match.Phase.TOSS and _last_opening != _host.match_id:
 		var opening := _host.opening()
 		_last_opening = _host.match_id
-		_send(_socket, _guest, {"type": "fight", "opening": opening})
-		fight_started.emit(opening)
+		_send(_socket, _guest, {"type": "arena", "opening": opening})
+		arena_opened.emit(opening)
 	state = _host.snapshot(0, now)
 	_published_second = state.seconds
 	if _guest != 0:
