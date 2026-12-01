@@ -12,6 +12,8 @@ Download the archive for your system from the [Alpha 0.2 release](https://github
 
 The release bundles include the game runtime. The release page also provides `SHA256SUMS.txt` for checking the downloads.
 
+Linux and Windows have been checked in play by the maintainer. A hands-on macOS playtest is still pending. Alpha 0.2 ends at the Suncrest Bastion. Run the current source below to play the Crimson Reliquary and Hollowroot Vault.
+
 ## Run from source
 
 1. Install the **Standard** [Godot 4.7.2 editor](https://godotengine.org/download/archive/4.7.2-stable/).

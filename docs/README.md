@@ -13,5 +13,6 @@
 | Reproduce a matchup or tune balance | [Simulator and balance profiles](contributing/simulator.md) |
 | Package the game for desktop | [Desktop builds](contributing/desktop-builds.md) |
 | See planned features and milestones | [Development plan](plan.md) |
+| Check the game license and audio credits | [Credits and licensing](../CREDITS.md) |
 
-The illustrated guides use screenshots captured from the running game under [assets](assets/). Art-generation notes are under [art prompts](art-prompts/). The town, shop, and arena music uses instruments from Frank Wen’s [FluidR3 SoundFont](licenses/FluidR3-LICENSE.txt).
+The illustrated guides use screenshots captured from the running game under [assets](assets/). Art-generation notes are under [art prompts](art-prompts/).
