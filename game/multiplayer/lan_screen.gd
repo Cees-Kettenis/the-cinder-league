@@ -24,7 +24,6 @@ var _lobby_list: ItemList
 var _join_button: Button
 var _start_button: Button
 var _ready_button: Button
-var _vote_button: Button
 var _notice: Label
 var _clock: Label
 var _players: Label
@@ -47,7 +46,7 @@ func _ready() -> void:
 
 func show_state(state: Dictionary) -> void:
 	var phase := int(state.get("phase", -1))
-	if phase == Match.Phase.FIGHT:
+	if phase in [Match.Phase.TOSS, Match.Phase.FIGHT, Match.Phase.RESULT]:
 		return
 	if phase != _view:
 		_view = phase
@@ -61,11 +60,10 @@ func show_state(state: Dictionary) -> void:
 		match phase:
 			Match.Phase.LOBBY: _lobby()
 			Match.Phase.SETUP: _setup(state)
-			Match.Phase.RESULT: _results()
 			_: _browser()
 	if state.is_empty():
 		return
-	if phase in [Match.Phase.LOBBY, Match.Phase.SETUP, Match.Phase.RESULT]:
+	if phase in [Match.Phase.LOBBY, Match.Phase.SETUP]:
 		_refresh_match(state)
 
 func show_error(message: String) -> void:
@@ -86,7 +84,12 @@ func _browser() -> void:
 	grid.add_theme_constant_override("separation", 14)
 	add_child(grid)
 	var listing := _pane(grid)
-	_label(listing, "Network lobbies", 24)
+	var list_header := HBoxContainer.new()
+	listing.add_child(list_header)
+	_label(list_header, "Network lobbies", 24).size_flags_horizontal = SIZE_EXPAND_FILL
+	var refresh := _button(list_header, "Refresh", session.refresh_lobbies)
+	refresh.name = "RefreshLobbies"
+	refresh.size_flags_horizontal = SIZE_SHRINK_END
 	_lobby_list = ItemList.new()
 	_lobby_list.size_flags_vertical = SIZE_EXPAND_FILL
 	_lobby_list.custom_minimum_size = Vector2(290, 190)
@@ -216,12 +219,6 @@ func _refresh_match(state: Dictionary) -> void:
 				_setup_lock(true)
 			else:
 				_ready_button.disabled = state.seconds <= 0 or not session.rules.build_error(_draft).is_empty()
-		Match.Phase.RESULT:
-			var winner := int(state.winner)
-			_players.text = "Draw" if winner < 0 else ("Victory" if winner == int(state.seat) else "Defeat")
-			_clock.text = "Rematch vote  ·  %d seconds" % state.seconds
-			_vote_button.disabled = state.votes[int(state.seat)]
-			_vote_button.text = "Waiting for opponent" if _vote_button.disabled else "Rematch"
 
 func _setup(state: Dictionary) -> void:
 	_draft = state.build.duplicate(true)
@@ -382,17 +379,6 @@ func _submit_draft() -> void:
 func _send_build(type: String) -> void:
 	_save_timer.stop()
 	session.send({"type": type, "match": session.state.match, "build": _draft.duplicate(true)})
-
-func _results() -> void:
-	_players = _label(self, "", 34)
-	_clock = _label(self, "", 18)
-	var row := HBoxContainer.new()
-	add_child(row)
-	_vote_button = _button(row, "Rematch", _vote.bind(true), true)
-	_button(row, "Leave", _vote.bind(false))
-
-func _vote(yes: bool) -> void:
-	session.send({"type": "vote", "match": session.state.match, "yes": yes})
 
 func _pane(parent: Control) -> VBoxContainer:
 	var pane := _palette.card(parent, 12)

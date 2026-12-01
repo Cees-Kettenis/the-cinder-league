@@ -28,6 +28,7 @@ var _resume_champion_music := false
 var local_side := 0
 var _versus_queue: Array[Dictionary] = []
 var _versus_animating := false
+var _versus_waiting := false
 
 ## Configure the stage before it enters the tree so it loads the correct arena on its first draw.
 func configure(campaign: Campaign, duel: Duel, snapshot: Dictionary, sound: Foley) -> void:
@@ -46,6 +47,8 @@ func configure(campaign: Campaign, duel: Duel, snapshot: Dictionary, sound: Fole
 func configure_versus(data: RefCounted, duel: Duel, seat: int, arena: int, sound: Foley) -> void:
 	local_side = seat
 	_configure_stage(data, duel, arena, sound)
+	_versus_waiting = true
+	_locked = true
 	var combat_stage: Stage = $CombatStage
 	combat_stage.lethal_bout = true
 	combat_stage.right_loadout = bout.fighters[1].loadout
@@ -184,8 +187,17 @@ func receive_versus_turn(result: Dictionary) -> void:
 	if not _versus_animating:
 		_play_versus_queue()
 
+func begin_versus(first: int) -> void:
+	if not _versus_waiting:
+		return
+	_versus_waiting = false
+	bout.active = first
+	_locked = bout.active != local_side
+	refresh()
+	_offer_auto_sleep()
+
 func reject_versus_turn() -> void:
-	if not _versus_animating:
+	if not _versus_waiting and not _versus_animating:
 		_locked = bout.active != local_side
 		refresh()
 

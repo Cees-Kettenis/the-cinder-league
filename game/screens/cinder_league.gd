@@ -12,6 +12,7 @@ const FightScreen = preload("res://game/combat/fight_screen.tscn")
 const LanSession = preload("res://game/multiplayer/lan_session.gd")
 const LanScreen = preload("res://game/multiplayer/lan_screen.gd")
 const VersusMatch = preload("res://game/multiplayer/versus_match.gd")
+const VersusArenaOverlay = preload("res://game/multiplayer/versus_arena_overlay.gd")
 const Content = preload("res://game/catalog/content_catalog.gd")
 const BackdropArt = preload("res://game/screens/backdrop_art.gd")
 const ShopView = preload("res://game/screens/shops/shop_view.gd")
@@ -64,12 +65,16 @@ const DEFAULT_KEYS := {
 	"battle_spell_1": KEY_1, "battle_spell_2": KEY_2, "battle_spell_3": KEY_3, "battle_spell_4": KEY_4,
 	"battle_spell_5": KEY_5, "battle_spell_6": KEY_6, "battle_spell_7": KEY_7, "battle_spell_8": KEY_8,
 	"battle_potion": KEY_9,
+	"versus_first": KEY_F, "versus_second": KEY_G, "versus_rematch": KEY_R, "versus_leave": KEY_L,
 }
 const NAVIGATION_CONTROLS := {
 	"back": "Back / Pause", "town": "Return to town", "next": "Next bout or match", "character": "Character", "settings": "Settings",
 	"armory": "Armory", "weaponsmith": "Weaponsmith", "magic_shop": "Magic shop", "arena": "Arena",
 }
 const ARENA_CONTROLS := {"scout_regular": "Regular bout", "scout_tournament": "Tournament", "fight_confirm": "Confirm fight"}
+const VERSUS_CONTROLS := {
+	"versus_first": "Go first", "versus_second": "Go second", "versus_rematch": "Rematch", "versus_leave": "Leave after match",
+}
 const BATTLE_CONTROLS := {
 	"battle_retreat": "Step back", "battle_advance": "Step forward",
 	"battle_jump_back": "Leap back", "battle_jump": "Leap forward",
@@ -129,6 +134,8 @@ var _lan_screen: LanScreen
 var _lan_player_name := ""
 var _lan_battle := false
 var _lan_status: Label
+var _lan_overlay: VersusArenaOverlay
+var _lan_outcome_ready := false
 var page_notice := ""
 var selected_slot := 0
 var replace_revision := ""
@@ -194,7 +201,7 @@ func _ready() -> void:
 	add_child(sound)
 	add_child(lan)
 	lan.updated.connect(_lan_updated)
-	lan.fight_started.connect(_open_lan_bout)
+	lan.arena_opened.connect(_open_lan_bout)
 	lan.turn_resolved.connect(_lan_turn)
 	lan.problem.connect(_lan_problem)
 	lan.left.connect(_lan_left)
@@ -289,8 +296,9 @@ func _input(event: InputEvent) -> void:
 			_character_sheet()
 		return
 	if current_screen == "battle":
-		if is_instance_valid(fight) and _plain_key_press(event) and fight.play_shortcut(event.keycode):
-			get_viewport().set_input_as_handled()
+		if is_instance_valid(fight) and _plain_key_press(event):
+			if (_lan_battle and _lan_overlay.play_shortcut(event.keycode, key_bindings)) or fight.play_shortcut(event.keycode):
+				get_viewport().set_input_as_handled()
 		return
 	if spell_checkout != SpellCheckout.CLOSED:
 		if _spell_checkout_input(event):
@@ -700,6 +708,7 @@ func _settings_contents(menu: VBoxContainer, palette: ShopView) -> ScrollContain
 	_title(general, "Audio", 23)
 	_audio_settings(general)
 	_binding_group(general, "Arena shortcuts", ARENA_CONTROLS)
+	_binding_group(general, "Multiplayer", VERSUS_CONTROLS)
 	if current_screen in ["menu", "slots"]:
 		_title(general, "Playtesting", 23)
 		_button(general, "Simulator", func() -> void:
@@ -736,7 +745,7 @@ func _binding_group(list: VBoxContainer, heading: String, actions: Dictionary) -
 		binding_buttons[action] = button
 
 func _binding_caption(action: String) -> String:
-	for group in [NAVIGATION_CONTROLS, ARENA_CONTROLS, SHOP_CONTROLS, SHOP_TAB_CONTROLS, BATTLE_CONTROLS, BATTLE_SUPPLY_CONTROLS]:
+	for group in [NAVIGATION_CONTROLS, ARENA_CONTROLS, SHOP_CONTROLS, SHOP_TAB_CONTROLS, BATTLE_CONTROLS, BATTLE_SUPPLY_CONTROLS, VERSUS_CONTROLS]:
 		if action in group:
 			return group[action]
 	return action
@@ -757,6 +766,8 @@ func _refresh_control_settings() -> void:
 		_update_shortcut_label(entry)
 	if current_screen == "battle" and is_instance_valid(fight):
 		fight.set_shortcuts(key_bindings, _key_name)
+		if _lan_battle:
+			_lan_overlay.update_keycaps()
 	if current_screen == "shop" and shop_view != null and selected_item in shop_entries:
 		_set_shop_buy_caption(data.items[selected_item])
 
@@ -772,6 +783,10 @@ func _key_conflicts(action: String, code: int, bindings: Dictionary) -> Array[St
 	var conflicts: Array[String] = []
 	for other in bindings:
 		if other == action or bindings[other] != code:
+			continue
+		if action in VERSUS_CONTROLS or other in VERSUS_CONTROLS:
+			if action in VERSUS_CONTROLS and other in VERSUS_CONTROLS:
+				conflicts.append(other)
 			continue
 		# Combat has its own input context. Town, shop and results keys can be reused there.
 		if action.begins_with("battle_") != other.begins_with("battle_"):
@@ -989,16 +1004,21 @@ func _music_for_screen() -> AudioStream:
 		"arena", "multiplayer": return ARENA_LOBBY_THEME
 		"scout": return faceoff_track
 		"tournament": return PRE_FIGHT_THEME
-		"battle": return fight.music()
-		"result":
-			var venue := Content.arena(fight.stage.arena)
-			var outcome := "victory" if fight.bout.winner == 0 else "defeat"
-			if venue.has(outcome):
-				return load(venue[outcome])
-			if fight.bout.winner == 0:
-				return VICTORY_THEME
-			return BOUT_DEFEAT_THEME if fight.bout.regular_bout else DEFEAT_THEME
+		"battle":
+			if _lan_battle and _lan_outcome_ready and fight.bout.winner >= 0:
+				return _result_music(fight.bout.winner == fight.local_side)
+			return fight.music()
+		"result": return _result_music(fight.bout.winner == 0)
 	return null
+
+func _result_music(won: bool) -> AudioStream:
+	var venue := Content.arena(fight.stage.arena)
+	var outcome := "victory" if won else "defeat"
+	if venue.has(outcome):
+		return load(venue[outcome])
+	if won:
+		return VICTORY_THEME
+	return BOUT_DEFEAT_THEME if fight.bout.regular_bout else DEFEAT_THEME
 
 func _music_finished(player: AudioStreamPlayer) -> void:
 	if player == music_player and _champion_entrance != null and player.stream == _champion_entrance:
@@ -2481,6 +2501,7 @@ func _show_multiplayer() -> void:
 	if is_instance_valid(_lan_screen):
 		_lan_player_name = _lan_screen.player_name
 	_lan_battle = false
+	_lan_outcome_ready = false
 	_page("multiplayer", "Multiplayer")
 	_lan_screen = LanScreen.new()
 	_lan_screen.player_name = _lan_player_name
@@ -2492,8 +2513,18 @@ func _show_multiplayer() -> void:
 
 func _lan_updated(state: Dictionary) -> void:
 	if _lan_battle and is_instance_valid(_lan_status):
-		if state.phase == VersusMatch.Phase.FIGHT:
-			_lan_status.text = "Your turn" if not state.token.is_empty() else "Opponent’s turn"
+		match int(state.phase):
+			VersusMatch.Phase.TOSS:
+				_lan_overlay.update_toss(int(state.seconds))
+			VersusMatch.Phase.FIGHT:
+				_lan_overlay.hide()
+				_lan_status.text = "Your turn" if not state.token.is_empty() else "Opponent’s turn"
+				fight.begin_versus(int(state.first))
+			VersusMatch.Phase.RESULT:
+				if _lan_outcome_ready:
+					_update_lan_rematch(state)
+			VersusMatch.Phase.SETUP:
+				_show_multiplayer()
 	elif current_screen == "multiplayer" and is_instance_valid(_lan_screen):
 		_lan_screen.show_state(state)
 
@@ -2521,7 +2552,7 @@ func _open_lan_bout(opening: Dictionary) -> void:
 	current_screen = "battle"
 	shell.hide()
 	fight = FightScreen.instantiate()
-	fight.configure_versus(lan.rules.data, view, int(lan.state.seat), VersusMatch.ARENA, sound)
+	fight.configure_versus(lan.rules.data, view, int(lan.state.seat), int(opening.arena), sound)
 	fight.settings_requested.connect(_show_settings)
 	fight.versus_action.connect(_submit_lan_turn)
 	fight.versus_error.connect(lan.leave_lobby)
@@ -2535,7 +2566,22 @@ func _open_lan_bout(opening: Dictionary) -> void:
 	row.offset_top = 24
 	_lan_status = _label(row, "", 18)
 	_button(row, "Leave lobby", lan.leave_lobby)
+	_lan_overlay = VersusArenaOverlay.new()
+	fight.add_child(_lan_overlay)
+	_lan_overlay.decision.connect(_lan_arena_decision)
+	_lan_overlay.show_toss(opening.names, fight.local_side, int(opening.toss), _key_name)
 	_sync_audio.call_deferred()
+
+func _lan_arena_decision(action: String) -> void:
+	var seat: int = fight.local_side
+	match action:
+		"versus_first", "versus_second":
+			if lan.state.phase == VersusMatch.Phase.TOSS:
+				var first := seat if action == "versus_first" else 1 - seat
+				lan.send({"type": "choose_first", "match": lan.state.match, "first": first})
+		"versus_rematch", "versus_leave":
+			if lan.state.phase == VersusMatch.Phase.RESULT:
+				lan.send({"type": "vote", "match": lan.state.match, "yes": action == "versus_rematch"})
 
 func _submit_lan_turn(action: String) -> void:
 	var token: String = lan.state.get("token", "")
@@ -2549,7 +2595,21 @@ func _lan_turn(result: Dictionary) -> void:
 		fight.receive_versus_turn(result)
 
 func _finish_lan_bout(_outcome: Dictionary) -> void:
-	_show_multiplayer()
+	_lan_outcome_ready = true
+	var draw: bool = fight.bout.winner == -1
+	var won: bool = fight.bout.winner == fight.local_side
+	fight.celebrate()
+	_sync_audio()
+	_announce_bout_result(won, "", draw)
+	if not won and not draw:
+		sound.play("defeat")
+	_lan_status.get_parent().hide()
+	_lan_overlay.show_rematch()
+	_update_lan_rematch(lan.state)
+
+func _update_lan_rematch(state: Dictionary) -> void:
+	var seat: int = fight.local_side
+	_lan_overlay.update_rematch(int(state.seconds), state.votes[seat], state.votes[1 - seat])
 
 func _open_bout(snapshot: Dictionary) -> void:
 	if game.state.pending:
@@ -2653,7 +2713,7 @@ func _finish_bout(outcome: Dictionary) -> void:
 	fight.resized.connect(fit_width)
 	fit_width.call()
 
-func _announce_bout_result(won: bool, detail: String) -> void:
+func _announce_bout_result(won: bool, detail: String, draw: bool = false) -> void:
 	var overlay := CenterContainer.new()
 	overlay.name = "BoutAnnouncement"
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2661,8 +2721,8 @@ func _announce_bout_result(won: bool, detail: String) -> void:
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var text := _column(overlay, 3)
 	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var caption := _label(text, "VICTORY" if won else "DEFEAT", 76,
-		Color("#e3ffed") if won else Color("#efb1a4"))
+	var caption := _label(text, "DRAW" if draw else ("VICTORY" if won else "DEFEAT"), 76,
+		TEXT if draw else (Color("#e3ffed") if won else Color("#efb1a4")))
 	var engraved := FontVariation.new()
 	engraved.base_font = serif
 	engraved.spacing_glyph = 6
