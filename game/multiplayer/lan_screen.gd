@@ -6,11 +6,21 @@ signal back
 const Session = preload("res://game/multiplayer/lan_session.gd")
 const Match = preload("res://game/multiplayer/versus_match.gd")
 const ShopView = preload("res://game/screens/shops/shop_view.gd")
+const CharacterView = preload("res://game/screens/character/character_view.gd")
+const Content = preload("res://game/catalog/content_catalog.gd")
+const Stage = preload("res://game/combat/stage.gd")
+const Symbol = preload("res://game/screens/ui_symbol.gd")
 const SLOT_NAMES := {"helmet": "Helmet", "chest": "Chest", "pants": "Legs", "shoes": "Boots", "shield": "Shield"}
+const STAT_ICONS := {"Attack": "attack", "Strength": "power", "Defence": "armor", "Magic": "cast",
+	"Vitality": "health", "Stamina": "stamina", "Charisma": "taunt"}
 const TOAST_DURATION := 3.5
+const TOAST_BG := Color("#15110e")
+const TOAST_TEXT := Color("#fff6e8")
 
 var session: Session
 var player_name := ""
+var serif: Font
+var item_icon: Callable
 var _palette := ShopView.new("amber-ring")
 var _view := -2
 var _draft := {}
@@ -36,6 +46,9 @@ var _players: Label
 var _host_ip: Label
 var _points: Label
 var _gear_panel: VBoxContainer
+var _spell_panel: VBoxContainer
+var _portrait: Stage
+var _metrics: Dictionary
 var _spin := {}
 var _save_timer: Timer
 
@@ -68,7 +81,9 @@ func show_state(state: Dictionary) -> void:
 				child.queue_free()
 		match _view:
 			Match.Phase.SETUP: _setup(state)
-			_: _browser()
+			_:
+				_palette = ShopView.new("amber-ring")
+				_browser()
 	if state.is_empty():
 		return
 	if phase in [Match.Phase.LOBBY, Match.Phase.SETUP]:
@@ -77,23 +92,24 @@ func show_state(state: Dictionary) -> void:
 		_notify_setup(state)
 
 func show_error(message: String) -> void:
-	_toast(message, ShopView.TEXT)
+	_toast(message, Color("#ffad98"))
 
 func _build_toast_layer() -> void:
 	_toast_layer = CanvasLayer.new()
 	add_child(_toast_layer)
 	_toasts = VBoxContainer.new()
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toasts.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_toasts.add_theme_constant_override("separation", 6)
 	_toast_layer.add_child(_toasts)
-	_toasts.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_toasts.offset_left = -380
-	_toasts.offset_right = -20
-	_toasts.offset_top = 76
-	_toasts.offset_bottom = 76
+	# Keep the clock and setup controls visible behind the notification.
+	_toasts.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_toasts.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_toasts.offset_left = -180
+	_toasts.offset_right = 180
+	_toasts.offset_top = -145
+	_toasts.offset_bottom = -145
 
-func _toast(message: String, color: Color = ShopView.GOLD) -> void:
+func _toast(message: String, accent: Color = ShopView.GOLD) -> void:
 	if message.is_empty():
 		return
 	if _toasts.get_child_count() >= 3:
@@ -101,9 +117,15 @@ func _toast(message: String, color: Color = ShopView.GOLD) -> void:
 		_toasts.remove_child(oldest)
 		oldest.queue_free()
 	var card := _palette.card(_toasts, 0)
-	var text := _palette.label(card, message, 16, color)
+	var text := _palette.label(card, message, 18, TOAST_TEXT)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var panel: PanelContainer = card.get_parent()
+	var style := _palette.frame(TOAST_BG, accent, 12)
+	style.border_width_left = 5
+	style.shadow_color = Color(0, 0, 0, .7)
+	style.shadow_size = 6
+	style.shadow_offset = Vector2(0, 3)
+	panel.add_theme_stylebox_override("panel", style)
 	_palette.ignore_mouse(panel)
 	panel.modulate.a = 0.0
 	var fade := panel.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
@@ -141,9 +163,10 @@ func _browser() -> void:
 	grid.add_theme_constant_override("separation", 14)
 	add_child(grid)
 	var listing := _pane(grid)
+	listing.get_parent().size_flags_stretch_ratio = .60
 	var list_header := HBoxContainer.new()
 	listing.add_child(list_header)
-	_label(list_header, "Network lobbies", 24).size_flags_horizontal = SIZE_EXPAND_FILL
+	_heading(list_header, "Network lobbies", 25).size_flags_horizontal = SIZE_EXPAND_FILL
 	_refresh_button = _button(list_header, "Refresh", session.refresh_lobbies)
 	_refresh_button.name = "RefreshLobbies"
 	_refresh_button.size_flags_horizontal = SIZE_SHRINK_END
@@ -157,7 +180,7 @@ func _browser() -> void:
 	_lobby_list.size_flags_horizontal = SIZE_EXPAND_FILL
 	_lobby_list.add_theme_constant_override("separation", 6)
 	lobby_scroll.add_child(_lobby_list)
-	_lobby_status = _label(_lobby_list, "", 16)
+	_lobby_status = _palette.label(_lobby_list, "", 16, ShopView.MUTED)
 	_listed_lobbies.clear()
 	_password_address = ""
 	_password_row = HBoxContainer.new()
@@ -172,7 +195,11 @@ func _browser() -> void:
 	_button(direct, "Find by IP", func() -> void: session.find_lobby(address.text.strip_edges()))
 	address.text_submitted.connect(func(value: String) -> void: session.find_lobby(value.strip_edges()))
 	var hosting := _pane(grid)
-	_label(hosting, "Host a lobby", 24)
+	hosting.get_parent().size_flags_stretch_ratio = .40
+	_heading(hosting, "Host a lobby", 25)
+	var venue := _arena_art(0)
+	venue.custom_minimum_size.y = 155
+	hosting.add_child(venue)
 	_title_field = _field(hosting, "Lobby name", 36)
 	_label(hosting, "League cap", 17)
 	_league_field = OptionButton.new()
@@ -184,8 +211,9 @@ func _browser() -> void:
 	for index in session.rules.data.arenas.size():
 		_league_field.add_item(_league_caption(index))
 	_league_field.select(_league_field.item_count - 1)
+	venue.texture = _arena_texture(_league_field.selected)
+	_league_field.item_selected.connect(func(index: int) -> void: venue.texture = _arena_texture(index))
 	_host_password = _field(hosting, "Password for a locked lobby", 64, true)
-	_label(hosting, "Leave the password blank for an open lobby.", 15)
 	_button(hosting, "Host", _host, true)
 	_button(self, "Back", back.emit)
 	_refresh_browser()
@@ -215,30 +243,39 @@ func _refresh_browser() -> void:
 		_lobby_row(address, session.lobbies[address])
 
 func _lobby_row(address: String, lobby: Dictionary) -> void:
-	var card := _palette.card(_lobby_list, 4)
-	var header := HBoxContainer.new()
-	card.add_child(header)
+	var changed: bool = lobby.get("changed", false)
+	var palette := _palette if changed else _league_palette(int(lobby.league))
+	var card := palette.card(_lobby_list, 0)
+	var header := _row(card, 12)
+	if not changed:
+		var thumbnail := _arena_art(int(lobby.league))
+		thumbnail.custom_minimum_size = Vector2(110, 74)
+		header.add_child(thumbnail)
 	var details := VBoxContainer.new()
 	details.size_flags_horizontal = SIZE_EXPAND_FILL
+	details.size_flags_vertical = SIZE_SHRINK_CENTER
 	details.add_theme_constant_override("separation", 2)
 	header.add_child(details)
-	var title := _label(details, lobby.name, 19)
+	var title := _heading(details, lobby.name, 23)
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title.tooltip_text = lobby.name
-	if lobby.get("changed", false):
-		_label(details, "%s  ·  Certificate changed" % address, 14)
+	if changed:
+		_palette.label(details, "%s  ·  Certificate changed" % address, 14, ShopView.MUTED)
 		_button(header, "Join", _join.bind(address)).disabled = true
 		return
-	var league := _label(details, _league_caption(lobby.league), 15)
+	var league := _palette.label(details, _league_caption(lobby.league), 16, ShopView.GOLD)
 	league.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	var metadata := "Host: %s  ·  %s" % [lobby.host, address]
-	if lobby.locked:
-		metadata += "  ·  Locked"
-	var host_details := _label(details, metadata, 14)
+	var host_details := _palette.label(details, "Hosted by %s  ·  %s" % [lobby.host, address], 14, ShopView.MUTED)
 	host_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var join := _button(header, "Join", _join_lobby.bind(address), true)
-	join.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var action := VBoxContainer.new()
+	action.size_flags_vertical = SIZE_SHRINK_CENTER
+	header.add_child(action)
+	var join := _button(action, "Join", _join_lobby.bind(address), true)
+	join.custom_minimum_size.x = 82
+	palette.style_button(join, false, true)
 	join.accessibility_name = "Join " + str(lobby.name)
+	if lobby.locked:
+		_palette.label(action, "Locked", 13, ShopView.MUTED).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 func _league_caption(index: int) -> String:
 	return "%s  ·  Lv. %d" % [session.rules.data.arenas[index].name, int(session.rules.data.rules.arena_caps[index])]
@@ -282,59 +319,149 @@ func _refresh_match(state: Dictionary) -> void:
 	var opponent := int(1 - state.seat)
 	_host_ip.visible = waiting
 	if waiting:
-		_clock.text = "Setup"
+		_clock.text = "Starts on join"
 		_players.text = "Waiting for an opponent"
 	else:
-		_clock.text = ("Setup  ·  %d:%02d" % [seconds / 60, seconds % 60]
-			if seconds > 0 else "Waiting for both players to load…")
+		_clock.text = "%d:%02d" % [seconds / 60, seconds % 60] if seconds > 0 else "Loading setup…"
 		_players.text = "%s  ·  %s" % [state.names[opponent], "Ready" if state.ready[opponent] else "Preparing"]
+	_clock.add_theme_color_override("font_color", Color("#ffad98") if seconds > 0 and seconds <= 15 else ShopView.GOLD)
 	_refresh_setup_controls()
 
 func _setup(state: Dictionary) -> void:
 	_draft = state.build.duplicate(true)
-	_clock = _label(self, "", 25)
-	_label(self, _league_caption(session.rules.league), 16)
-	_players = _label(self, "", 16)
-	_host_ip = _label(self, "Hosting on %s" % ", ".join(session.host_addresses), 16)
-	_host_ip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var grid := HBoxContainer.new()
-	grid.add_theme_constant_override("separation", 14)
+	var league := session.rules.league
+	_palette = _league_palette(league)
+	var heading := _row(_palette.card(self, 0), 12)
+	var title := VBoxContainer.new()
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	title.add_theme_constant_override("separation", 1)
+	heading.add_child(title)
+	_heading(title, _league_caption(league), 27)
+	_players = _palette.label(title, "", 16, ShopView.MUTED)
+	_players.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_clock = _heading(heading, "", 27)
+	var grid := _row(self, 12)
 	grid.size_flags_vertical = SIZE_EXPAND_FILL
-	add_child(grid)
+	_setup_attributes(grid)
+	_setup_portrait(grid, str(state.names[int(state.seat)]), league)
+	_setup_loadout(grid)
+	var footer := _row(self, 12)
+	_button(footer, "Leave lobby", session.leave_lobby)
+	_host_ip = _palette.label(footer, "Hosting on %s" % ", ".join(session.host_addresses), 14, ShopView.MUTED)
+	_host_ip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_host_ip.size_flags_horizontal = SIZE_EXPAND_FILL
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = SIZE_EXPAND_FILL
+	footer.add_child(spacer)
+	_host_ip.visibility_changed.connect(func() -> void: spacer.visible = not _host_ip.visible)
+	spacer.hide()
+	_ready_button = _button(footer, "Ready", func() -> void: _send_build("ready"), true)
+	_ready_button.custom_minimum_size.x = 152
+	_refresh_draft()
+
+func _setup_attributes(grid: Control) -> void:
 	var attributes := _pane(grid)
-	_label(attributes, "Attributes", 22)
-	_points = _label(attributes, "", 16)
+	attributes.get_parent().custom_minimum_size.x = 248
+	attributes.get_parent().size_flags_stretch_ratio = .27
+	var header := _row(attributes, 8)
+	_heading(header, "Attributes", 23).size_flags_horizontal = SIZE_EXPAND_FILL
+	_points = _palette.label(header, "", 15, ShopView.GOLD)
+	var stats := VBoxContainer.new()
+	stats.size_flags_vertical = SIZE_EXPAND_FILL
+	stats.add_theme_constant_override("separation", 5)
+	attributes.add_child(stats)
 	_spin.clear()
 	for stat in Match.Data.STATS:
-		var row := HBoxContainer.new()
-		attributes.add_child(row)
+		var plate := PanelContainer.new()
+		plate.size_flags_vertical = SIZE_EXPAND_FILL
+		plate.add_theme_stylebox_override("panel", _palette.frame(_palette.base.darkened(.14), _palette.edge.darkened(.32), 6))
+		stats.add_child(plate)
+		var row := _row(plate, 8)
+		var icon := Symbol.make(STAT_ICONS[stat], 22)
+		icon.size_flags_vertical = SIZE_SHRINK_CENTER
+		row.add_child(icon)
 		var name := _label(row, stat, 17)
 		name.size_flags_horizontal = SIZE_EXPAND_FILL
 		var input := SpinBox.new()
+		input.accessibility_name = stat
+		input.custom_minimum_size.x = 68
+		input.size_flags_vertical = SIZE_SHRINK_CENTER
+		var value := input.get_line_edit()
+		value.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		value.add_theme_color_override("font_color", ShopView.GOLD)
+		value.add_theme_color_override("font_uneditable_color", ShopView.MUTED)
 		input.max_value = session.rules.budget()
 		input.value = _draft.stats[stat]
 		row.add_child(input)
 		_spin[stat] = input
 		input.value_changed.connect(_set_stat.bind(stat))
-	var presets := HBoxContainer.new()
+	_palette.label(attributes, "Build presets", 14, ShopView.MUTED)
+	var presets := GridContainer.new()
+	presets.columns = 2
 	attributes.add_child(presets)
-	for preset in ["weapon", "guard", "mage", "hybrid"]:
-		var button := _button(presets, preset.capitalize(), _apply_preset.bind(preset))
+	var captions := {"weapon": "Weapon", "guard": "Guard", "mage": "Mage", "hybrid": "Hybrid"}
+	for preset in captions:
+		var button := _button(presets, captions[preset], _apply_preset.bind(preset))
+		button.size_flags_horizontal = SIZE_EXPAND_FILL
 		button.add_to_group("build_controls")
+
+func _setup_portrait(grid: Control, gladiator: String, league: int) -> void:
+	var column := VBoxContainer.new()
+	column.custom_minimum_size.x = 240
+	column.size_flags_horizontal = SIZE_EXPAND_FILL
+	column.size_flags_stretch_ratio = .39
+	column.add_theme_constant_override("separation", 8)
+	grid.add_child(column)
+	var frame := _palette.card(column, 6)
+	frame.get_parent().size_flags_vertical = SIZE_EXPAND_FILL
+	var name := _heading(frame, gladiator, 28)
+	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var view := CharacterView.new(_palette, serif)
+	var figure := view.portrait_slot(frame)
+	var artwork := _arena_art(league)
+	artwork.self_modulate = Color(.63, .58, .53)
+	figure.get_parent().add_child(artwork)
+	figure.get_parent().move_child(artwork, 0)
+	artwork.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_portrait = Stage.new()
+	_portrait.kind = "avatar"
+	_portrait.open_preview = true
+	_portrait.data = session.rules.data
+	_portrait.size_flags_vertical = SIZE_EXPAND_FILL
+	figure.add_child(_portrait)
+	var metrics := _row(column, 6)
+	_metrics = {
+		"health": view.metric(metrics, "health", "Health"),
+		"armor": view.metric(metrics, "armor", "Armor"),
+		"stamina": view.metric(metrics, "stamina", "Stamina"),
+	}
+
+func _setup_loadout(grid: Control) -> void:
 	var gear := _pane(grid)
-	_label(gear, "Equipment", 22)
+	gear.get_parent().custom_minimum_size.x = 296
+	gear.get_parent().size_flags_stretch_ratio = .34
+	_heading(gear, "Loadout", 23)
+	var tabs := TabContainer.new()
+	tabs.size_flags_vertical = SIZE_EXPAND_FILL
+	tabs.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	tabs.add_theme_stylebox_override("tab_selected", _palette.frame(_palette.base.lightened(.1), ShopView.GOLD, 10))
+	tabs.add_theme_stylebox_override("tab_unselected", _palette.frame(_palette.base.darkened(.1), _palette.edge, 10))
+	gear.add_child(tabs)
+	_gear_panel = _loadout_tab(tabs, "Equipment")
+	_spell_panel = _loadout_tab(tabs, "Spells")
+
+func _loadout_tab(tabs: TabContainer, caption: String) -> VBoxContainer:
 	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	scroll.name = caption
+	scroll.follow_focus = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	gear.add_child(scroll)
-	_gear_panel = VBoxContainer.new()
-	_gear_panel.size_flags_horizontal = SIZE_EXPAND_FILL
-	scroll.add_child(_gear_panel)
-	var footer := HBoxContainer.new()
-	add_child(footer)
-	_ready_button = _button(footer, "Ready", func() -> void: _send_build("ready"), true)
-	_button(footer, "Leave lobby", session.leave_lobby)
-	_refresh_draft()
+	tabs.add_child(scroll)
+	var rows := VBoxContainer.new()
+	rows.size_flags_horizontal = SIZE_EXPAND_FILL
+	rows.add_theme_constant_override("separation", 7)
+	scroll.add_child(rows)
+	return rows
 
 func _acknowledge_setup(match_id: String) -> void:
 	if not session.state.is_empty() and session.state.match == match_id and session.state.phase == Match.Phase.SETUP:
@@ -353,6 +480,7 @@ func _refresh_setup_controls() -> void:
 		if control.is_in_group("build_controls"):
 			control.disabled = locked or (control is CheckButton and not control.button_pressed and at_spell_capacity)
 	_ready_button.disabled = locked or not session.rules.build_error(_draft).is_empty()
+	_ready_button.text = "Ready ✓" if session.state.ready[int(session.state.seat)] else "Ready"
 
 func _set_stat(value: float, stat: String) -> void:
 	_draft.stats[stat] = int(value)
@@ -372,26 +500,34 @@ func _refresh_draft() -> void:
 	for stat in _spin:
 		var input: SpinBox = _spin[stat]
 		input.max_value = int(_draft.stats[stat]) + points
-	for child in _gear_panel.get_children():
-		_gear_panel.remove_child(child)
-		child.queue_free()
-	_inventory_row("Weapon", "weapon", "weapon")
+	for panel in [_gear_panel, _spell_panel]:
+		for child in panel.get_children():
+			panel.remove_child(child)
+			child.queue_free()
+	_palette.label(_gear_panel, "Weapon and potion", 15, ShopView.GOLD)
+	_inventory_row("Weapon", "weapon", "weapon", "attack")
+	_inventory_row("Potion", "potion", "draught", "potion")
+	_palette.label(_gear_panel, "Armor", 15, ShopView.GOLD)
 	for slot in SLOT_NAMES:
-		_inventory_row(SLOT_NAMES[slot], "armor", slot)
-	_inventory_row("Potion", "potion", "draught")
+		_inventory_row(SLOT_NAMES[slot], "armor", slot, "armor")
 	var spells := _stock("spell")
 	_draft.gear.spells = _draft.gear.spells.filter(func(id: String) -> bool:
 		return spells.any(func(item: Dictionary) -> bool: return item.id == id))
 	var capacity := session.rules.data.spell_slots(int(_draft.stats.Magic))
 	_draft.gear.spells.resize(mini(capacity, _draft.gear.spells.size()))
-	_label(_gear_panel, "Prepared spells  ·  %d / %d" % [_draft.gear.spells.size(), capacity], 17)
+	_heading(_spell_panel, "Prepared spells  ·  %d / %d" % [_draft.gear.spells.size(), capacity], 18)
+	if spells.is_empty():
+		var notice := _palette.label(_spell_panel, "Raise Magic to unlock spells for this build.", 15, ShopView.MUTED)
+		notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for item in spells:
 		var toggle := CheckButton.new()
 		toggle.text = item.name
 		toggle.button_pressed = item.id in _draft.gear.spells
 		toggle.toggled.connect(_set_spell.bind(item.id))
-		_gear_panel.add_child(toggle)
+		_spell_panel.add_child(toggle)
+		_palette.style_button(toggle)
 		toggle.add_to_group("build_controls")
+	_refresh_portrait()
 	_refresh_setup_controls()
 	if _can_edit():
 		_save_timer.start()
@@ -408,15 +544,19 @@ func _stock(kind: String, slot: String = "") -> Array[Dictionary]:
 		return int(a.get("order", 0)) < int(b.get("order", 0)))
 	return result
 
-func _inventory_row(caption: String, kind: String, field: String) -> void:
-	var row := HBoxContainer.new()
-	_gear_panel.add_child(row)
+func _inventory_row(caption: String, kind: String, field: String, fallback: String) -> void:
+	var row := _row(_gear_panel, 8)
+	var preview := Control.new()
+	preview.custom_minimum_size = Vector2(27, 27)
+	preview.size_flags_vertical = SIZE_SHRINK_CENTER
+	row.add_child(preview)
 	var heading := _label(row, caption, 16)
 	heading.custom_minimum_size.x = 80
 	var pick := OptionButton.new()
 	pick.size_flags_horizontal = SIZE_EXPAND_FILL
 	pick.fit_to_longest_item = false
 	row.add_child(pick)
+	_palette.style_button(pick)
 	pick.add_to_group("build_controls")
 	var equipped: String = _draft.gear.armor.get(field, "") if kind == "armor" else _draft.gear[field]
 	var options := _stock(kind, field)
@@ -429,10 +569,34 @@ func _inventory_row(caption: String, kind: String, field: String) -> void:
 		if options[index].id == equipped:
 			selected = index
 	pick.select(selected)
-	_set_gear(field, kind, pick.get_item_metadata(selected))
+	var selected_id: String = pick.get_item_metadata(selected)
+	_set_gear(field, kind, selected_id)
+	_equipment_icon(preview, selected_id, fallback)
 	pick.item_selected.connect(func(index: int) -> void:
-		_set_gear(field, kind, pick.get_item_metadata(index))
+		var id: String = pick.get_item_metadata(index)
+		_set_gear(field, kind, id)
+		_equipment_icon(preview, id, fallback)
+		_refresh_portrait()
 		_save_timer.start())
+
+func _equipment_icon(parent: Control, item_id: String, fallback: String) -> void:
+	for child in parent.get_children():
+		parent.remove_child(child)
+		child.queue_free()
+	var item: Dictionary = session.rules.data.items.get(item_id, {})
+	var icon: Texture2D = item_icon.call(item) if not item.is_empty() and item_icon.is_valid() else null
+	if icon != null:
+		_palette.icon(parent, icon, 27)
+	else:
+		parent.add_child(Symbol.make(fallback, 27))
+
+func _refresh_portrait() -> void:
+	_portrait.left_loadout = _draft.gear.duplicate(true)
+	_portrait.queue_redraw()
+	var fighter := session.rules.data.fighter("", _draft.stats, _draft.gear)
+	_metrics.health.text = str(fighter.max_hp)
+	_metrics.armor.text = str(fighter.max_armor)
+	_metrics.stamina.text = str(fighter.max_energy)
 
 func _set_gear(field: String, kind: String, id: String) -> void:
 	if kind == "armor":
@@ -463,6 +627,33 @@ func _pane(parent: Control) -> VBoxContainer:
 	var pane := _palette.card(parent, 12)
 	pane.get_parent().size_flags_horizontal = SIZE_EXPAND_FILL
 	return pane
+
+func _arena_texture(league: int) -> Texture2D:
+	# The preview stays compact even on a large display.
+	return load(str(Content.arena(league).backdrop) + "-compact.webp")
+
+func _arena_art(league: int) -> TextureRect:
+	var art := TextureRect.new()
+	art.texture = _arena_texture(league)
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.mouse_filter = MOUSE_FILTER_IGNORE
+	return art
+
+func _league_palette(league: int) -> ShopView:
+	return ShopView.new(str(Content.arena(league).id))
+
+func _row(parent: Control, spacing: int) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", spacing)
+	parent.add_child(row)
+	return row
+
+func _heading(parent: Control, value: String, font_size: int) -> Label:
+	var heading := _label(parent, value, font_size)
+	if serif != null:
+		heading.add_theme_font_override("font", serif)
+	return heading
 
 func _label(parent: Control, value: String, font_size: int) -> Label:
 	return _palette.label(parent, value, font_size)

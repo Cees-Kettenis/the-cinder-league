@@ -29,6 +29,7 @@ const SHOP_THEMES := {
 	"armor": preload("res://game/audio/music/armory.ogg"),
 }
 const ARENA_LOBBY_THEME = preload("res://game/audio/music/arena-theme.ogg")
+const MULTIPLAYER_THEME = preload("res://game/audio/music/multiplayer-theme.ogg")
 const PRE_FIGHT_THEME = preload("res://game/audio/music/before-the-fight.ogg")
 const VICTORY_THEME = preload("res://game/audio/music/victory-theme.ogg")
 const DEFEAT_THEME = preload("res://game/audio/music/defeat-theme.ogg")
@@ -1001,7 +1002,8 @@ func _music_for_screen() -> AudioStream:
 		return null
 	match current_screen:
 		"shop": return SHOP_THEMES.get(shop_type)
-		"arena", "multiplayer": return ARENA_LOBBY_THEME
+		"arena": return ARENA_LOBBY_THEME
+		"multiplayer": return MULTIPLAYER_THEME
 		"scout": return faceoff_track
 		"tournament": return PRE_FIGHT_THEME
 		"battle":
@@ -2504,6 +2506,8 @@ func _show_multiplayer() -> void:
 	_lan_outcome_ready = false
 	_page("multiplayer", "Multiplayer")
 	_lan_screen = LanScreen.new()
+	_lan_screen.serif = serif
+	_lan_screen.item_icon = _item_icon
 	_lan_screen.player_name = _lan_player_name
 	_lan_screen.session = lan
 	_lan_screen.back.connect(show_menu)
