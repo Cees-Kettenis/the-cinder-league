@@ -24,8 +24,8 @@ For the same isolated checks on GitHub, use the [Desktop release workflow](deskt
 
 Open the same project revision in Godot on both computers and connect them to the same local network or VPN. At the title screen, open **Multiplayer**.
 
-1. On the host, enter a gladiator name and a lobby name. Under **Hosting network**, select the local network or your VPN address. Leave the password blank for an open lobby, or enter a password to share with the guest. Select **Host**.
-2. On the guest, enter a gladiator name and select the lobby. The list searches every 10 seconds. Select **Refresh** to search immediately. For VPN play or when local discovery misses it, use **Find by IP** with the address shown on the host screen. Select **Join**. For a locked lobby, enter the password first.
+1. On the host, enter a gladiator name and a lobby name. Leave the password blank for an open lobby, or enter a password to share with the guest. Select **Host** to advertise one lobby on all eligible LAN and VPN addresses. The waiting screen shows the IPs you can share.
+2. On the guest, enter a gladiator name and select the lobby. The list searches the LAN and peers known to the local Tailscale client every 10 seconds. Select **Refresh** to search immediately. If the host is on another VPN or the search misses it, use **Find by IP** with the address shown on the host screen. Select **Join**. For a locked lobby, enter the password first.
 3. On the host, select **Start setup**. Both players get two minutes to edit their builds. Select **Ready** on both sides to begin early.
 4. Both players enter the same randomly chosen arena. The coin toss winner can choose **Go first** (F) or **Go second** (G). If they take no action for 30 seconds, they go first.
 5. Play the duel through the victory or defeat animation. Select **Rematch** (R) on both computers to reopen setup and confirm that the next fight uses your edited builds. Either player can select **Leave** (L) to return to the lobby list.

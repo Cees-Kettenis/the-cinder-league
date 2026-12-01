@@ -9,6 +9,7 @@ signal problem(message: String)
 signal left(message: String)
 
 const Match = preload("res://game/multiplayer/versus_match.gd")
+const TailscalePeers = preload("res://game/multiplayer/tailscale_peers.gd")
 const PORT := 37841
 const DISCOVERY_PORT := 37842
 const DISCOVER := "cinder-league-lan-1"
@@ -25,12 +26,16 @@ const SERVER := 1
 
 var rules: Match
 var lobbies := {}
+var searching := false
 var state := {}
 var _host: Match
-var host_address := ""
+var host_addresses: PackedStringArray:
+	get: return PackedStringArray(_listeners.keys())
 var _socket: WebSocketMultiplayerPeer
+var _listeners: Dictionary[String, WebSocketMultiplayerPeer] = {}
 var _discovery := PacketPeerUDP.new()
 var _lan_reply := PacketPeerUDP.new()
+var _tailscale := TailscalePeers.new()
 var _probes := {}
 var _pending := {}
 var _attempts := {}
@@ -46,6 +51,7 @@ var _join_address := ""
 var _join_fingerprint := ""
 var _join_until := 0
 var _discovery_at := 0
+var _search_until := 0
 var _direct_address := ""
 var _published_second := -1
 var _stop_at := 0
@@ -86,11 +92,23 @@ func find_lobby(address: String) -> void:
 	if _discovery.is_bound() and _host == null:
 		_direct_address = address
 		_query_lobby(address)
+		_show_search(Time.get_ticks_msec() + CONNECTION_TIME)
 
 func refresh_lobbies() -> void:
 	browse()
 	if _discovery.is_bound() and _socket == null:
 		_search_lobbies(Time.get_ticks_msec())
+
+func lobby_addresses() -> Array[String]:
+	# A lobby reachable by LAN and Tailscale uses the same certificate on both.
+	var routes := {}
+	for address in lobbies:
+		var identity: String = lobbies[address].get("cert", address)
+		if not routes.has(identity) or address == _direct_address:
+			routes[identity] = address
+	var addresses: Array[String] = []
+	addresses.assign(routes.values())
+	return addresses
 
 func _search_lobbies(now: int) -> void:
 	_discovery_at = now + DISCOVERY_INTERVAL
@@ -98,16 +116,28 @@ func _search_lobbies(now: int) -> void:
 		_query_lobby(address)
 	if not _direct_address.is_empty():
 		_query_lobby(_direct_address)
+	# Tailscale connects individual peers, so LAN broadcasts do not find VPN-hosted lobbies.
+	_tailscale.start(now)
+	_show_search(now + CONNECTION_TIME)
+
+func _show_search(until: int) -> void:
+	_search_until = until
+	if searching != (until > 0):
+		searching = until > 0
+		lobbies_changed.emit()
 
 func _query_lobby(address: String) -> void:
 	if _discovery.set_dest_address(address, DISCOVERY_PORT) == OK:
 		_discovery.put_packet(DISCOVER.to_utf8_buffer())
 
-func host(title: String, name: String, password: String, address: String) -> void:
+func host(title: String, name: String, password: String, address: String = "") -> void:
 	if rules == null or not Match.short_text(title, 36) or not Match.short_text(name, 24) or password.length() > 64:
 		problem.emit("Enter a lobby name and player name.")
 		return
-	if not _local_address(address) or address not in IP.get_local_addresses():
+	var addresses := available_host_addresses() if address.is_empty() else PackedStringArray()
+	if not address.is_empty() and _local_address(address) and address in IP.get_local_addresses():
+		addresses.append(address)
+	if addresses.is_empty():
 		problem.emit("Choose a network address available on this computer.")
 		return
 	var identity := _host_identity()
@@ -115,26 +145,33 @@ func host(title: String, name: String, password: String, address: String) -> voi
 		problem.emit("Could not save the LAN host certificate.")
 		return
 	_reset()
-	var peer := _new_peer()
-	if peer.create_server(PORT, address, TLSOptions.server(identity.key, identity.cert)) != OK:
-		problem.emit("Could not host on %s:%d." % [address, PORT])
+	var tls := TLSOptions.server(identity.key, identity.cert)
+	var unavailable := PackedStringArray()
+	for host_ip in addresses:
+		if _listeners.has(host_ip):
+			continue
+		var peer := _new_peer()
+		if peer.create_server(PORT, host_ip, tls) != OK:
+			unavailable.append(host_ip)
+			continue
+		_listeners[host_ip] = peer
+		peer.peer_connected.connect(_peer_connected.bind(host_ip))
+		peer.peer_disconnected.connect(_peer_disconnected.bind(host_ip))
+	if _listeners.is_empty():
+		problem.emit("Could not host on port %d at %s." % [PORT, ", ".join(unavailable)])
 		browse()
 		return
-	var use_broadcast := not _is_vpn_interface(address) and not address.begins_with("127.")
-	# A wildcard UDP listener receives LAN broadcasts. Replies and gameplay use the selected address.
-	var discovery_address := "0.0.0.0" if use_broadcast else address
-	if _discovery.bind(DISCOVERY_PORT, discovery_address) != OK or (use_broadcast and _lan_reply.bind(0, address) != OK):
-		peer.close()
-		_discovery.close()
-		_lan_reply.close()
+	var single_ip: String = _listeners.keys()[0] if _listeners.size() == 1 else ""
+	var single_lan := not single_ip.is_empty() and not _is_vpn_interface(single_ip) and not single_ip.begins_with("127.")
+	# On multiple networks the OS routes UDP replies back to the sender. With a single
+	# LAN interface use its IP as the reply source while still receiving broadcasts.
+	var discovery_address := "0.0.0.0" if single_ip.is_empty() or single_lan else single_ip
+	if _discovery.bind(DISCOVERY_PORT, discovery_address) != OK or (single_lan and _lan_reply.bind(0, single_ip) != OK):
+		_reset()
 		problem.emit("Could not open discovery on UDP port %d." % DISCOVERY_PORT)
 		browse()
 		return
-	host_address = address
 	_host_cert = FileAccess.get_file_as_string(CERT_FILE).strip_edges()
-	_socket = peer
-	_socket.peer_connected.connect(_peer_connected)
-	_socket.peer_disconnected.connect(_peer_disconnected)
 	_lobby_name = title
 	_salt = Crypto.new().generate_random_bytes(32)
 	_password_digest = _digest(password) if not password.is_empty() else PackedByteArray()
@@ -142,9 +179,11 @@ func host(title: String, name: String, password: String, address: String) -> voi
 	_host.names[0] = name
 	set_process(true)
 	_publish(Time.get_ticks_msec())
+	if not unavailable.is_empty():
+		problem.emit("Could not host on %s." % ", ".join(unavailable))
 
 func join(address: String, name: String, password: String) -> void:
-	if _socket != null or not lobbies.has(address) or not Match.short_text(name, 24) or password.length() > 64:
+	if _host != null or _socket != null or not lobbies.has(address) or not Match.short_text(name, 24) or password.length() > 64:
 		return
 	var lobby: Dictionary = lobbies[address]
 	if lobby.get("changed", false):
@@ -164,6 +203,8 @@ func join(address: String, name: String, password: String) -> void:
 	if peer == null:
 		problem.emit("Could not connect to the lobby.")
 		return
+	_tailscale.stop()
+	_show_search(0)
 	_socket = peer
 	_join_until = Time.get_ticks_msec() + CONNECTION_TIME
 	_join_proof = {"type": "join", "name": name, "password": password, "version": rules.compatibility}
@@ -194,9 +235,15 @@ func _exit_tree() -> void:
 	_reset()
 
 func _reset() -> void:
-	if _socket != null:
+	_tailscale.stop()
+	searching = false
+	_search_until = 0
+	if _host == null and _socket != null:
 		_socket.close()
 	_socket = null
+	for listener in _listeners.values():
+		listener.close()
+	_listeners.clear()
 	for probe in _probes.values():
 		probe.peer.close()
 	_probes.clear()
@@ -209,7 +256,6 @@ func _reset() -> void:
 	_attempt_window = 0
 	_guest = 0
 	_host = null
-	host_address = ""
 	_password_digest.clear()
 	_salt.clear()
 	_join_proof.clear()
@@ -273,7 +319,14 @@ static func _shared_address(address: String) -> bool:
 	var parts := address.split(".")
 	return parts.size() == 4 and parts[0] == "100" and int(parts[1]) >= 64 and int(parts[1]) < 128
 
-static func host_interfaces() -> Array[Dictionary]:
+static func available_host_addresses() -> PackedStringArray:
+	var addresses := PackedStringArray()
+	for interface in _host_interfaces():
+		if interface.address not in addresses:
+			addresses.append(interface.address)
+	return addresses
+
+static func _host_interfaces() -> Array[Dictionary]:
 	var local: Array[Dictionary] = []
 	var vpn: Array[Dictionary] = []
 	for interface: Dictionary in IP.get_local_interfaces():
@@ -287,9 +340,8 @@ static func host_interfaces() -> Array[Dictionary]:
 			if not _local_address(address) or address.begins_with("127."):
 				continue
 			var via_vpn := _shared_address(address) or _vpn_adapter(name_key)
-			var label := "Local network" if not via_vpn else ("Tailscale" if "tailscale" in name_key else "VPN")
 			var options := vpn if via_vpn else local
-			options.append({"address": address, "label": "%s · %s · %s" % [label, adapter, address], "vpn": via_vpn})
+			options.append({"address": address, "vpn": via_vpn})
 	local.append_array(vpn)
 	return local
 
@@ -303,14 +355,13 @@ static func _vpn_adapter(name_key: String) -> bool:
 	return false
 
 static func _is_vpn_interface(address: String) -> bool:
-	for interface in host_interfaces():
+	for interface in _host_interfaces():
 		if interface.address == address:
 			return interface.vpn
 	return _shared_address(address)
 
-func _host_accepts(address: String) -> bool:
-	# Keep the shared Tailscale address range on explicitly selected shared-address lobbies.
-	return _local_address(address) and _shared_address(host_address) == _shared_address(address)
+func _host_accepts(address: String, host_ip: String) -> bool:
+	return _local_address(address) and _shared_address(host_ip) == _shared_address(address)
 
 func _process(_delta: float) -> void:
 	var now := Time.get_ticks_msec()
@@ -320,19 +371,23 @@ func _process(_delta: float) -> void:
 	if _discovery.is_bound():
 		_poll_discovery(now)
 	_poll_probes(now)
-	if _socket != null:
+	if _host != null:
+		_poll_host(now)
+	elif _socket != null:
 		var peer := _socket
 		peer.poll()
 		if _socket == peer:
-			if _host != null:
-				_poll_host(now)
-			else:
-				_poll_guest(now)
+			_poll_guest(now)
 
 func _poll_discovery(now: int) -> void:
 	if _host == null and _socket == null:
 		if now >= _discovery_at:
 			_search_lobbies(now)
+		for address in _tailscale.poll(now):
+			if _shared_address(address) and address != _direct_address:
+				_query_lobby(address)
+		if searching and now >= _search_until:
+			_show_search(0)
 		for address in lobbies.keys():
 			if now - int(lobbies[address].seen) > DISCOVERY_EXPIRY:
 				lobbies.erase(address)
@@ -343,12 +398,18 @@ func _poll_discovery(now: int) -> void:
 		if not _local_address(address) or packet.size() > 2048:
 			continue
 		if _host != null:
-			if _guest == 0 and _stop_at == 0 and _host_accepts(address) and packet == DISCOVER.to_utf8_buffer():
+			if _guest == 0 and _stop_at == 0 and packet == DISCOVER.to_utf8_buffer() and _discovery_can_reply(address):
 				var reply := _lan_reply if _lan_reply.is_bound() else _discovery
 				if reply.set_dest_address(address, _discovery.get_packet_port()) == OK:
 					reply.put_packet(_host_cert.to_utf8_buffer())
 		elif _socket == null:
 			_discover_lobby(address, packet, now)
+
+func _discovery_can_reply(address: String) -> bool:
+	for host_ip in _listeners:
+		if _host_accepts(address, host_ip):
+			return true
+	return false
 
 func _discover_lobby(address: String, packet: PackedByteArray, now: int) -> void:
 	if _probes.has(address) or _probes.size() >= MAX_PENDING or packet.find(0) >= 0:
@@ -393,16 +454,21 @@ func _poll_probes(now: int) -> void:
 			peer.close()
 			_probes.erase(address)
 
-func _peer_connected(id: int) -> void:
-	if not _host_accepts(_socket.get_peer_address(id)) or _pending.size() >= MAX_PENDING or _stop_at != 0:
-		_socket.disconnect_peer(id)
+func _peer_connected(id: int, host_ip: String) -> void:
+	var listener := _listeners[host_ip]
+	if not _host_accepts(listener.get_peer_address(id), host_ip) or _pending.size() >= MAX_PENDING or _stop_at != 0:
+		listener.disconnect_peer(id)
 		return
-	_pending[id] = Time.get_ticks_msec() + CONNECTION_TIME
+	_pending[_peer_key(host_ip, id)] = {"listener": listener, "id": id, "until": Time.get_ticks_msec() + CONNECTION_TIME}
 
-func _peer_disconnected(id: int) -> void:
-	_pending.erase(id)
-	if id == _guest and _stop_at == 0:
+func _peer_disconnected(id: int, host_ip: String) -> void:
+	_pending.erase(_peer_key(host_ip, id))
+	if id == _guest and _socket == _listeners[host_ip] and _stop_at == 0:
 		_end("The other player disconnected.")
+
+func _peer_key(host_ip: String, id: int) -> String:
+	# Peer IDs are assigned by each listener, while both listeners share one guest seat.
+	return "%s:%d" % [host_ip, id]
 
 func _digest(password: String) -> PackedByteArray:
 	return Crypto.new().hmac_digest(HashingContext.HASH_SHA256, _salt, password.to_utf8_buffer())
@@ -411,16 +477,39 @@ func _poll_host(now: int) -> void:
 	if now - _attempt_window > 10_000:
 		_attempt_window = now
 		_attempts.clear()
-	for id in _pending.keys():
-		if now >= _pending[id]:
-			_pending.erase(id)
-			_socket.disconnect_peer(id)
-	for index in mini(_socket.get_available_packet_count(), 12):
-		var id := _socket.get_packet_peer()
-		var command := _receive(_socket)
+	for key in _pending.keys():
+		var pending: Dictionary = _pending[key]
+		if now >= pending.until:
+			_pending.erase(key)
+			pending.listener.disconnect_peer(pending.id)
+	for host_ip in _listeners.keys():
+		var listener := _listeners[host_ip]
+		listener.poll()
+		if _host == null:
+			return
+		_poll_listener(listener, host_ip, now)
+	if _stop_at != 0:
+		return
+	# A request may have started a new countdown during this poll.
+	var phase_now := Time.get_ticks_msec()
+	if _setup_until != 0 and _host.phase == Match.Phase.SETUP and _host.deadline == 0 and phase_now >= _setup_until:
+		_close_host("The other player did not finish loading.")
+		return
+	if _host.tick(phase_now):
+		if _host.phase == Match.Phase.CLOSED:
+			_close_host("The lobby timed out.")
+		else:
+			_publish(phase_now)
+	elif _host.deadline > 0 and ceili((_host.deadline - phase_now) / 1000.0) != _published_second:
+		_publish(phase_now)
+
+func _poll_listener(listener: WebSocketMultiplayerPeer, host_ip: String, now: int) -> void:
+	for index in mini(listener.get_available_packet_count(), 12):
 		if _stop_at != 0:
-			continue
-		if id == _guest:
+			return
+		var id := listener.get_packet_peer()
+		var command := _receive(listener)
+		if id == _guest and listener == _socket:
 			if now - _guest_window >= 1000:
 				_guest_window = now
 				_guest_requests = 0
@@ -429,32 +518,20 @@ func _poll_host(now: int) -> void:
 				_close_host("The connection was closed after too many requests.")
 				return
 			_apply(1, command)
-		elif _pending.has(id):
-			_admit(id, command)
-		if _socket == null:
-			return
-	if _stop_at != 0:
-		return
-	if _setup_until != 0 and _host.phase == Match.Phase.SETUP and _host.deadline == 0 and now >= _setup_until:
-		_close_host("The other player did not finish loading.")
-		return
-	if _host.tick(now):
-		if _host.phase == Match.Phase.CLOSED:
-			_close_host("The lobby timed out.")
 		else:
-			_publish(now)
-	elif _host.deadline > 0 and ceili((_host.deadline - now) / 1000.0) != _published_second:
-		_publish(now)
+			var key := _peer_key(host_ip, id)
+			if _pending.has(key):
+				_admit(listener, id, key, command)
 
-func _admit(id: int, command: Dictionary) -> void:
+func _admit(listener: WebSocketMultiplayerPeer, id: int, key: String, command: Dictionary) -> void:
 	if command.size() == 1 and command.get("type") == "info":
-		_send(_socket, id, {"type": "info", "name": _lobby_name, "locked": not _password_digest.is_empty(), "open": _guest == 0})
+		_send(listener, id, {"type": "info", "name": _lobby_name, "locked": not _password_digest.is_empty(), "open": _guest == 0})
 		return
 	if (command.get("type") != "join" or command.size() != 4 or not Match.short_text(command.get("name"), 24)
 			or not command.get("password") is String or command.password.length() > 64):
-		_socket.disconnect_peer(id)
+		listener.disconnect_peer(id)
 		return
-	var address := _socket.get_peer_address(id)
+	var address := listener.get_peer_address(id)
 	var attempts := int(_attempts.get(address, 0))
 	var message := ""
 	if attempts >= 5 or _attempts.size() >= 64 and not _attempts.has(address):
@@ -468,10 +545,11 @@ func _admit(id: int, command: Dictionary) -> void:
 			_attempts[address] = attempts + 1
 			message = "Incorrect lobby password."
 	if not message.is_empty():
-		_send(_socket, id, {"type": "error", "message": message})
+		_send(listener, id, {"type": "error", "message": message})
 		return
-	_pending.erase(id)
+	_pending.erase(key)
 	_guest = id
+	_socket = listener
 	_host.names[1] = command.name
 	_socket.get_peer(id).heartbeat_interval = 5.0
 	_publish(Time.get_ticks_msec())

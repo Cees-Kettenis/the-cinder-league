@@ -17,11 +17,10 @@ var _draft := {}
 var _name: LineEdit
 var _title_field: LineEdit
 var _host_password: LineEdit
-var _host_network: OptionButton
-var _host_network_hint: Label
 var _join_password: LineEdit
 var _lobby_list: ItemList
 var _join_button: Button
+var _refresh_button: Button
 var _start_button: Button
 var _ready_button: Button
 var _notice: Label
@@ -87,9 +86,9 @@ func _browser() -> void:
 	var list_header := HBoxContainer.new()
 	listing.add_child(list_header)
 	_label(list_header, "Network lobbies", 24).size_flags_horizontal = SIZE_EXPAND_FILL
-	var refresh := _button(list_header, "Refresh", session.refresh_lobbies)
-	refresh.name = "RefreshLobbies"
-	refresh.size_flags_horizontal = SIZE_SHRINK_END
+	_refresh_button = _button(list_header, "Refresh", session.refresh_lobbies)
+	_refresh_button.name = "RefreshLobbies"
+	_refresh_button.size_flags_horizontal = SIZE_SHRINK_END
 	_lobby_list = ItemList.new()
 	_lobby_list.size_flags_vertical = SIZE_EXPAND_FILL
 	_lobby_list.custom_minimum_size = Vector2(290, 190)
@@ -113,31 +112,19 @@ func _browser() -> void:
 	var hosting := _pane(grid)
 	_label(hosting, "Host a lobby", 24)
 	_title_field = _field(hosting, "Lobby name", 36)
-	_label(hosting, "Hosting network", 17)
-	_host_network = OptionButton.new()
-	_host_network.accessibility_name = "Hosting network"
-	_host_network.fit_to_longest_item = false
-	_host_network.custom_minimum_size.y = 40
-	hosting.add_child(_host_network)
-	_palette.style_button(_host_network)
-	for interface in Session.host_interfaces():
-		_host_network.add_item(interface.label)
-		_host_network.set_item_metadata(_host_network.item_count - 1, interface)
-	_host_network_hint = _label(hosting, "", 15)
-	_host_network_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_host_network.item_selected.connect(_show_network_hint)
-	_show_network_hint(_host_network.selected)
 	_host_password = _field(hosting, "Password for a locked lobby", 64, true)
 	_label(hosting, "Leave the password blank for an open lobby.", 15)
-	_button(hosting, "Host", _host, true).disabled = _host_network.item_count == 0
+	_button(hosting, "Host", _host, true)
 	_button(self, "Back", back.emit)
 	_refresh_browser()
 
 func _refresh_browser() -> void:
 	if _view != -1 or not is_instance_valid(_lobby_list):
 		return
+	_refresh_button.text = "Refreshing…" if session.searching else "Refresh"
 	_lobby_list.clear()
-	for address in session.lobbies:
+	var addresses := session.lobby_addresses()
+	for address in addresses:
 		var lobby: Dictionary = session.lobbies[address]
 		var suffix := ""
 		if lobby.get("changed", false):
@@ -149,10 +136,10 @@ func _refresh_browser() -> void:
 		_lobby_list.set_item_metadata(index, address)
 		if address == _selected:
 			_lobby_list.select(index)
-	_join_button.disabled = not session.lobbies.has(_selected)
+	_join_button.disabled = _selected not in addresses
 	_join_password.visible = not _join_button.disabled and session.lobbies[_selected].locked
 	if _lobby_list.item_count == 0:
-		_lobby_list.add_item("Searching this network…")
+		_lobby_list.add_item("Searching for lobbies…" if session.searching else "No lobbies found.")
 		_lobby_list.set_item_disabled(0, true)
 
 func _select_lobby(index: int) -> void:
@@ -170,17 +157,7 @@ func _host() -> void:
 	var title := _title_field.text.strip_edges()
 	var password := _host_password.text
 	_host_password.clear()
-	var network: Dictionary = _host_network.get_selected_metadata()
-	session.host(title, player_name.strip_edges(), password, network.address)
-
-func _show_network_hint(index: int) -> void:
-	if index < 0:
-		_host_network_hint.text = "Connect to a local network or VPN and reopen Multiplayer."
-	elif _host_network.get_item_metadata(index).vpn:
-		_host_network_hint.text = "Players on this VPN can join with Find by IP."
-	else:
-		_host_network_hint.text = ""
-	_host_network_hint.visible = not _host_network_hint.text.is_empty()
+	session.host(title, player_name.strip_edges(), password)
 
 func _join() -> void:
 	if not session.lobbies.has(_selected):
@@ -195,7 +172,8 @@ func _join() -> void:
 
 func _lobby() -> void:
 	_players = _label(self, "", 24)
-	_host_ip = _label(self, "Hosting on %s" % session.host_address, 16)
+	_host_ip = _label(self, "Hosting on %s" % ", ".join(session.host_addresses), 16)
+	_host_ip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_start_button = _button(self, "Start setup", func() -> void: session.send({"type": "start"}), true)
 	_button(self, "Leave lobby", session.leave_lobby)
 
