@@ -29,7 +29,8 @@ const SHOP_THEMES := {
 	"armor": preload("res://game/audio/music/armory.ogg"),
 }
 const ARENA_LOBBY_THEME = preload("res://game/audio/music/arena-theme.ogg")
-const MULTIPLAYER_THEME = preload("res://game/audio/music/multiplayer-theme.ogg")
+const MULTIPLAYER_LOBBY_THEME = preload("res://game/audio/music/multiplayer-theme.ogg")
+const MULTIPLAYER_SETUP_THEME = preload("res://game/audio/music/multiplayer-setup.ogg")
 const PRE_FIGHT_THEME = preload("res://game/audio/music/before-the-fight.ogg")
 const VICTORY_THEME = preload("res://game/audio/music/victory-theme.ogg")
 const DEFEAT_THEME = preload("res://game/audio/music/defeat-theme.ogg")
@@ -1003,7 +1004,7 @@ func _music_for_screen() -> AudioStream:
 	match current_screen:
 		"shop": return SHOP_THEMES.get(shop_type)
 		"arena": return ARENA_LOBBY_THEME
-		"multiplayer": return MULTIPLAYER_THEME
+		"multiplayer": return MULTIPLAYER_LOBBY_THEME if lan.state.is_empty() else MULTIPLAYER_SETUP_THEME
 		"scout": return faceoff_track
 		"tournament": return PRE_FIGHT_THEME
 		"battle":
@@ -2532,6 +2533,7 @@ func _lan_updated(state: Dictionary) -> void:
 				_show_multiplayer()
 	elif current_screen == "multiplayer" and is_instance_valid(_lan_screen):
 		_lan_screen.show_state(state)
+		_sync_audio()
 
 func _lan_problem(message: String) -> void:
 	if _lan_battle and is_instance_valid(fight):
@@ -2542,7 +2544,7 @@ func _lan_problem(message: String) -> void:
 func _lan_left(message: String) -> void:
 	if _lan_battle or current_screen != "multiplayer":
 		_show_multiplayer()
-	_lan_screen.show_state(lan.state)
+	_lan_updated(lan.state)
 	_lan_screen.show_error(message)
 
 func _open_lan_bout(opening: Dictionary) -> void:

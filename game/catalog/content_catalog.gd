@@ -66,6 +66,13 @@ static func arena(index: int) -> Dictionary:
 
 ## Champion art and lore are separate from the opponent data frozen in a bout save.
 static func champion(index: int, fighter_name: String) -> Dictionary:
+	var design := _champion_design(index)
+	return design if design.get("name", "") == fighter_name else {}
+
+static func champion_music(index: int) -> String:
+	return _champion_design(index).get("music", "")
+
+static func _champion_design(index: int) -> Dictionary:
 	if not _champion_designs.has(index):
 		var venue := arena(index)
 		if venue.is_empty():
@@ -77,8 +84,7 @@ static func champion(index: int, fighter_name: String) -> Dictionary:
 			var script: Script = load(path)
 			design = script.get_script_constant_map().get("DESIGN", {})
 		_champion_designs[index] = design
-	var champion_design: Dictionary = _champion_designs[index]
-	return champion_design if champion_design.get("name", "") == fighter_name else {}
+	return _champion_designs[index]
 
 static func armor_parts(family: String) -> Dictionary:
 	_load_armor()
