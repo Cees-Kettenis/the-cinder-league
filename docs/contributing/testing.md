@@ -22,10 +22,10 @@ For the same isolated checks on GitHub, use the [Desktop release workflow](deskt
 
 ## Playtest LAN multiplayer
 
-Open the same project revision in Godot on both computers and connect them to the same local network. At the title screen, open **Multiplayer**.
+Open the same project revision in Godot on both computers and connect them to the same local network or VPN. At the title screen, open **Multiplayer**.
 
-1. On the host, enter a gladiator name and a lobby name. Leave the password blank for an open lobby, or enter a password to share with the guest. Select **Host**.
-2. On the guest, enter a gladiator name and select the lobby using its name and the host's LAN address. If discovery misses it, use **Find by IP** with the address shown on the host screen. Select **Join**. For a locked lobby, enter the password first.
+1. On the host, enter a gladiator name and a lobby name. Under **Hosting network**, select the local network or your VPN address. Leave the password blank for an open lobby, or enter a password to share with the guest. Select **Host**.
+2. On the guest, enter a gladiator name and select the lobby. For VPN play or when local discovery misses it, use **Find by IP** with the address shown on the host screen. Select **Join**. For a locked lobby, enter the password first.
 3. On the host, select **Start setup**. Both players get two minutes to edit their builds. Select **Ready** on both sides to begin early.
 4. Play a duel, then select **Rematch** on both computers. The host can start another setup round. Change both builds and confirm that the next fight uses them.
 

@@ -25,8 +25,10 @@ var rules: Match
 var lobbies := {}
 var state := {}
 var _host: Match
+var host_address := ""
 var _socket: WebSocketMultiplayerPeer
 var _discovery := PacketPeerUDP.new()
+var _lan_reply := PacketPeerUDP.new()
 var _probes := {}
 var _pending := {}
 var _attempts := {}
@@ -76,7 +78,7 @@ func browse() -> void:
 
 func find_lobby(address: String) -> void:
 	if not _local_address(address):
-		problem.emit("Enter the host’s local IPv4 address.")
+		problem.emit("Enter the host’s local network or VPN IPv4 address.")
 		return
 	browse()
 	if _discovery.is_bound() and _host == null:
@@ -87,9 +89,12 @@ func _query_lobby(address: String) -> void:
 	if _discovery.set_dest_address(address, DISCOVERY_PORT) == OK:
 		_discovery.put_packet(DISCOVER.to_utf8_buffer())
 
-func host(title: String, name: String, password: String) -> void:
+func host(title: String, name: String, password: String, address: String) -> void:
 	if rules == null or not Match.short_text(title, 36) or not Match.short_text(name, 24) or password.length() > 64:
 		problem.emit("Enter a lobby name and player name.")
+		return
+	if not _local_address(address) or address not in IP.get_local_addresses():
+		problem.emit("Choose a network address available on this computer.")
 		return
 	var identity := _host_identity()
 	if identity.is_empty():
@@ -97,15 +102,21 @@ func host(title: String, name: String, password: String) -> void:
 		return
 	_reset()
 	var peer := _new_peer()
-	if peer.create_server(PORT, "0.0.0.0", TLSOptions.server(identity.key, identity.cert)) != OK:
-		problem.emit("Could not open LAN hosting on TCP port %d." % PORT)
+	if peer.create_server(PORT, address, TLSOptions.server(identity.key, identity.cert)) != OK:
+		problem.emit("Could not host on %s:%d." % [address, PORT])
 		browse()
 		return
-	if _discovery.bind(DISCOVERY_PORT, "0.0.0.0") != OK:
+	var use_broadcast := not _is_vpn_interface(address) and not address.begins_with("127.")
+	# A wildcard UDP listener receives LAN broadcasts. Replies and gameplay use the selected address.
+	var discovery_address := "0.0.0.0" if use_broadcast else address
+	if _discovery.bind(DISCOVERY_PORT, discovery_address) != OK or (use_broadcast and _lan_reply.bind(0, address) != OK):
 		peer.close()
-		problem.emit("Could not open LAN discovery on UDP port %d." % DISCOVERY_PORT)
+		_discovery.close()
+		_lan_reply.close()
+		problem.emit("Could not open discovery on UDP port %d." % DISCOVERY_PORT)
 		browse()
 		return
+	host_address = address
 	_host_cert = FileAccess.get_file_as_string(CERT_FILE).strip_edges()
 	_socket = peer
 	_socket.peer_connected.connect(_peer_connected)
@@ -176,6 +187,7 @@ func _reset() -> void:
 		probe.peer.close()
 	_probes.clear()
 	_discovery.close()
+	_lan_reply.close()
 	lobbies.clear()
 	state.clear()
 	_pending.clear()
@@ -183,6 +195,7 @@ func _reset() -> void:
 	_attempt_window = 0
 	_guest = 0
 	_host = null
+	host_address = ""
 	_password_digest.clear()
 	_salt.clear()
 	_join_proof.clear()
@@ -239,7 +252,51 @@ static func _local_address(address: String) -> bool:
 	var first := int(parts[0])
 	var second := int(parts[1])
 	return (first in [10, 127] or (first == 192 and second == 168)
-		or (first == 172 and second >= 16 and second <= 31) or (first == 169 and second == 254))
+		or (first == 172 and second >= 16 and second <= 31) or (first == 169 and second == 254)
+		or _shared_address(address))
+
+static func _shared_address(address: String) -> bool:
+	var parts := address.split(".")
+	return parts.size() == 4 and parts[0] == "100" and int(parts[1]) >= 64 and int(parts[1]) < 128
+
+static func host_interfaces() -> Array[Dictionary]:
+	var local: Array[Dictionary] = []
+	var vpn: Array[Dictionary] = []
+	for interface: Dictionary in IP.get_local_interfaces():
+		var adapter: String = interface.get("friendly", "")
+		if adapter.is_empty():
+			adapter = interface.name
+		var name_key: String = (str(interface.name) + " " + adapter).to_lower()
+		if name_key.begins_with("br-") or name_key.begins_with("veth") or "docker" in name_key:
+			continue
+		for address: String in interface.addresses:
+			if not _local_address(address) or address.begins_with("127."):
+				continue
+			var via_vpn := _shared_address(address) or _vpn_adapter(name_key)
+			var label := "Local network" if not via_vpn else ("Tailscale" if "tailscale" in name_key else "VPN")
+			var options := vpn if via_vpn else local
+			options.append({"address": address, "label": "%s · %s · %s" % [label, adapter, address], "vpn": via_vpn})
+	local.append_array(vpn)
+	return local
+
+static func _vpn_adapter(name_key: String) -> bool:
+	for name in ["tailscale", "wireguard", "vpn", "zerotier", "netbird"]:
+		if name in name_key:
+			return true
+	for prefix in ["tun", "tap", "utun", "wg"]:
+		if name_key.begins_with(prefix):
+			return true
+	return false
+
+static func _is_vpn_interface(address: String) -> bool:
+	for interface in host_interfaces():
+		if interface.address == address:
+			return interface.vpn
+	return _shared_address(address)
+
+func _host_accepts(address: String) -> bool:
+	# Keep the shared Tailscale address range on explicitly selected shared-address lobbies.
+	return _local_address(address) and _shared_address(host_address) == _shared_address(address)
 
 func _process(_delta: float) -> void:
 	var now := Time.get_ticks_msec()
@@ -275,9 +332,10 @@ func _poll_discovery(now: int) -> void:
 		if not _local_address(address) or packet.size() > 2048:
 			continue
 		if _host != null:
-			if _guest == 0 and _stop_at == 0 and packet == DISCOVER.to_utf8_buffer():
-				if _discovery.set_dest_address(address, _discovery.get_packet_port()) == OK:
-					_discovery.put_packet(_host_cert.to_utf8_buffer())
+			if _guest == 0 and _stop_at == 0 and _host_accepts(address) and packet == DISCOVER.to_utf8_buffer():
+				var reply := _lan_reply if _lan_reply.is_bound() else _discovery
+				if reply.set_dest_address(address, _discovery.get_packet_port()) == OK:
+					reply.put_packet(_host_cert.to_utf8_buffer())
 		elif _socket == null:
 			_discover_lobby(address, packet, now)
 
@@ -325,7 +383,7 @@ func _poll_probes(now: int) -> void:
 			_probes.erase(address)
 
 func _peer_connected(id: int) -> void:
-	if not _local_address(_socket.get_peer_address(id)) or _pending.size() >= MAX_PENDING or _stop_at != 0:
+	if not _host_accepts(_socket.get_peer_address(id)) or _pending.size() >= MAX_PENDING or _stop_at != 0:
 		_socket.disconnect_peer(id)
 		return
 	_pending[id] = Time.get_ticks_msec() + CONNECTION_TIME
