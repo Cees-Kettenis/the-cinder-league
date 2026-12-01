@@ -176,7 +176,7 @@ func host(title: String, name: String, password: String, address: String = "") -
 	_salt = Crypto.new().generate_random_bytes(32)
 	_password_digest = _digest(password) if not password.is_empty() else PackedByteArray()
 	_host = Match.new(rules.data)
-	_host.names[0] = name
+	_host.open_lobby(name)
 	set_process(true)
 	_publish(Time.get_ticks_msec())
 	if not unavailable.is_empty():
@@ -550,7 +550,7 @@ func _admit(listener: WebSocketMultiplayerPeer, id: int, key: String, command: D
 	_pending.erase(key)
 	_guest = id
 	_socket = listener
-	_host.names[1] = command.name
+	_host.admit_guest(command.name)
 	_socket.get_peer(id).heartbeat_interval = 5.0
 	_publish(Time.get_ticks_msec())
 
@@ -617,7 +617,7 @@ func _poll_guest(now: int) -> void:
 func _valid_state(value: Variant) -> bool:
 	if not value is Dictionary or value.size() != 12 or value.get("seat") != 1:
 		return false
-	if (not Match.whole(value.get("phase"), Match.Phase.LOBBY, Match.Phase.RESULT)
+	if (not Match.whole(value.get("phase"), Match.Phase.SETUP, Match.Phase.RESULT)
 			or not Match.whole(value.get("seconds"), 0, 120) or not Match.whole(value.get("winner"), -2, 1)
 			or not Match.whole(value.get("turn"), 0, int(rules.data.rules.turn_limit))
 			or not Match.whole(value.get("first"), -1, 1)):
@@ -630,23 +630,21 @@ func _valid_state(value: Variant) -> bool:
 	for index in 2:
 		if not Match.short_text(value.names[index], 24) or not value.ready[index] is bool or not value.votes[index] is bool:
 			return false
-	if value.get("match") != "" and not Match.short_text(value.get("match"), 32):
+	if not Match.short_text(value.get("match"), 32):
 		return false
 	if value.get("token") != "" and not Match.short_text(value.get("token"), 32):
 		return false
 	if not _valid_transition(value):
 		return false
-	return value.get("build") is Dictionary and (
-		(value.phase == Match.Phase.LOBBY and value.build.is_empty()) or rules.build_error(value.build).is_empty())
+	return rules.build_error(value.get("build")).is_empty()
 
 func _valid_transition(next: Dictionary) -> bool:
 	if state.is_empty():
-		return next.phase == Match.Phase.LOBBY and next.match.is_empty() and next.turn == 0
+		return next.phase == Match.Phase.SETUP and next.seconds == 0 and next.turn == 0
 	if next.names != state.names:
 		return false
 	if next.match != state.match:
-		return (int(state.phase) in [Match.Phase.LOBBY, Match.Phase.RESULT] and next.phase == Match.Phase.SETUP
-			and not next.match.is_empty() and next.turn == 0)
+		return state.phase == Match.Phase.RESULT and next.phase == Match.Phase.SETUP and next.seconds == 0 and next.turn == 0
 	if next.turn != _received_turn:
 		return false
 	if state.first >= 0 and next.first != state.first:
@@ -659,7 +657,6 @@ func _valid_transition(next: Dictionary) -> bool:
 
 func _apply(seat: int, command: Dictionary) -> void:
 	var now := Time.get_ticks_msec()
-	var previous := _host.phase
 	var result := _host.request(seat, command, now)
 	if result.has("error"):
 		if seat == 0:
@@ -670,14 +667,14 @@ func _apply(seat: int, command: Dictionary) -> void:
 	if _host.phase == Match.Phase.CLOSED:
 		_close_host("The other player left the lobby." if seat == 1 else "The host closed the lobby.")
 		return
-	if previous != Match.Phase.SETUP and _host.phase == Match.Phase.SETUP:
-		_setup_until = now + 15_000
 	if result.has("action"):
 		_send(_socket, _guest, {"type": "turn", "result": result})
 		turn_resolved.emit(result)
 	_publish(now)
 
 func _publish(now: int) -> void:
+	if _host.phase == Match.Phase.SETUP and state.get("match") != _host.match_id:
+		_setup_until = now + 15_000
 	if _host.phase == Match.Phase.TOSS and _last_opening != _host.match_id:
 		var opening := _host.opening()
 		_last_opening = _host.match_id
