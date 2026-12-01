@@ -39,14 +39,28 @@ Let both players review their builds, take turns on one computer, and rematch wi
 
 ### Network versus
 
-Add player-hosted LAN matches using Godot’s ENet peer and the same duel rules as local versus. The early prototype demonstrated one host-resolved turn between two local processes. The playable host and join flow still needs to be integrated into the game.
+Run one match server inside the host’s game. The host’s UI submits requests locally, and the guest submits them over the network. Both paths use the same match rules and validation.
 
-The host validates both builds and every turn. Bind each connection to a fighter and check the acting player, turn number, action, target, and cost before applying the move. An invalid or duplicate message should leave the match state intact. Keep the action and result messages independent of the transport so another Godot `MultiplayerPeer` can reuse them.
+Use the same lobby browser, **Host** and **Join** buttons, setup screen, fight screen, and rematch controls in either mode. Standalone and editor launches discover and host lobbies on the local network. A Steam launch with Steamworks initialized for the game’s App ID can discover lobbies worldwide and use Steam Datagram Relay. Build and test encrypted LAN first so multiplayer works without Steam or an external service.
 
-Test full matches, rematches, and disconnects. Check that both players see the same turns, health, winner, and corresponding effects. Run native Linux–Windows, Linux–macOS, and Windows–macOS playtests before calling network versus ready.
+#### Match flow
+
+1. The host creates a two-player lobby. Once both players are connected and game versions match, the host starts setup.
+2. Both players get two minutes to allocate 240 points and equip a level-24 gladiator. Start each player with a valid preset. **Ready** locks a build. Start when both lock or when time expires, using each player’s last valid build.
+3. Play one duel under tournament rules using separate versus gladiators. Randomize who goes first in the first duel and alternate on rematches. An exact tie at the turn limit is a draw.
+4. Two rematch votes return to the lobby for another setup round. A decline, disconnect, or vote timeout closes the session and returns the players to the lobby browser.
+
+#### Connection and command validation
+
+- Require verified TLS for every LAN match connection. The host keeps the private key. Share its certificate fingerprint and a one-time seat token through a private invite. Verify the fingerprint before sending the token. LAN discovery advertises only lobby details and connection information. Require an authenticated Steam identity and encrypted relay connection on the Steam path.
+- Accept only the match requests the game needs, such as joining, submitting a build, marking ready, taking a turn, voting for a rematch, and leaving. Define the permitted fields and value limits for each request. Decode them as data and route each accepted message to a fixed handler.
+- Bind the authenticated connection to a seat. Before applying a request, check the match ID, phase, sender, and sequence. Validate builds against the shared stat budget and local equipment catalog. For a turn, accept only an action the fighter can take under the existing duel rules, including range, resources, and remaining uses. The host calculates damage, costs, and outcomes.
+- Rate-limit requests, cap message sizes, and reject unknown, malformed, duplicate, and out-of-order requests before they can alter match state.
+
+Test a fight and rematch on two LAN machines with Steam closed. Verify that a certificate mismatch or reused invite cannot join, and that unknown actions, invalid builds, wrong-seat requests, and duplicate turns leave the duel intact. Check disconnects during setup, combat, and rematch. For Steam, repeat the flow across separate networks and verify that both players see the same turns and result across the supported desktop platforms.
 
 ## Ideas for later
 
 - Champion-specific moves with a clear tell and a way to respond, such as a once-per-bout armor break.
 - A separate hardcore campaign mode, if it offers something beyond the tournament stakes already in the game.
-- Steam distribution and lobbies, or internet connections for standalone players on separate networks.
+- A separate headless server for matches that need a neutral host.
