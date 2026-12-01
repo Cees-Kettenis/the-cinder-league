@@ -7,25 +7,30 @@ const Session = preload("res://game/multiplayer/lan_session.gd")
 const Match = preload("res://game/multiplayer/versus_match.gd")
 const ShopView = preload("res://game/screens/shops/shop_view.gd")
 const SLOT_NAMES := {"helmet": "Helmet", "chest": "Chest", "pants": "Legs", "shoes": "Boots", "shield": "Shield"}
-const JOIN_NOTICE_SECONDS := 5
+const TOAST_DURATION := 3.5
 
 var session: Session
 var player_name := ""
 var _palette := ShopView.new("amber-ring")
 var _view := -2
-var _selected := ""
 var _draft := {}
+var _listed_lobbies := {}
+var _password_address := ""
 var _setup_match := ""
 var _waited_for_guest := false
+var _opponent_ready := false
 var _name: LineEdit
 var _title_field: LineEdit
+var _league_field: OptionButton
 var _host_password: LineEdit
 var _join_password: LineEdit
-var _lobby_list: ItemList
-var _join_button: Button
+var _password_row: HBoxContainer
+var _lobby_list: VBoxContainer
+var _lobby_status: Label
 var _refresh_button: Button
 var _ready_button: Button
-var _notice: Label
+var _toast_layer: CanvasLayer
+var _toasts: VBoxContainer
 var _clock: Label
 var _players: Label
 var _host_ip: Label
@@ -43,6 +48,7 @@ func _ready() -> void:
 	_save_timer.wait_time = .18
 	add_child(_save_timer)
 	_save_timer.timeout.connect(_submit_draft)
+	_build_toast_layer()
 	show_state(session.state)
 
 func show_state(state: Dictionary) -> void:
@@ -57,11 +63,9 @@ func show_state(state: Dictionary) -> void:
 		_waited_for_guest = phase == Match.Phase.LOBBY
 		_save_timer.stop()
 		for child in get_children():
-			if child != _save_timer:
+			if child != _save_timer and child != _toast_layer:
 				remove_child(child)
 				child.queue_free()
-		_notice = _label(self, "", 16)
-		_notice.hide()
 		match _view:
 			Match.Phase.SETUP: _setup(state)
 			_: _browser()
@@ -69,15 +73,61 @@ func show_state(state: Dictionary) -> void:
 		return
 	if phase in [Match.Phase.LOBBY, Match.Phase.SETUP]:
 		_refresh_match(state)
-	if phase == Match.Phase.SETUP and state.match != _setup_match:
-		_setup_match = state.match
-		_acknowledge_setup.call_deferred(_setup_match)
+	if phase == Match.Phase.SETUP:
+		_notify_setup(state)
 
 func show_error(message: String) -> void:
-	_notice.text = message
-	_notice.visible = not message.is_empty()
-	if _view == -1:
-		_refresh_browser()
+	_toast(message, ShopView.TEXT)
+
+func _build_toast_layer() -> void:
+	_toast_layer = CanvasLayer.new()
+	add_child(_toast_layer)
+	_toasts = VBoxContainer.new()
+	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toasts.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_toasts.add_theme_constant_override("separation", 6)
+	_toast_layer.add_child(_toasts)
+	_toasts.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_toasts.offset_left = -380
+	_toasts.offset_right = -20
+	_toasts.offset_top = 76
+	_toasts.offset_bottom = 76
+
+func _toast(message: String, color: Color = ShopView.GOLD) -> void:
+	if message.is_empty():
+		return
+	if _toasts.get_child_count() >= 3:
+		var oldest := _toasts.get_child(0)
+		_toasts.remove_child(oldest)
+		oldest.queue_free()
+	var card := _palette.card(_toasts, 0)
+	var text := _palette.label(card, message, 16, color)
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var panel: PanelContainer = card.get_parent()
+	_palette.ignore_mouse(panel)
+	panel.modulate.a = 0.0
+	var fade := panel.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	fade.tween_property(panel, "modulate:a", 1.0, .15)
+	fade.tween_interval(TOAST_DURATION)
+	fade.tween_property(panel, "modulate:a", 0.0, .2)
+	fade.tween_callback(panel.queue_free)
+
+func _notify_setup(state: Dictionary) -> void:
+	var opponent := 1 - int(state.seat)
+	if state.match != _setup_match:
+		if _waited_for_guest:
+			_toast("%s joined the lobby." % state.names[opponent])
+			_waited_for_guest = false
+		_setup_match = state.match
+		_opponent_ready = false
+		_acknowledge_setup.call_deferred(_setup_match)
+	notify_opponent_ready(state)
+
+func notify_opponent_ready(state: Dictionary) -> void:
+	var opponent := 1 - int(state.seat)
+	if state.ready[opponent] and not _opponent_ready:
+		_toast("%s is ready." % state.names[opponent])
+	_opponent_ready = state.ready[opponent]
 
 func _browser() -> void:
 	var name_row := HBoxContainer.new()
@@ -97,21 +147,25 @@ func _browser() -> void:
 	_refresh_button = _button(list_header, "Refresh", session.refresh_lobbies)
 	_refresh_button.name = "RefreshLobbies"
 	_refresh_button.size_flags_horizontal = SIZE_SHRINK_END
-	_lobby_list = ItemList.new()
-	_lobby_list.size_flags_vertical = SIZE_EXPAND_FILL
-	_lobby_list.custom_minimum_size = Vector2(290, 190)
-	listing.add_child(_lobby_list)
-	_lobby_list.item_selected.connect(_select_lobby)
-	_lobby_list.item_activated.connect(func(index: int) -> void:
-		_select_lobby(index)
-		if _join_password.visible:
-			_join_password.grab_focus()
-		else:
-			_join())
-	_join_password = _field(listing, "Lobby password", 64, true)
-	_join_password.hide()
-	_join_password.text_submitted.connect(func(_text: String) -> void: _join())
-	_join_button = _button(listing, "Join", _join, true)
+	var lobby_scroll := ScrollContainer.new()
+	lobby_scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	lobby_scroll.custom_minimum_size = Vector2(290, 190)
+	lobby_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	lobby_scroll.follow_focus = true
+	listing.add_child(lobby_scroll)
+	_lobby_list = VBoxContainer.new()
+	_lobby_list.size_flags_horizontal = SIZE_EXPAND_FILL
+	_lobby_list.add_theme_constant_override("separation", 6)
+	lobby_scroll.add_child(_lobby_list)
+	_lobby_status = _label(_lobby_list, "", 16)
+	_listed_lobbies.clear()
+	_password_address = ""
+	_password_row = HBoxContainer.new()
+	listing.add_child(_password_row)
+	_join_password = _field(_password_row, "Lobby password", 64, true)
+	_join_password.text_submitted.connect(func(_text: String) -> void: _join(_password_address))
+	_button(_password_row, "Join", func() -> void: _join(_password_address), true)
+	_password_row.hide()
 	var direct := HBoxContainer.new()
 	listing.add_child(direct)
 	var address := _field(direct, "Host’s network IP", 15)
@@ -120,6 +174,16 @@ func _browser() -> void:
 	var hosting := _pane(grid)
 	_label(hosting, "Host a lobby", 24)
 	_title_field = _field(hosting, "Lobby name", 36)
+	_label(hosting, "League cap", 17)
+	_league_field = OptionButton.new()
+	_league_field.accessibility_name = "League cap"
+	_league_field.custom_minimum_size.y = 40
+	_league_field.fit_to_longest_item = false
+	hosting.add_child(_league_field)
+	_palette.style_button(_league_field)
+	for index in session.rules.data.arenas.size():
+		_league_field.add_item(_league_caption(index))
+	_league_field.select(_league_field.item_count - 1)
 	_host_password = _field(hosting, "Password for a locked lobby", 64, true)
 	_label(hosting, "Leave the password blank for an open lobby.", 15)
 	_button(hosting, "Host", _host, true)
@@ -130,76 +194,106 @@ func _refresh_browser() -> void:
 	if _view != -1 or not is_instance_valid(_lobby_list):
 		return
 	_refresh_button.text = "Refreshing…" if session.searching else "Refresh"
-	_lobby_list.clear()
-	var addresses := session.lobby_addresses()
-	for address in addresses:
+	var listings := {}
+	for address in session.lobby_addresses():
 		var lobby: Dictionary = session.lobbies[address]
-		var suffix := ""
-		if lobby.get("changed", false):
-			suffix = "  ·  Certificate changed"
-		elif lobby.locked:
-			suffix = "  ·  Locked"
-		_lobby_list.add_item("%s  ·  %s%s" % [lobby.name, address, suffix])
-		var index := _lobby_list.item_count - 1
-		_lobby_list.set_item_metadata(index, address)
-		if address == _selected:
-			_lobby_list.select(index)
-	_join_button.disabled = _selected not in addresses
-	_join_password.visible = not _join_button.disabled and session.lobbies[_selected].locked
-	if _lobby_list.item_count == 0:
-		_lobby_list.add_item("Searching for lobbies…" if session.searching else "No lobbies found.")
-		_lobby_list.set_item_disabled(0, true)
-
-func _select_lobby(index: int) -> void:
-	var address: Variant = _lobby_list.get_item_metadata(index)
-	if not address is String:
-		return
-	if _selected != address:
+		listings[address] = [lobby.name, lobby.get("host"), lobby.get("league"), lobby.locked, lobby.get("changed", false)]
+	_lobby_status.text = "Searching for lobbies…" if session.searching else "No lobbies found."
+	_lobby_status.visible = listings.is_empty()
+	if not listings.has(_password_address) or not session.lobbies[_password_address].locked:
+		_password_address = ""
 		_join_password.clear()
-	_selected = address
-	_join_password.visible = session.lobbies[address].locked
-	_join_button.disabled = false
+		_password_row.hide()
+	if listings == _listed_lobbies:
+		return
+	_listed_lobbies = listings
+	for child in _lobby_list.get_children():
+		if child != _lobby_status:
+			_lobby_list.remove_child(child)
+			child.queue_free()
+	for address in listings:
+		_lobby_row(address, session.lobbies[address])
+
+func _lobby_row(address: String, lobby: Dictionary) -> void:
+	var card := _palette.card(_lobby_list, 4)
+	var header := HBoxContainer.new()
+	card.add_child(header)
+	var details := VBoxContainer.new()
+	details.size_flags_horizontal = SIZE_EXPAND_FILL
+	details.add_theme_constant_override("separation", 2)
+	header.add_child(details)
+	var title := _label(details, lobby.name, 19)
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title.tooltip_text = lobby.name
+	if lobby.get("changed", false):
+		_label(details, "%s  ·  Certificate changed" % address, 14)
+		_button(header, "Join", _join.bind(address)).disabled = true
+		return
+	var league := _label(details, _league_caption(lobby.league), 15)
+	league.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var metadata := "Host: %s  ·  %s" % [lobby.host, address]
+	if lobby.locked:
+		metadata += "  ·  Locked"
+	var host_details := _label(details, metadata, 14)
+	host_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var join := _button(header, "Join", _join_lobby.bind(address), true)
+	join.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	join.accessibility_name = "Join " + str(lobby.name)
+
+func _league_caption(index: int) -> String:
+	return "%s  ·  Lv. %d" % [session.rules.data.arenas[index].name, int(session.rules.data.rules.arena_caps[index])]
+
+func _join_lobby(address: String) -> void:
+	if not Match.short_text(player_name.strip_edges(), 24):
+		show_error("Enter your gladiator name before joining.")
+		_name.grab_focus()
+		return
+	if session.lobbies[address].locked:
+		_join_password.clear()
+		_password_address = address
+		_join_password.placeholder_text = "Password for " + session.lobbies[address].name
+		_password_row.show()
+		_join_password.grab_focus()
+	else:
+		_join(address)
 
 func _host() -> void:
-	show_error("")
 	var title := _title_field.text.strip_edges()
 	var password := _host_password.text
 	_host_password.clear()
-	session.host(title, player_name.strip_edges(), password)
+	session.host(title, player_name.strip_edges(), password, "", _league_field.selected)
 
-func _join() -> void:
-	if not session.lobbies.has(_selected):
+func _join(address: String) -> void:
+	if not session.lobbies.has(address):
 		return
 	if not Match.short_text(player_name.strip_edges(), 24):
 		show_error("Enter your gladiator name before joining.")
+		_name.grab_focus()
 		return
-	show_error("")
-	var password := _join_password.text if _join_password.visible else ""
+	var password := _join_password.text if address == _password_address else ""
 	_join_password.clear()
-	session.join(_selected, player_name.strip_edges(), password)
+	_password_address = ""
+	_password_row.hide()
+	session.join(address, player_name.strip_edges(), password)
 
 func _refresh_match(state: Dictionary) -> void:
 	var waiting: bool = state.phase == Match.Phase.LOBBY
 	var seconds := int(state.seconds)
 	var opponent := int(1 - state.seat)
 	_host_ip.visible = waiting
-	var joined := false
 	if waiting:
 		_clock.text = "Setup"
 		_players.text = "Waiting for an opponent"
 	else:
 		_clock.text = ("Setup  ·  %d:%02d" % [seconds / 60, seconds % 60]
 			if seconds > 0 else "Waiting for both players to load…")
-		joined = _waited_for_guest and not state.ready[opponent] and (
-			seconds == 0 or seconds > Match.BUILD_TIME / 1000 - JOIN_NOTICE_SECONDS)
-		_players.text = ("%s joined" % state.names[opponent] if joined else
-			"%s  ·  %s" % [state.names[opponent], "Ready" if state.ready[opponent] else "Preparing"])
-	_players.add_theme_color_override("font_color", ShopView.GOLD if joined else ShopView.TEXT)
+		_players.text = "%s  ·  %s" % [state.names[opponent], "Ready" if state.ready[opponent] else "Preparing"]
 	_refresh_setup_controls()
 
 func _setup(state: Dictionary) -> void:
 	_draft = state.build.duplicate(true)
 	_clock = _label(self, "", 25)
+	_label(self, _league_caption(session.rules.league), 16)
 	_players = _label(self, "", 16)
 	_host_ip = _label(self, "Hosting on %s" % ", ".join(session.host_addresses), 16)
 	_host_ip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -303,7 +397,7 @@ func _refresh_draft() -> void:
 		_save_timer.start()
 
 func _stock(kind: String, slot: String = "") -> Array[Dictionary]:
-	var player := {"level": session.rules.data.max_level(), "stats": _draft.stats}
+	var player := {"level": session.rules.level_cap, "stats": _draft.stats}
 	var result: Array[Dictionary] = []
 	for item: Dictionary in session.rules.data.items.values():
 		var matches: bool = session.rules.data.is_prepared_spell(item) if kind == "spell" else item.kind == kind
