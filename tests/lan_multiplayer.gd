@@ -47,7 +47,7 @@ func run() -> void:
 	guest.lan.problem.connect(func(message: String) -> void: _rejection = message)
 	if not _check_tailscale_peers() or not _check_build_rules():
 		return
-	if not _start_host("TLS playtest", "friends only"):
+	if not _start_host("TLS playtest", "friends only", 0):
 		return
 	var waiting_screen = host._lan_screen
 	var waiting_ready: Button = waiting_screen._ready_button
@@ -77,8 +77,9 @@ func run() -> void:
 			return
 	if not await wait_for(func() -> bool: return guest.lan.lobbies.has(ip_address), "Guest could not discover the TLS lobby."):
 		return
-	if not guest.lan.lobbies[ip_address].locked:
-		fail("Guest should see the lock status.")
+	var listing: Dictionary = guest.lan.lobbies[ip_address]
+	if not listing.locked or listing.league != 0 or listing.host != "Host":
+		fail("Guest should see the lock status, league cap, and host.")
 		return
 	guest.lan._trust.set_value("lan", ip_address, "old certificate fingerprint")
 	guest.lan.join(ip_address, "Guest", "friends only")
@@ -97,7 +98,7 @@ func run() -> void:
 		guest.lan.find_lobby(ip_address)
 	if not await wait_for(func() -> bool: return guest.lan.lobbies.has(ip_address), "The locked lobby should remain visible."):
 		return
-	guest.lan.join(ip_address, "Guest", "friends only")
+	_join_from_row("TLS playtest", "friends only")
 	if not await wait_for(func() -> bool: return guest.lan.state.has("seat"), "Guest should join with the right password."):
 		return
 	var socket = guest.lan._socket
@@ -106,20 +107,34 @@ func run() -> void:
 	if (host.lan.state.phase != Match.Phase.SETUP or guest.lan.state.phase != Match.Phase.SETUP
 			or host.lan.state.seconds != guest.lan.state.seconds
 			or waiting_ready != waiting_screen._ready_button or waiting_ready.disabled or not waiting_screen._spin.Attack.editable
-			or not guest._lan_screen._spin.Attack.editable or waiting_screen._players.text != "Guest joined"):
+			or not guest._lan_screen._spin.Attack.editable or not _has_toast(host, "Guest joined the lobby.")
+			or host.lan.rules.level_cap != int(host.lan.rules.data.rules.arena_caps[0])
+			or guest.lan.rules.level_cap != host.lan.rules.level_cap
+			or guest.lan.rules.budget() != host.lan.rules.budget()):
 		fail("A successful join should unlock both forms on a shared countdown and tell the host who joined.")
 		return
 	var initial_build: Dictionary = guest.lan.state.build.duplicate(true)
 	var invalid := initial_build.duplicate(true)
 	invalid.stats.Attack += 1
 	guest.lan.send({"type": "ready", "match": guest.lan.state.match, "build": invalid})
-	if not await wait_for(func() -> bool: return _rejection == "Spend all 240 attribute points.", "Server did not reject the submitted over-budget build."):
+	var budget_error := "Spend all %d attribute points." % guest.lan.rules.budget()
+	if not await wait_for(func() -> bool: return _rejection == budget_error, "Server did not reject the submitted over-budget build."):
+		return
+	if not _has_toast(guest, budget_error):
+		fail("Build errors should appear in a toast.")
 		return
 	var changed: Dictionary = guest.lan.rules.preset("mage")
 	guest._lan_screen._apply_preset("mage")
 	guest._lan_screen._send_build("ready")
+	if not await wait_for(func() -> bool: return _has_toast(host, "Guest is ready."), "Host should see the guest's ready toast."):
+		return
+	if not await wait_for(func() -> bool: return not _has_toast(host, "Guest is ready."), "Ready toasts should dismiss automatically."):
+		return
 	host._lan_screen._send_build("ready")
 	if not await _check_toss(true):
+		return
+	if not _has_toast(guest, "Host is ready."):
+		fail("The last player's Ready notice should carry into the coin toss.")
 		return
 	var first_arena: int = host.fight.stage.arena
 	if not Match.Data.STATS.all(func(stat: String) -> bool: return guest.fight.bout.fighters[1].stats[stat] == changed.stats[stat]):
@@ -167,7 +182,7 @@ func run() -> void:
 	if guest.lan._socket != socket:
 		fail("Rematch replaced the TLS connection.")
 		return
-	if guest.lan.state.match == match_id or guest.lan.state.ready.has(true):
+	if guest.lan.state.match == match_id or guest.lan.state.ready.has(true) or guest.lan.state.league != 0:
 		fail("Rematch reused the previous match ID or Ready state.")
 		return
 	guest._lan_screen._apply_preset("guard")
@@ -188,7 +203,7 @@ func run() -> void:
 	guest.lan.leave_lobby()
 	if not await wait_for(func() -> bool: return host.lan.state.is_empty(), "Leaving the duel should close the host session."):
 		return
-	if not _start_host("Open playtest", ""):
+	if not _start_host("Open playtest", "", host.lan.rules.data.arenas.size() - 1):
 		return
 	if not test_address.is_empty():
 		guest.lan.find_lobby(ip_address)
@@ -201,7 +216,7 @@ func run() -> void:
 	if guest.lan.lobbies[ip_address].locked:
 		fail("The open lobby should not advertise a password.")
 		return
-	guest.lan.join(ip_address, "Guest", "")
+	_join_from_row("Open playtest")
 	if not await wait_for(func() -> bool: return guest.lan.state.has("seat"), "Guest should join the open lobby without a password."):
 		return
 	host.queue_free()
@@ -245,9 +260,9 @@ func _check_toss(go_first: bool) -> bool:
 		return fail("Both clients should grant the opening turn to the chosen player.")
 	return true
 
-func _start_host(title: String, password: String) -> bool:
+func _start_host(title: String, password: String, league: int) -> bool:
 	if ip_address == "127.0.0.1":
-		host.lan.host(title, "Host", password, ip_address)
+		host.lan.host(title, "Host", password, ip_address, league)
 		if host.lan.host_addresses != PackedStringArray([ip_address]):
 			return fail("Host did not bind the loopback address.")
 	else:
@@ -255,10 +270,26 @@ func _start_host(title: String, password: String) -> bool:
 		screen.player_name = "Host"
 		screen._title_field.text = title
 		screen._host_password.text = password
+		screen._league_field.select(league)
 		screen._host()
 		if host.lan.host_addresses != Session.available_host_addresses() or ip_address not in host.lan.host_addresses:
 			return fail("Host did not bind all eligible network addresses.")
 	return true
+
+func _join_from_row(title: String, password: String = "") -> void:
+	var screen = guest._lan_screen
+	screen.player_name = "Guest"
+	for button: Button in screen._lobby_list.find_children("*", "Button", true, false):
+		if button.accessibility_name == "Join " + title:
+			button.pressed.emit()
+			if screen._password_row.visible:
+				screen._join_password.text = password
+				screen._join_password.text_submitted.emit(password)
+			return
+
+func _has_toast(client: Control, message: String) -> bool:
+	return client._lan_screen._toasts.find_children("*", "Label", true, false).any(
+		func(label: Label) -> bool: return label.text == message)
 
 func _check_tailscale_peers() -> bool:
 	var status := {"BackendState": "Running", "Peer": {
@@ -273,6 +304,17 @@ func _check_tailscale_peers() -> bool:
 	return true
 
 func _check_build_rules() -> bool:
+	var data: Match.Data = host.lan.rules.data
+	for league in data.arenas.size():
+		var capped := Match.new(data, league)
+		for style in ["weapon", "guard", "mage", "hybrid"]:
+			if not capped.build_error(capped.preset(style)).is_empty():
+				return fail("Every preset should be legal in every league.")
+	var amber := Match.new(data, 0)
+	var restricted := amber.preset("mage")
+	restricted.gear.spells = ["pocket_anvil"]
+	if amber.build_error(restricted).is_empty():
+		return fail("An Amber Ring lobby should reject higher-tier spells.")
 	var rules := Match.new(host.lan.rules.data)
 	var valid := rules.preset("hybrid")
 	var illegal_armor := valid.duplicate(true)

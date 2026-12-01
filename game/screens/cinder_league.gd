@@ -2516,6 +2516,7 @@ func _lan_updated(state: Dictionary) -> void:
 		match int(state.phase):
 			VersusMatch.Phase.TOSS:
 				_lan_overlay.update_toss(int(state.seconds))
+				_lan_screen.notify_opponent_ready(state)
 			VersusMatch.Phase.FIGHT:
 				_lan_overlay.hide()
 				_lan_status.text = "Your turn" if not state.token.is_empty() else "Opponent’s turn"
@@ -2531,8 +2532,7 @@ func _lan_updated(state: Dictionary) -> void:
 func _lan_problem(message: String) -> void:
 	if _lan_battle and is_instance_valid(fight):
 		fight.reject_versus_turn()
-		_lan_status.text = message
-	elif current_screen == "multiplayer" and is_instance_valid(_lan_screen):
+	if (_lan_battle or current_screen == "multiplayer") and is_instance_valid(_lan_screen):
 		_lan_screen.show_error(message)
 
 func _lan_left(message: String) -> void:

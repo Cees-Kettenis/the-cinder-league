@@ -3,7 +3,7 @@ extends RefCounted
 
 const Data = preload("res://game/catalog/data.gd")
 const Duel = preload("res://game/combat/duel.gd")
-const VERSION := 3
+const VERSION := 4
 const BUILD_TIME := 120_000
 const TOSS_TIME := 30_000
 const REMATCH_TIME := 30_000
@@ -11,6 +11,9 @@ const REMATCH_TIME := 30_000
 enum Phase { LOBBY, SETUP, TOSS, FIGHT, RESULT, CLOSED }
 
 var data: Data
+var league: int
+var level_cap: int:
+	get: return int(data.rules.arena_caps[league])
 var phase := Phase.LOBBY
 var names: Array[String] = ["", ""]
 var builds: Array[Dictionary] = [{}, {}]
@@ -27,16 +30,17 @@ var compatibility: String
 var _crypto := Crypto.new()
 var _loaded: Array[bool] = [false, false]
 
-func _init(catalog: Data) -> void:
+func _init(catalog: Data, league_index: int = -1) -> void:
 	data = catalog
+	league = data.arenas.size() - 1 if league_index == -1 else league_index
 	compatibility = (str(VERSION) + ":" + Engine.get_version_info().string + ":" + JSON.stringify(data.profile)).sha256_text()
 
 func budget() -> int:
-	return int(data.rules.starting_points + (data.max_level() - 1) * data.rules.points_per_level)
+	return int(data.rules.starting_points + (level_cap - 1) * data.rules.points_per_level)
 
 func preset(style: String) -> Dictionary:
 	var stats := data.build_stats(style, budget())
-	return {"stats": stats, "gear": data.eligible_loadout(data.max_level(), stats, style)}
+	return {"stats": stats, "gear": data.eligible_loadout(level_cap, stats, style)}
 
 func open_lobby(host_name: String) -> void:
 	names[0] = host_name
@@ -85,7 +89,7 @@ func build_error(build: Variant) -> String:
 	if total != 0:
 		return "Spend all %d attribute points." % budget()
 	var gear: Dictionary = build.gear
-	var player := {"level": data.max_level(), "stats": stats}
+	var player := {"level": level_cap, "stats": stats}
 	if gear.size() != 4 or not _eligible(gear.get("weapon"), "weapon", player):
 		return "Choose an eligible weapon."
 	var armor: Variant = gear.get("armor")
@@ -109,7 +113,7 @@ func build_error(build: Variant) -> String:
 
 func snapshot(seat: int, now: int) -> Dictionary:
 	return {"phase": phase, "names": names.duplicate(), "ready": ready.duplicate(), "votes": votes.duplicate(),
-		"seat": seat, "match": match_id, "build": builds[seat].duplicate(true),
+		"seat": seat, "match": match_id, "league": league, "build": builds[seat].duplicate(true),
 		"seconds": ceili(maxf(0, deadline - now) / 1000.0), "winner": bout.winner if bout != null else -2,
 		"token": turn_token if phase == Phase.FIGHT and bout.active == seat else "", "first": first_side,
 		"turn": bout.turn if bout != null else 0}

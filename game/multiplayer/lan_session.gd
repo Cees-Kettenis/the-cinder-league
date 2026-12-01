@@ -130,9 +130,12 @@ func _query_lobby(address: String) -> void:
 	if _discovery.set_dest_address(address, DISCOVERY_PORT) == OK:
 		_discovery.put_packet(DISCOVER.to_utf8_buffer())
 
-func host(title: String, name: String, password: String, address: String = "") -> void:
+func host(title: String, name: String, password: String, address: String = "", league: int = -1) -> void:
 	if rules == null or not Match.short_text(title, 36) or not Match.short_text(name, 24) or password.length() > 64:
 		problem.emit("Enter a lobby name and player name.")
+		return
+	if league != -1 and not Match.whole(league, 0, rules.data.arenas.size() - 1):
+		problem.emit("Choose a league cap.")
 		return
 	var addresses := available_host_addresses() if address.is_empty() else PackedStringArray()
 	if not address.is_empty() and _local_address(address) and address in IP.get_local_addresses():
@@ -175,7 +178,8 @@ func host(title: String, name: String, password: String, address: String = "") -
 	_lobby_name = title
 	_salt = Crypto.new().generate_random_bytes(32)
 	_password_digest = _digest(password) if not password.is_empty() else PackedByteArray()
-	_host = Match.new(rules.data)
+	rules = Match.new(rules.data, league)
+	_host = rules
 	_host.open_lobby(name)
 	set_process(true)
 	_publish(Time.get_ticks_msec())
@@ -206,8 +210,9 @@ func join(address: String, name: String, password: String) -> void:
 	_tailscale.stop()
 	_show_search(0)
 	_socket = peer
+	rules = Match.new(rules.data, int(lobby.league))
 	_join_until = Time.get_ticks_msec() + CONNECTION_TIME
-	_join_proof = {"type": "join", "name": name, "password": password, "version": rules.compatibility}
+	_join_proof = {"type": "join", "name": name, "password": password, "version": rules.compatibility, "league": rules.league}
 	set_process(true)
 
 func send(command: Dictionary) -> void:
@@ -255,7 +260,9 @@ func _reset() -> void:
 	_attempts.clear()
 	_attempt_window = 0
 	_guest = 0
-	_host = null
+	if _host != null:
+		rules = Match.new(rules.data)
+		_host = null
 	_password_digest.clear()
 	_salt.clear()
 	_join_proof.clear()
@@ -441,10 +448,12 @@ func _poll_probes(now: int) -> void:
 			_send(peer, SERVER, {"type": "info"})
 		if peer.get_available_packet_count() > 0:
 			var reply := _receive(peer)
-			if (reply.size() == 4 and reply.get("type") == "info" and Match.short_text(reply.get("name"), 36)
+			if (reply.size() == 6 and reply.get("type") == "info" and Match.short_text(reply.get("name"), 36)
+					and Match.short_text(reply.get("host"), 24) and Match.whole(reply.get("league"), 0, rules.data.arenas.size() - 1)
 					and reply.get("locked") is bool and reply.get("open") is bool):
 				if reply.open:
-					lobbies[address] = {"name": reply.name, "locked": reply.locked, "cert": probe.cert, "seen": now}
+					lobbies[address] = {"name": reply.name, "host": reply.host, "league": int(reply.league),
+						"locked": reply.locked, "cert": probe.cert, "seen": now}
 				else:
 					lobbies.erase(address)
 				lobbies_changed.emit()
@@ -525,9 +534,10 @@ func _poll_listener(listener: WebSocketMultiplayerPeer, host_ip: String, now: in
 
 func _admit(listener: WebSocketMultiplayerPeer, id: int, key: String, command: Dictionary) -> void:
 	if command.size() == 1 and command.get("type") == "info":
-		_send(listener, id, {"type": "info", "name": _lobby_name, "locked": not _password_digest.is_empty(), "open": _guest == 0})
+		_send(listener, id, {"type": "info", "name": _lobby_name, "host": _host.names[0], "league": _host.league,
+			"locked": not _password_digest.is_empty(), "open": _guest == 0})
 		return
-	if (command.get("type") != "join" or command.size() != 4 or not Match.short_text(command.get("name"), 24)
+	if (command.get("type") != "join" or command.size() != 5 or not Match.short_text(command.get("name"), 24)
 			or not command.get("password") is String or command.password.length() > 64):
 		listener.disconnect_peer(id)
 		return
@@ -540,6 +550,8 @@ func _admit(listener: WebSocketMultiplayerPeer, id: int, key: String, command: D
 		message = "This lobby is full."
 	elif command.get("version") != rules.compatibility:
 		message = "This lobby uses different game rules or a different version."
+	elif not Match.whole(command.get("league"), _host.league, _host.league):
+		message = "The league cap changed. Refresh the lobby list and try again."
 	else:
 		if not _password_digest.is_empty() and not Crypto.new().constant_time_compare(_password_digest, _digest(command.password)):
 			_attempts[address] = attempts + 1
@@ -615,7 +627,8 @@ func _poll_guest(now: int) -> void:
 			return
 
 func _valid_state(value: Variant) -> bool:
-	if not value is Dictionary or value.size() != 12 or value.get("seat") != 1:
+	if (not value is Dictionary or value.size() != 13 or value.get("seat") != 1
+			or not Match.whole(value.get("league"), rules.league, rules.league)):
 		return false
 	if (not Match.whole(value.get("phase"), Match.Phase.SETUP, Match.Phase.RESULT)
 			or not Match.whole(value.get("seconds"), 0, 120) or not Match.whole(value.get("winner"), -2, 1)
