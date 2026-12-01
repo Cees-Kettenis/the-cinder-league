@@ -31,36 +31,51 @@ Campaign playthroughs and seeded balance checks are the current baseline. Around
 
 ## Multiplayer
 
-### Local versus
+### Where players can join
 
-Make versus available from the title screen. Give both players the same stat budget and access to the campaign gear pool, with the same gear requirements and supply limits. The current cap is level 24 and the full campaign stat budget is 240 points. Use those as the starting values for testing versus.
+Use one **Multiplayer** menu in both modes. The lobby browser, **Host** and **Join** buttons, build setup, fight, and rematch screens are shared.
 
-Let both players review their builds, take turns on one computer, and rematch with the same builds or return to setup. Decide whether builds are visible during setup and how to pick the first player. Show whose turn it is and the result of the previous action. Reset health, armor, stamina, spells, and potions on rematch. Test draws, identical builds, extreme stat spreads, and invalid allocations.
+| Launch | Lobby browser | Match connection |
+| --- | --- | --- |
+| Godot editor or standalone game | Lobbies on the local network. Show the host’s LAN address alongside the lobby name. | Secure WebSockets over TLS to the host’s computer. Works without an internet connection. |
+| Steam launch with Steamworks available for this game’s App ID | Steam lobbies worldwide. Show the host’s Steam name. | Authenticated peer-to-peer connection through Steam Datagram Relay. |
 
-### Network versus
+Use the launch context and successful Steamworks initialization to select the Steam path. If Steam is unavailable, the LAN path is available in the same menu. Steam provides discovery and relay. The host’s game runs the fight in both modes. These are casual matches, and fair play still depends on the host running the game’s rules. [Steamworks initialization](https://partner.steamgames.com/doc/api/steam_api#SteamAPI_Init) · [Worldwide lobby search](https://partner.steamgames.com/doc/api/ISteamMatchmaking#ELobbyDistanceFilter) · [Steam Datagram Relay](https://partner.steamgames.com/doc/features/multiplayer/steamdatagramrelay)
 
-Run one match server inside the host’s game. The host’s UI submits requests locally, and the guest submits them over the network. Both paths use the same match rules and validation.
+### From lobby to rematch
 
-Use the same lobby browser, **Host** and **Join** buttons, setup screen, fight screen, and rematch controls in either mode. Standalone and editor launches discover and host lobbies on the local network. A Steam launch with Steamworks initialized for the game’s App ID can discover lobbies worldwide and use Steam Datagram Relay. Build and test encrypted LAN first so multiplayer works without Steam or an external service.
+1. **Host.** Enter a lobby name and choose **Open** or **Password-protected**. Both types appear in the browser with a lock indicator and availability. An open lobby accepts any eligible player in range of its discovery mode. The host occupies the first seat.
+2. **Join.** Select a lobby and press **Join**. A locked lobby asks for a password. The host checks compatibility, credentials when required, and seat availability over the secure connection before assigning the second seat. Once both seats are filled, the host can start.
+3. **Get ready.** Once both setup screens are ready, the server starts a shared two-minute countdown. Each player gets a level-24 gladiator, a 240-point budget, and the same eligible equipment pool. Start with a valid preset. Each player can reallocate all points and change their weapon, armor, spells, and potion. Show each player their own draft and the other player’s Ready status. Reveal the locked builds at the fight screen.
+4. **Lock builds.** The server keeps each player’s most recent valid draft. **Ready** validates and locks that draft. When both lock, or when the timer runs out, validate both builds again and start the duel. At timeout, use the last valid draft or the starting preset for each player.
+5. **Fight.** Play one duel under tournament rules, including knockouts, ring-outs, and fresh supplies. Randomize who goes first in the first duel and alternate on rematches. An exact tie at the turn limit is a draw. Show whose turn it is and what the last action did. Use separate versus gladiators with no campaign XP, rewards, or losses.
+6. **Rematch or leave.** After a result, both players can vote to rematch. Two yes votes keep the connection open and return to the lobby with **Start** available for another two-minute setup. Ready status resets and either player can redo their entire build. Each rematch uses a new match ID, fresh combat resources, and fresh turn tokens. A decline, disconnect, or expired vote closes the session and returns both players to the lobby browser with a clear status.
 
-#### Match flow
+### LAN encryption and lobby access
 
-1. The host creates a two-player lobby. Once both players are connected and game versions match, the host starts setup.
-2. Both players get two minutes to allocate 240 points and equip a level-24 gladiator. Start each player with a valid preset. **Ready** locks a build. Start when both lock or when time expires, using each player’s last valid build.
-3. Play one duel under tournament rules using separate versus gladiators. Randomize who goes first in the first duel and alternate on rematches. An exact tie at the turn limit is a draw.
-4. Two rematch votes return to the lobby for another setup round. A decline, disconnect, or vote timeout closes the session and returns the players to the lobby browser.
+- Generate a host key and self-signed certificate per installation. Keep the private key on the host’s machine. Godot handles the TLS handshake and derives traffic keys per connection. [Godot Crypto](https://docs.godotengine.org/en/stable/classes/class_crypto.html) · [Godot TLS options](https://docs.godotengine.org/en/stable/classes/class_tlsoptions.html)
+- Keep public LAN discovery limited to connection metadata, including the host’s local endpoint and public certificate. This is the cleartext discovery step. Use the source address of the announcement and restrict discovery and hosting to the local network. Fetch the lobby name, lock status, and seat count over TLS. Treat a new listing as unverified until the player chooses to join it. Apply size and frequency limits to discovery as well as connected traffic.
+- **Join** for an open lobby, or **Submit** for a password-protected one, is the first-use trust decision. Use the selected listing’s certificate as the trust anchor for TLS and remember it after a successful handshake. The guest gets no separate certificate prompt. For a known host, silently compare the saved identity before connecting. If it changes, stop the connection and show an error. A first-time join trusts the LAN lobby the player selected, which fits the friends-on-LAN use case. [Godot secure WebSockets](https://docs.godotengine.org/en/stable/classes/class_websocketmultiplayerpeer.html)
+- Send lobby passwords only after the secure channel is established. Check passwords on the host, keep them out of listings and logs, and limit failed attempts. Count a guest as joined only after the password, game compatibility, and seat checks succeed. Check them in one server operation so competing joins cannot claim the same seat.
+- Use Steam’s authenticated peer identity and encrypted relay for Steam matches. Use minimal Steam lobby metadata for browsing. Keep seat requests, passwords, builds, votes, and turns on the authenticated game connection. If the connection cannot be authenticated and encrypted, joining fails.
 
-#### Connection and command validation
+### What the match server owns
 
-- Require verified TLS for every LAN match connection. The host keeps the private key. Share its certificate fingerprint and a one-time seat token through a private invite. Verify the fingerprint before sending the token. LAN discovery advertises only lobby details and connection information. Require an authenticated Steam identity and encrypted relay connection on the Steam path.
-- Accept only the match requests the game needs, such as joining, submitting a build, marking ready, taking a turn, voting for a rematch, and leaving. Define the permitted fields and value limits for each request. Decode them as data and route each accepted message to a fixed handler.
-- Get the sender’s seat from the authenticated connection. Check that each request belongs to the current duel and phase. Validate builds against the shared stat budget and local equipment catalog. The host calculates damage, costs, and outcomes from its own combat state.
-- Issue a fresh, single-use turn token to the active seat. Accept a move only from that seat with the current token and only if the existing duel rules allow it. Validate the move, apply it, and advance the turn as one server operation. A rejected request leaves the token, turn, health, armor, stamina, and random state intact.
-- Rate-limit requests, cap message sizes, and reject unknown, malformed, duplicate, and out-of-order requests before they can alter match state.
+Run the match server inside the host’s game. The host’s UI sends requests locally and the guest sends them over the network. Both use the same validation and combat code. Keep the lobby and duel protocol independent of the LAN and Steam transports so the same flow can run in Godot tests and accept either connection.
 
-Test a fight and rematch on two LAN machines with Steam closed. Verify that a certificate mismatch or reused invite cannot join, and that unknown actions, invalid builds, wrong-seat requests, and duplicate turns leave the duel intact. Check disconnects during setup, combat, and rematch. For Steam, repeat the flow across separate networks and verify that both players see the same turns and result across the supported desktop platforms.
+- **Requests.** Accept a fixed set of message types, including join, start, submit build, ready, take turn, rematch vote, and leave. Each type has fixed fields, size limits, and a handler. Decode messages as plain data. Check the sender’s seat from the connection, match or lobby ID, phase, and ordering. A request cannot select a function to run or provide its own seat or combat result. Both clients also validate the type, fields, and ordering of messages they receive.
+- **Builds.** Require exactly 240 whole, nonnegative points across the seven known attributes. Resolve submitted weapon, armor, spell, and potion IDs using the match’s equipment catalog. Check each item’s category, slot, level and stat requirements, spell capacity and uniqueness, and the one-potion limit. The server derives level, health, armor, stamina, damage, and charges from the validated build. Compare protocol and rules versions before starting setup. Validate on submission and Ready, and revalidate both locked builds at the start of every duel, including rematches.
+- **Turns.** Issue a fresh single-use token only to the active seat. A turn request supplies the current match ID, token, and requested action. Verify that it is the sender’s turn and that the action is legal for the current range, stamina, available charges, and status. Validate, resolve, consume the token, and advance the turn in one operation. Rejected requests leave the turn, resources, and random state intact. Send the authoritative result to both clients for the existing animations and HUD.
+- **Lifecycle.** The server owns the setup deadline, Ready locks, results, and rematch votes. Rate-limit requests and cap pending connections, message sizes, and queues. Close the session on disconnect or leave, release the host listener and lobby listing, and discard the match state. A delayed request from an earlier duel cannot affect its rematch.
 
-Submit two attacks for the same turn and verify that at most one resolves. Send the duplicate again after that fighter’s next turn begins and after a rematch starts. Only a legal action with the current duel and turn token can advance the fight.
+Reuse the [catalog](../game/catalog/data.gd), [duel rules](../game/combat/duel.gd), and the [fight screen’s presentation](../game/combat/fight_screen.gd). Move campaign-specific turn selection and save writes behind the campaign flow so the versus screen can render the same battle without using campaign saves. Keep same-machine versus on the roadmap using the same server and setup rules.
+
+### Implementation and verification
+
+1. **Match server and protocol tests.** Implement the match phases, validation, deadlines, authoritative turns, and rematch flow. Exercise two clients locally in Godot. Cover exact-budget builds, equipment in the wrong slot, spells the fighter cannot prepare, locked-build edits, two competing join requests, and invalid requests in each phase.
+2. **LAN vertical slice.** Add the shared lobby screens and secure LAN connection. Test with Steam closed from two Godot instances, then two machines on the same network. Verify open and locked lobbies, bad passwords, the automatic first join, refusal when a known certificate changes, and rejection of a plaintext connection. Play a full fight and rematch with both players changing builds. Check that both see the same turns, resources, and result.
+3. **Regression and disconnect checks.** Submit two attacks for the same turn, then replay the duplicate on the player’s next turn and after a rematch. Only the original valid action may resolve. Check wrong-seat and out-of-phase requests, forged combat fields, and malformed messages in either direction. Check disconnects during setup, combat, and rematch. Re-run campaign saves, resumed bouts, and the simulator to check the shared combat changes.
+4. **Optional Steam integration.** Once Steamworks access and a game App ID are available, plug Steam discovery and relay into the same match server and UI. Test with two Steam accounts on different networks, including open and locked lobbies, rematches, and lost connections. Verify Linux, Windows, and macOS pairings for the supported Steam release.
 
 ## Ideas for later
 
