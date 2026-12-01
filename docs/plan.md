@@ -54,10 +54,13 @@ Use the same lobby browser, **Host** and **Join** buttons, setup screen, fight s
 
 - Require verified TLS for every LAN match connection. The host keeps the private key. Share its certificate fingerprint and a one-time seat token through a private invite. Verify the fingerprint before sending the token. LAN discovery advertises only lobby details and connection information. Require an authenticated Steam identity and encrypted relay connection on the Steam path.
 - Accept only the match requests the game needs, such as joining, submitting a build, marking ready, taking a turn, voting for a rematch, and leaving. Define the permitted fields and value limits for each request. Decode them as data and route each accepted message to a fixed handler.
-- Bind the authenticated connection to a seat. Before applying a request, check the match ID, phase, sender, and sequence. Validate builds against the shared stat budget and local equipment catalog. For a turn, accept only an action the fighter can take under the existing duel rules, including range, resources, and remaining uses. The host calculates damage, costs, and outcomes.
+- Get the sender’s seat from the authenticated connection. Check that each request belongs to the current duel and phase. Validate builds against the shared stat budget and local equipment catalog. The host calculates damage, costs, and outcomes from its own combat state.
+- Issue a fresh, single-use turn token to the active seat. Accept a move only from that seat with the current token and only if the existing duel rules allow it. Validate the move, apply it, and advance the turn as one server operation. A rejected request leaves the token, turn, health, armor, stamina, and random state intact.
 - Rate-limit requests, cap message sizes, and reject unknown, malformed, duplicate, and out-of-order requests before they can alter match state.
 
 Test a fight and rematch on two LAN machines with Steam closed. Verify that a certificate mismatch or reused invite cannot join, and that unknown actions, invalid builds, wrong-seat requests, and duplicate turns leave the duel intact. Check disconnects during setup, combat, and rematch. For Steam, repeat the flow across separate networks and verify that both players see the same turns and result across the supported desktop platforms.
+
+Submit two attacks for the same turn and verify that at most one resolves. Send the duplicate again after that fighter’s next turn begins and after a rematch starts. Only a legal action with the current duel and turn token can advance the fight.
 
 ## Ideas for later
 
