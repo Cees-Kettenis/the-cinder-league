@@ -22,6 +22,7 @@ const ResultCoinStack = preload("res://game/screens/arena/result_coin_stack.gd")
 const Symbol = preload("res://game/screens/ui_symbol.gd")
 const TITLE_LOGO = preload("res://game/screens/title/league-logo.webp")
 const TITLE_THEME = preload("res://game/audio/music/title-theme.ogg")
+const TITLE_ANNOUNCER = preload("res://game/audio/sfx/ui/title-announcer.ogg")
 const TOWN_THEME = preload("res://game/audio/music/town-theme.ogg")
 const SHOP_THEMES := {
 	"spell": preload("res://game/audio/music/magic-shop.ogg"),
@@ -122,6 +123,8 @@ var title_art: TextureRect
 var music_player := AudioStreamPlayer.new()
 var fading_music := AudioStreamPlayer.new()
 var music_transition: Tween
+var _title_announcer := AudioStreamPlayer.new()
+var _title_intro_started := false
 var _champion_entrance: AudioStream
 var _champion_entrance_key := ""
 var _heard_champion_entrances: Dictionary = {}
@@ -223,6 +226,10 @@ func _ready() -> void:
 	fading_music.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(music_player)
 	add_child(fading_music)
+	_title_announcer.process_mode = Node.PROCESS_MODE_ALWAYS
+	_title_announcer.stream = TITLE_ANNOUNCER
+	_title_announcer.volume_db = -5.0
+	add_child(_title_announcer)
 	music_player.finished.connect(_music_finished.bind(music_player))
 	fading_music.finished.connect(_music_finished.bind(fading_music))
 	if get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]:
@@ -1033,6 +1040,8 @@ func _sync_audio() -> void:
 		return
 	sound.set_crowd(current_screen == "battle")
 	var wanted := _music_for_screen()
+	if wanted != TITLE_THEME and _title_announcer.playing:
+		_title_announcer.stop()
 	if wanted != _champion_entrance and _heard_champion_entrances.has(_champion_entrance_key):
 		_champion_entrance = null
 	if music_player.stream == wanted:
@@ -1049,7 +1058,15 @@ func _sync_audio() -> void:
 		incoming.stop()
 		incoming.stream = wanted
 		incoming.volume_linear = 0.0
-	if wanted != null and not incoming.playing:
+	if wanted == TITLE_THEME:
+		if not _title_intro_started:
+			# The one-shot includes its lead-in silence, so both tracks start on the same mix frame.
+			incoming.play()
+			_title_announcer.play()
+			_title_intro_started = true
+		elif not incoming.playing or incoming.get_playback_position() < TITLE_THEME.loop_offset:
+			incoming.play(TITLE_THEME.loop_offset)
+	elif wanted != null and not incoming.playing:
 		incoming.play(fight.music_start(wanted) if current_screen == "battle" else 0.0)
 		if wanted == _champion_entrance:
 			_heard_champion_entrances[_champion_entrance_key] = true
@@ -1072,6 +1089,7 @@ func _quit_game() -> void:
 		music_transition.kill()
 	music_player.stop()
 	fading_music.stop()
+	_title_announcer.stop()
 	sound.stop()
 	# The mixer releases the looping stream after playback stops.
 	await get_tree().create_timer(.30).timeout
