@@ -24,6 +24,7 @@ var _locked := false
 var _input_blocked := false
 var _shortcut_actions: Dictionary[int, String] = {}
 var _champion: Dictionary = {}
+var _boss_music_path := ""
 var _resume_champion_music := false
 var local_side := 0
 var _versus_queue: Array[Dictionary] = []
@@ -41,12 +42,14 @@ func configure(campaign: Campaign, duel: Duel, snapshot: Dictionary, sound: Fole
 	combat_stage.bout_items = snapshot.equipment
 	if snapshot.get("tournament", false):
 		_champion = Content.champion(combat_stage.arena, bout.fighters[1].name)
+	_boss_music_path = _champion.get("music", "")
 	_resume_champion_music = not _champion.is_empty() and not bout.history.is_empty()
 	combat_stage.set_rival(bout.fighters[1], int(_campaign.state.get("level", 1)), _champion)
 
 func configure_versus(data: RefCounted, duel: Duel, seat: int, arena: int, sound: Foley) -> void:
 	local_side = seat
 	_configure_stage(data, duel, arena, sound)
+	_boss_music_path = Content.champion_music(arena)
 	_versus_waiting = true
 	_locked = true
 	var combat_stage: Stage = $CombatStage
@@ -111,7 +114,9 @@ func play_shortcut(code: int) -> bool:
 	return true
 
 func music() -> AudioStream:
-	var path: String = _champion.get("music", Content.arena(stage.arena).get("music", ""))
+	var path := _boss_music_path
+	if path.is_empty():
+		path = Content.arena(stage.arena).get("music", "")
 	return load(path) if not path.is_empty() else null
 
 func music_start(track: AudioStream) -> float:

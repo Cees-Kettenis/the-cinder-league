@@ -2,6 +2,7 @@ extends SceneTree
 ## Exercise the same title-screen flow and TLS transport used by two desktop players.
 
 const Game = preload("res://game/screens/cinder_league.tscn")
+const Content = preload("res://game/catalog/content_catalog.gd")
 const Match = preload("res://game/multiplayer/versus_match.gd")
 const Session = preload("res://game/multiplayer/lan_session.gd")
 const TailscalePeers = preload("res://game/multiplayer/tailscale_peers.gd")
@@ -43,12 +44,25 @@ func run() -> void:
 	guest.sound.enabled = false
 	host._show_multiplayer()
 	guest._show_multiplayer()
+	var lobby_music: AudioStreamOggVorbis = host._music_for_screen()
+	if lobby_music == null or not lobby_music.resource_path.ends_with("/multiplayer-theme.ogg") or not lobby_music.loop:
+		fail("Opening Multiplayer should play the looping lobby theme.")
+		return
 	guest.lan.left.connect(func(message: String) -> void: _failure = message)
 	guest.lan.problem.connect(func(message: String) -> void: _rejection = message)
 	if not _check_tailscale_peers() or not _check_build_rules():
 		return
 	if not _start_host("TLS playtest", "friends only", 0):
 		return
+	var setup_music: AudioStreamOggVorbis = host._music_for_screen()
+	if setup_music == null or not setup_music.resource_path.ends_with("/multiplayer-setup.ogg") or not setup_music.loop:
+		fail("The waiting setup screen should play its own looping theme.")
+		return
+	for arena in host.lan.rules.data.arenas.size():
+		var theme := Content.champion_music(arena)
+		if not theme.ends_with("/champion/fight.ogg") or not ResourceLoader.exists(theme):
+			fail("Every arena should supply a boss track.")
+			return
 	var waiting_screen = host._lan_screen
 	var waiting_ready: Button = waiting_screen._ready_button
 	if (waiting_screen._players.text != "Waiting for an opponent" or not waiting_screen._host_ip.visible
@@ -103,6 +117,9 @@ func run() -> void:
 		return
 	var socket = guest.lan._socket
 	if not await wait_for(func() -> bool: return guest.lan.state.get("seconds", 0) > 0, "Both setup screens should acknowledge loading."):
+		return
+	if guest._music_for_screen() != setup_music:
+		fail("Joining should switch the guest to the setup theme.")
 		return
 	if (host.lan.state.phase != Match.Phase.SETUP or guest.lan.state.phase != Match.Phase.SETUP
 			or host.lan.state.seconds != guest.lan.state.seconds
@@ -182,6 +199,9 @@ func run() -> void:
 	if guest.lan._socket != socket:
 		fail("Rematch replaced the TLS connection.")
 		return
+	if host._music_for_screen() != setup_music or guest._music_for_screen() != setup_music:
+		fail("A rematch should return both players to the setup theme.")
+		return
 	if guest.lan.state.match == match_id or guest.lan.state.ready.has(true) or guest.lan.state.league != 0:
 		fail("Rematch reused the previous match ID or Ready state.")
 		return
@@ -202,6 +222,9 @@ func run() -> void:
 		return
 	guest.lan.leave_lobby()
 	if not await wait_for(func() -> bool: return host.lan.state.is_empty(), "Leaving the duel should close the host session."):
+		return
+	if host._music_for_screen() != lobby_music or guest._music_for_screen() != lobby_music:
+		fail("Leaving the duel should restore the lobby music.")
 		return
 	if not _start_host("Open playtest", "", host.lan.rules.data.arenas.size() - 1):
 		return
@@ -237,6 +260,9 @@ func _check_toss(go_first: bool) -> bool:
 		return guest.lan.state.phase == Match.Phase.TOSS and guest._lan_overlay._toss_revealed and host._lan_overlay._toss_revealed,
 		"Both players should see the coin toss."):
 		return false
+	var boss_music := Content.champion_music(host.fight.stage.arena)
+	if (host._music_for_screen().resource_path != boss_music or guest._music_for_screen().resource_path != boss_music):
+		return fail("Both players should hear the chosen arena's boss track as soon as the coin toss starts.")
 	var winner: int = host.lan._host.toss_winner
 	var chosen := host if winner == 0 else guest
 	var other := guest if winner == 0 else host
