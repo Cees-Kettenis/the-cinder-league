@@ -1828,11 +1828,11 @@ func _check_music_cues() -> void:
 	ui.current_screen = "shop"
 	for kind in ["armor", "weapon", "spell"]:
 		ui.shop_type = kind
-		_check(ui._music_for_screen() == ui.SHOP_THEME, "All shops should share one looping track")
-	_check(ui.SHOP_THEME.loop, "The shared shop track should loop")
+		_check(ui._music_for_screen() == ui.TOWN_THEME, "All shops should continue the town theme")
+	_check(ui.TOWN_THEME.loop, "The shared town theme should loop")
 	ui.current_screen = "character"
 	ui.character_return = "shop"
-	_check(ui._music_for_screen() == ui.SHOP_THEME, "The character sheet should keep the shop track")
+	_check(ui._music_for_screen() == ui.TOWN_THEME, "The character sheet should keep the town theme")
 	ui.venue_music_enabled = false
 	_check(ui._music_for_screen() == null, "The venue music setting should mute the shop track")
 	ui.venue_music_enabled = true

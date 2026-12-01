@@ -30,7 +30,6 @@ const CLIPS := {
 	"murk-wave": preload("res://content/spells/murk-wave/cast.wav"),
 	"buy": preload("res://game/audio/sfx/ui/buy.wav"),
 	"equip": preload("res://game/audio/sfx/ui/equip.wav"),
-	"shop_bell": preload("res://game/audio/sfx/ui/shop-bell.wav"),
 	"armory_window": preload("res://game/audio/sfx/town/armory-window.wav"),
 	"armor_landing": preload("res://game/audio/sfx/town/armor-landing.wav"),
 	"victory": preload("res://game/audio/sfx/ui/victory.wav"),
@@ -84,6 +83,9 @@ func set_ambience(in_bout: bool, in_town: bool) -> void:
 			wanted = _town
 	if wanted == _ambience_requested:
 		return
+	# A street animation cue should end when its source leaves the screen.
+	if _ambience_requested == _town and _effects.stream in [CLIPS.armory_window, CLIPS.armor_landing]:
+		_effects.stop()
 	_ambience_requested = wanted
 	if _ambience_fade != null:
 		_ambience_fade.kill()
