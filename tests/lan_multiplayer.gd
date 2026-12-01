@@ -3,6 +3,8 @@ extends SceneTree
 
 const Game = preload("res://game/screens/cinder_league.tscn")
 const Match = preload("res://game/multiplayer/versus_match.gd")
+const Session = preload("res://game/multiplayer/lan_session.gd")
+const TailscalePeers = preload("res://game/multiplayer/tailscale_peers.gd")
 var _failure := ""
 var _rejection := ""
 var ip_address := "127.0.0.1"
@@ -43,19 +45,27 @@ func run() -> void:
 	guest._show_multiplayer()
 	guest.lan.left.connect(func(message: String) -> void: _failure = message)
 	guest.lan.problem.connect(func(message: String) -> void: _rejection = message)
-	if not _check_build_rules():
+	if not _check_tailscale_peers() or not _check_build_rules():
 		return
 	if not _start_host("TLS playtest", "friends only"):
 		return
 	if not test_address.is_empty():
+		for address in host.lan.host_addresses:
+			guest.lan.find_lobby(address)
+			if not await wait_for(func() -> bool: return guest.lan.lobbies.has(address), "The lobby should answer on %s." % address):
+				return
+		var own_routes: Array = guest.lan.lobby_addresses().filter(func(address: String) -> bool: return address in host.lan.host_addresses)
+		if own_routes.size() != 1:
+			fail("The same lobby should appear once across all available addresses.")
+			return
 		guest.lan.find_lobby(ip_address)
 	else:
 		var now := Time.get_ticks_msec()
 		guest.lan._discovery_at = now + 60_000
 		var refresh: Button = guest._lan_screen.find_child("RefreshLobbies", true, false)
 		refresh.pressed.emit()
-		if not Match.whole(guest.lan._discovery_at - now, 10_000, 10_100):
-			fail("Refresh should search immediately and schedule the next scan in ten seconds.")
+		if not guest.lan.searching or not Match.whole(guest.lan._discovery_at - now, 10_000, 10_100):
+			fail("Refresh should show search progress immediately and schedule the next scan in ten seconds.")
 			return
 	if not await wait_for(func() -> bool: return guest.lan.lobbies.has(ip_address), "Guest could not discover the TLS lobby."):
 		return
@@ -225,19 +235,28 @@ func _check_toss(go_first: bool) -> bool:
 func _start_host(title: String, password: String) -> bool:
 	if ip_address == "127.0.0.1":
 		host.lan.host(title, "Host", password, ip_address)
+		if host.lan.host_addresses != PackedStringArray([ip_address]):
+			return fail("Host did not bind the loopback address.")
 	else:
 		var screen = host._lan_screen
-		var options: OptionButton = screen._host_network
-		for index in options.item_count:
-			if options.get_item_metadata(index).address == ip_address:
-				options.select(index)
-				screen.player_name = "Host"
-				screen._title_field.text = title
-				screen._host_password.text = password
-				screen._host()
-				break
-	if host.lan.host_address != ip_address:
-		return fail("Host did not bind the selected network address.")
+		screen.player_name = "Host"
+		screen._title_field.text = title
+		screen._host_password.text = password
+		screen._host()
+		if host.lan.host_addresses != Session.available_host_addresses() or ip_address not in host.lan.host_addresses:
+			return fail("Host did not bind all eligible network addresses.")
+	return true
+
+func _check_tailscale_peers() -> bool:
+	var status := {"BackendState": "Running", "Peer": {
+		"online": {"Online": true, "TailscaleIPs": ["100.64.0.2", "fd7a:115c:a1e0::2", "invalid"]},
+		"offline": {"Online": false, "TailscaleIPs": ["100.64.0.3"]},
+	}}
+	if TailscalePeers.peer_addresses(status) != PackedStringArray(["100.64.0.2"]):
+		return fail("Tailscale discovery should use online IPv4 peers.")
+	status.BackendState = "Stopped"
+	if not TailscalePeers.peer_addresses(status).is_empty():
+		return fail("A disconnected Tailscale client should leave LAN discovery available on its own.")
 	return true
 
 func _check_build_rules() -> bool:
