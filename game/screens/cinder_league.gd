@@ -9,6 +9,9 @@ const Armor = preload("res://game/combat/armor_art.gd")
 const Stage = preload("res://game/combat/stage.gd")
 const Foley = preload("res://game/audio/foley.gd")
 const FightScreen = preload("res://game/combat/fight_screen.tscn")
+const LanSession = preload("res://game/multiplayer/lan_session.gd")
+const LanScreen = preload("res://game/multiplayer/lan_screen.gd")
+const VersusMatch = preload("res://game/multiplayer/versus_match.gd")
 const Content = preload("res://game/catalog/content_catalog.gd")
 const BackdropArt = preload("res://game/screens/backdrop_art.gd")
 const ShopView = preload("res://game/screens/shops/shop_view.gd")
@@ -121,6 +124,11 @@ var venue_music_enabled := true
 var quitting := false
 var serif: SystemFont
 var current_screen := ""
+var lan := LanSession.new()
+var _lan_screen: LanScreen
+var _lan_player_name := ""
+var _lan_battle := false
+var _lan_status: Label
 var page_notice := ""
 var selected_slot := 0
 var replace_revision := ""
@@ -184,6 +192,12 @@ func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	get_window().close_requested.connect(_quit_game)
 	add_child(sound)
+	add_child(lan)
+	lan.updated.connect(_lan_updated)
+	lan.fight_started.connect(_open_lan_bout)
+	lan.turn_resolved.connect(_lan_turn)
+	lan.problem.connect(_lan_problem)
+	lan.left.connect(_lan_left)
 	var settings := ConfigFile.new()
 	if settings.load(USER_SETTINGS) == OK:
 		sound.enabled = bool(settings.get_value("audio", "enabled", true))
@@ -972,7 +986,7 @@ func _music_for_screen() -> AudioStream:
 		return null
 	match current_screen:
 		"shop": return SHOP_THEMES.get(shop_type)
-		"arena": return ARENA_LOBBY_THEME
+		"arena", "multiplayer": return ARENA_LOBBY_THEME
 		"scout": return faceoff_track
 		"tournament": return PRE_FIGHT_THEME
 		"battle": return fight.music()
@@ -1103,6 +1117,9 @@ func _stage(parent: Node, kind: String, height: int = 205, arena: int = 0) -> St
 	return stage
 
 func show_menu() -> void:
+	if current_screen == "multiplayer" or _lan_battle:
+		lan.stop()
+		_lan_battle = false
 	_show_title(false)
 
 func _show_title(selecting_slot: bool) -> void:
@@ -1136,6 +1153,10 @@ func _show_title(selecting_slot: bool) -> void:
 		play.add_theme_stylebox_override("pressed", _style(Color("#352016"), Color("#e8b875"), 10))
 		play.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		play.grab_focus()
+		var multiplayer := _button(lockup, "Multiplayer", _show_multiplayer)
+		multiplayer.custom_minimum_size = Vector2(244, 46)
+		multiplayer.size_flags_horizontal = SIZE_SHRINK_CENTER
+		ShopView.new("amber-ring").style_button(multiplayer)
 		var hall := _button(lockup, "Hall of Fame", show_hall_of_fame)
 		hall.custom_minimum_size = Vector2(244, 46)
 		hall.size_flags_horizontal = SIZE_SHRINK_CENTER
@@ -2455,6 +2476,80 @@ func _new_bout(tournament: bool) -> void:
 		_open_bout(snapshot)
 	elif not game.scouted_bout(tournament).is_empty():
 		_show_faceoff(game.scouted_bout(tournament))
+
+func _show_multiplayer() -> void:
+	if is_instance_valid(_lan_screen):
+		_lan_player_name = _lan_screen.player_name
+	_lan_battle = false
+	_page("multiplayer", "Multiplayer")
+	_lan_screen = LanScreen.new()
+	_lan_screen.player_name = _lan_player_name
+	_lan_screen.session = lan
+	_lan_screen.back.connect(show_menu)
+	content.add_child(_lan_screen)
+	if lan.state.is_empty():
+		lan.browse()
+
+func _lan_updated(state: Dictionary) -> void:
+	if _lan_battle and is_instance_valid(_lan_status):
+		if state.phase == VersusMatch.Phase.FIGHT:
+			_lan_status.text = "Your turn" if not state.token.is_empty() else "Opponent’s turn"
+	elif current_screen == "multiplayer" and is_instance_valid(_lan_screen):
+		_lan_screen.show_state(state)
+
+func _lan_problem(message: String) -> void:
+	if _lan_battle and is_instance_valid(fight):
+		fight.reject_versus_turn()
+		_lan_status.text = message
+	elif current_screen == "multiplayer" and is_instance_valid(_lan_screen):
+		_lan_screen.show_error(message)
+
+func _lan_left(message: String) -> void:
+	if _lan_battle or current_screen != "multiplayer":
+		_show_multiplayer()
+	_lan_screen.show_state(lan.state)
+	_lan_screen.show_error(message)
+
+func _open_lan_bout(opening: Dictionary) -> void:
+	var view := lan.rules.make_view(opening)
+	if view == null:
+		lan.leave_lobby()
+		return
+	_lan_player_name = _lan_screen.player_name
+	_remove_battle()
+	_lan_battle = true
+	current_screen = "battle"
+	shell.hide()
+	fight = FightScreen.instantiate()
+	fight.configure_versus(lan.rules.data, view, int(lan.state.seat), VersusMatch.ARENA, sound)
+	fight.settings_requested.connect(_show_settings)
+	fight.versus_action.connect(_submit_lan_turn)
+	fight.versus_error.connect(lan.leave_lobby)
+	fight.finished.connect(_finish_lan_bout)
+	add_child(fight)
+	fight.start(serif, is_instance_valid(settings_popup), _item_icon)
+	fight.set_shortcuts(key_bindings, _key_name)
+	var row := _row(fight, 8)
+	row.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	row.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	row.offset_top = 24
+	_lan_status = _label(row, "", 18)
+	_button(row, "Leave lobby", lan.leave_lobby)
+	_sync_audio.call_deferred()
+
+func _submit_lan_turn(action: String) -> void:
+	var token: String = lan.state.get("token", "")
+	if token.is_empty():
+		fight.reject_versus_turn()
+		return
+	lan.send({"type": "turn", "match": lan.state.match, "token": token, "action": action})
+
+func _lan_turn(result: Dictionary) -> void:
+	if _lan_battle and is_instance_valid(fight):
+		fight.receive_versus_turn(result)
+
+func _finish_lan_bout(_outcome: Dictionary) -> void:
+	_show_multiplayer()
 
 func _open_bout(snapshot: Dictionary) -> void:
 	if game.state.pending:

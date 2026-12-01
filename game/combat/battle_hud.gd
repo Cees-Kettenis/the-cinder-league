@@ -81,6 +81,7 @@ var weapon_action := "attack"
 var spell_buttons: Array[String] = []
 var _palette: ShopView
 var _item_icon: Callable
+var local_side := 0
 
 func build(title_font: Font, spells: Array[String], arena_id: String, item_icon: Callable) -> void:
 	spell_buttons = spells
@@ -259,12 +260,12 @@ func refresh(bout: RefCounted, locked: bool) -> void:
 			bar.readout.text = "%d/%d" % [current, capacity]
 			bar.accessibility_description = "%d out of %d" % [current, capacity]
 	# Update the meters at impact even while the animation locks the action buttons.
-	action_layer.visible = not locked and bout.active == 0 and bout.winner == -2
+	action_layer.visible = not locked and bout.active == local_side and bout.winner == -2
 	show_auto_sleep(action_layer.visible and bout.must_sleep())
 	if not action_layer.visible:
 		_update_action_preview()
 		return
-	var player: Dictionary = bout.fighters[0]
+	var player: Dictionary = bout.fighters[local_side]
 	var has_potion: bool = player.loadout.get("potion", false) or not str(player.get("draught", "")).is_empty() or player.potions > 0
 	var supplies := int(has_potion)
 	for action in spell_buttons:
@@ -290,6 +291,8 @@ func refresh(bout: RefCounted, locked: bool) -> void:
 		button.disabled = not reason.is_empty()
 		button.glyph.modulate = Color("#afa4a7") if button.disabled else Color.WHITE
 		var icon := action
+		if local_side == 1:
+			icon = {"advance": "retreat", "retreat": "advance", "jump": "jump_back", "jump_back": "jump"}.get(action, action)
 		var item_id := ""
 		var spell: Dictionary
 		if Duel.is_spell_action(action):
@@ -323,7 +326,7 @@ func refresh(bout: RefCounted, locked: bool) -> void:
 		button.accessibility_description = detail
 
 func _describe_action(bout: RefCounted, action: String, title: String, button: ActionButton, reason: String) -> String:
-	var player: Dictionary = bout.fighters[0]
+	var player: Dictionary = bout.fighters[local_side]
 	var cost := "%d stamina" % bout.cost(action)
 	if Duel.is_spell_action(action):
 		var spell := Duel.spell_for_action(player, action)
@@ -335,10 +338,10 @@ func _describe_action(bout: RefCounted, action: String, title: String, button: A
 			match effect:
 				"shield": description = "Absorb up to %d damage from the next hit" % spell.power
 				"push":
-					var shift: int = bout.spell_displacement(spell, 0)
+					var shift: int = bout.spell_displacement(spell, local_side)
 					description = "Push the rival %s back · Final gap %s" % [_spaces(shift), _spaces(bout.distance() + shift)]
 				"pull":
-					var shift: int = bout.spell_displacement(spell, 0)
+					var shift: int = bout.spell_displacement(spell, local_side)
 					description = "Bring the rival next to you" if bout.distance() - shift == 1 else "Pull the rival %s closer" % _spaces(shift)
 				"enchant": description = "+%d damage on the next 3 weapon hits" % Duel.enchant_bonus(spell, player)
 			return "%s · %s · %s" % [title, description, cost]
@@ -347,7 +350,7 @@ func _describe_action(bout: RefCounted, action: String, title: String, button: A
 			if button.summary != null:
 				button.summary.text = "Out of reach"
 			return "%s\n%s away · %s" % [reason, _spaces(bout.distance()), cost]
-		var damage := maxi(1, roundi(bout.action_damage(action, player, bout.fighters[1])))
+		var damage := maxi(1, roundi(bout.action_damage(action, player, bout.fighters[1 - local_side])))
 		var accuracy := roundi(100.0 * bout.chance(action))
 		if button.summary != null:
 			button.summary.text = "%d dmg · %d%%" % [damage, accuracy]
@@ -375,7 +378,7 @@ func _describe_action(bout: RefCounted, action: String, title: String, button: A
 	return title
 
 func _strike_preview(bout: RefCounted, action: String, title: String, cost: String, damage: int, accuracy: int, reason: String) -> String:
-	var rival: Dictionary = bout.fighters[1]
+	var rival: Dictionary = bout.fighters[1 - local_side]
 	var block := 0 if rival.exposed else roundi(100.0 * Duel.block_chance(bout.rules, rival.stats.Defence, rival.guarding))
 	var odds := "%s\n%d%% hit · %d%% block if hit" % [title, accuracy, block]
 	if not reason.is_empty():
@@ -463,13 +466,17 @@ func place_actions(feet: Vector2, fighter_height: float, rival_x: float) -> void
 	var step := BUTTON_SIZE.x + BUTTON_GAP
 	var movement_width := BUTTON_SIZE.x + step
 	var clearance := maxf(80, fighter_height * .55)
-	var movement_left := feet.x - clearance - movement_width
+	var local_x := feet.x if local_side == 0 else size.x - feet.x
+	var opposite_x := rival_x if local_side == 0 else size.x - rival_x
+	var movement_left := local_x - clearance - movement_width
 	# At the left wall, use the gap between fighters if it fits, or move past the rival.
 	if movement_left < 15:
-		movement_left = feet.x + clearance
-		if movement_left + movement_width > rival_x - clearance:
-			movement_left = rival_x + clearance
+		movement_left = local_x + clearance
+		if movement_left + movement_width > opposite_x - clearance:
+			movement_left = opposite_x + clearance
 	movement_left = clampf(movement_left, 15, size.x - movement_width - 15) + BUTTON_SIZE.x * .5
+	if local_side == 1:
+		movement_left = size.x - movement_left - step
 	var movement_top := feet.y - maxf(95, fighter_height * .68) + BUTTON_SIZE.y * .5
 	_place("retreat", Vector2(movement_left, movement_top))
 	_place("advance", Vector2(movement_left + step, movement_top))

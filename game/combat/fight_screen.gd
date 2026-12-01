@@ -3,6 +3,8 @@ extends Control
 
 signal settings_requested
 signal finished(outcome: Dictionary)
+signal versus_action(action: String)
+signal versus_error
 
 const Stage = preload("res://game/combat/stage.gd")
 const BattleHud = preload("res://game/combat/battle_hud.gd")
@@ -10,6 +12,7 @@ const Campaign = preload("res://game/campaign/campaign.gd")
 const Duel = preload("res://game/combat/duel.gd")
 const Foley = preload("res://game/audio/foley.gd")
 const Content = preload("res://game/catalog/content_catalog.gd")
+const VersusMatch = preload("res://game/multiplayer/versus_match.gd")
 
 @onready var stage: Stage = $CombatStage
 @onready var hud: BattleHud = $BattleHud
@@ -22,29 +25,43 @@ var _input_blocked := false
 var _shortcut_actions: Dictionary[int, String] = {}
 var _champion: Dictionary = {}
 var _resume_champion_music := false
+var local_side := 0
+var _versus_queue: Array[Dictionary] = []
+var _versus_animating := false
 
 ## Configure the stage before it enters the tree so it loads the correct arena on its first draw.
 func configure(campaign: Campaign, duel: Duel, snapshot: Dictionary, sound: Foley) -> void:
 	_campaign = campaign
-	bout = duel
-	_sound = sound
-	_locked = bout.active != 0
+	_configure_stage(campaign.data, duel, int(snapshot.arena), sound)
 	var combat_stage: Stage = $CombatStage
-	combat_stage.kind = "battle"
-	combat_stage.full_arena = true
-	combat_stage.data = _campaign.data
 	combat_stage.skin = int(_campaign.state.skin)
 	combat_stage.hair = int(_campaign.state.hair)
-	combat_stage.has_pits = bout.has_attack_styles()
 	combat_stage.lethal_bout = snapshot.rewards.get("lethal_defeat", false)
-	combat_stage.arena = int(snapshot.arena)
-	combat_stage.arena_width = int(bout.rules.arena_size)
 	combat_stage.bout_items = snapshot.equipment
-	combat_stage.left_loadout = bout.fighters[0].loadout
 	if snapshot.get("tournament", false):
 		_champion = Content.champion(combat_stage.arena, bout.fighters[1].name)
 	_resume_champion_music = not _champion.is_empty() and not bout.history.is_empty()
 	combat_stage.set_rival(bout.fighters[1], int(_campaign.state.get("level", 1)), _champion)
+
+func configure_versus(data: RefCounted, duel: Duel, seat: int, arena: int, sound: Foley) -> void:
+	local_side = seat
+	_configure_stage(data, duel, arena, sound)
+	var combat_stage: Stage = $CombatStage
+	combat_stage.lethal_bout = true
+	combat_stage.right_loadout = bout.fighters[1].loadout
+
+func _configure_stage(data: RefCounted, duel: Duel, arena: int, sound: Foley) -> void:
+	bout = duel
+	_sound = sound
+	_locked = bout.active != local_side
+	var combat_stage: Stage = $CombatStage
+	combat_stage.kind = "battle"
+	combat_stage.full_arena = true
+	combat_stage.data = data
+	combat_stage.has_pits = bout.has_attack_styles()
+	combat_stage.arena = arena
+	combat_stage.arena_width = int(bout.rules.arena_size)
+	combat_stage.left_loadout = bout.fighters[0].loadout
 	for index in bout.fighters.size():
 		var fighter: Dictionary = bout.fighters[index]
 		for action in Duel.spell_actions(fighter):
@@ -55,13 +72,14 @@ func configure(campaign: Campaign, duel: Duel, snapshot: Dictionary, sound: Fole
 
 func start(font: Font, input_blocked: bool, item_icon: Callable) -> void:
 	_input_blocked = input_blocked
-	hud.build(font, Duel.spell_actions(bout.fighters[0]), str(Content.arena(stage.arena).get("id", "")), item_icon)
+	hud.local_side = local_side
+	hud.build(font, Duel.spell_actions(bout.fighters[local_side]), str(Content.arena(stage.arena).get("id", "")), item_icon)
 	hud.action_selected.connect(play_action)
 	hud.settings_requested.connect(func() -> void: settings_requested.emit())
 	hud.resized.connect(_place_actions)
 	refresh()
 	# A resumed bout can open after the player has acted, with the rival's turn still pending.
-	if bout.active == 1:
+	if _campaign != null and bout.active == 1:
 		_play_opponent_turn()
 	else:
 		_offer_auto_sleep()
@@ -72,7 +90,7 @@ func set_shortcuts(bindings: Dictionary, key_name: Callable) -> void:
 	for action: String in hud.action_buttons:
 		var binding := "battle_" + action
 		if Duel.is_spell_action(action):
-			if Duel.spell_for_action(bout.fighters[0], action).is_empty():
+			if Duel.spell_for_action(bout.fighters[local_side], action).is_empty():
 				continue
 			# Number the spells in dock order. A spent spell keeps its key until the end of the bout.
 			spell_number += 1
@@ -104,7 +122,7 @@ func refresh() -> void:
 	stage.enchantments = bout.fighters.map(func(fighter: Dictionary) -> int: return int(fighter.get("enchant_hits", 0)))
 	stage.queue_redraw()
 	hud.refresh(bout, _locked)
-	hud.show_save_error(_campaign.save_error)
+	hud.show_save_error(_campaign.save_error if _campaign != null else "")
 	_place_actions()
 
 func set_input_blocked(blocked: bool) -> void:
@@ -119,10 +137,10 @@ func celebrate() -> void:
 	stage.celebrate(bout.winner)
 
 func _place_actions() -> void:
-	hud.place_actions(stage.fighter_feet(0), stage.fighter_height(), stage.fighter_feet(1).x)
+	hud.place_actions(stage.fighter_feet(local_side), stage.fighter_height(), stage.fighter_feet(1 - local_side).x)
 
 func _offer_auto_sleep() -> void:
-	if _input_blocked or _locked or bout.active != 0 or not bout.must_sleep():
+	if _input_blocked or _locked or bout.active != local_side or not bout.must_sleep():
 		return
 	var turn := bout.turn
 	await get_tree().create_timer(.60, false).timeout
@@ -131,10 +149,14 @@ func _offer_auto_sleep() -> void:
 		play_action("sleep")
 
 func play_action(action: String) -> void:
-	if _input_blocked or _locked or bout.active != 0 or not bout.reason(action).is_empty():
+	if _input_blocked or _locked or bout.active != local_side or not bout.reason(action).is_empty():
 		return
 	# Keep controls locked through both animations so rapid input cannot spend another turn.
 	_locked = true
+	if _campaign == null:
+		hud.action_layer.hide()
+		versus_action.emit(action)
+		return
 	await _play_turn(action)
 	if is_inside_tree() and bout.winner == -2:
 		await _play_opponent_turn()
@@ -153,6 +175,45 @@ func _play_turn(action: String) -> void:
 	var outcome := _campaign.record_turn(event.action, bout.winner)
 	if outcome.get("practice_defeat", false):
 		stage.lethal_bout = false
+	await _present_turn(event)
+	if is_inside_tree() and bout.winner != -2:
+		finished.emit(outcome)
+
+func receive_versus_turn(result: Dictionary) -> void:
+	_versus_queue.append(result)
+	if not _versus_animating:
+		_play_versus_queue()
+
+func reject_versus_turn() -> void:
+	if not _versus_animating:
+		_locked = bout.active != local_side
+		refresh()
+
+func _play_versus_queue() -> void:
+	_versus_animating = true
+	_locked = true
+	while not _versus_queue.is_empty():
+		var result: Dictionary = _versus_queue.pop_front()
+		if int(result.turn) != bout.turn + 1 or not bout.reason(result.action).is_empty():
+			versus_error.emit()
+			return
+		bout.random.seed = int(result.seed)
+		var event := bout.act(result.action)
+		if VersusMatch.turn_checksum(bout) != result.check:
+			versus_error.emit()
+			return
+		await _present_turn(event)
+		if not is_inside_tree():
+			return
+		if bout.winner != -2:
+			finished.emit({})
+			return
+	_versus_animating = false
+	_locked = bout.active != local_side
+	refresh()
+	_offer_auto_sleep()
+
+func _present_turn(event: Dictionary) -> void:
 	hud.action_layer.hide()
 	var fighter: Dictionary = bout.fighters[event.side]
 	var presentation := event
@@ -169,5 +230,3 @@ func _play_turn(action: String) -> void:
 	_sound.impact(presentation, int(fighter.weapon.get("art", 0)))
 	refresh()
 	await stage.turn_animation_finished
-	if is_inside_tree() and bout.winner != -2:
-		finished.emit(outcome)
