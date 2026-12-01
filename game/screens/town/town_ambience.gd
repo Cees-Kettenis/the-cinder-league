@@ -1,6 +1,8 @@
 extends RefCounted
 ## Ambient motion registered to the pixels of the original town painting.
 
+signal sound_requested(cue: String)
+
 const BackdropEffects = preload("res://game/screens/backdrop_effects.gd")
 const Data = preload("res://game/catalog/data.gd")
 const BuildingEffects = preload("res://game/screens/town/town_building_effects.gd")
@@ -61,6 +63,7 @@ func _init(data: RefCounted, seed_value: int = 0) -> void:
 	_walks.append(_schedule_walk(_rng.randf_range(1.5, 3.0), -1, true))
 	_walks.append(_schedule_walk(_rng.randf_range(8.5, 14.0), _walks[0].route))
 	_buildings = BuildingEffects.new(data, _player_armor, _rng, _effects.glow)
+	_buildings.sound_requested.connect(sound_requested.emit)
 
 func advance(now: float) -> void:
 	_buildings.advance(now)

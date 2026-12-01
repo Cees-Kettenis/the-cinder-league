@@ -3,6 +3,7 @@ extends Control
 
 signal impact_reached
 signal turn_animation_finished
+signal town_sound_requested(cue: String)
 
 const Symbol = preload("res://game/screens/ui_symbol.gd")
 const Armor = preload("res://game/combat/armor_art.gd")
@@ -126,6 +127,7 @@ func _ready() -> void:
 	if kind == "town":
 		if data != null:
 			_town_ambience = TownAmbience.new(data)
+			_town_ambience.sound_requested.connect(town_sound_requested.emit)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	resized.connect(queue_redraw)
 	get_window().size_changed.connect(_sync_backdrop)

@@ -31,6 +31,8 @@ const CLIPS := {
 	"buy": preload("res://game/audio/sfx/ui/buy.wav"),
 	"equip": preload("res://game/audio/sfx/ui/equip.wav"),
 	"shop_bell": preload("res://game/audio/sfx/ui/shop-bell.wav"),
+	"armory_window": preload("res://game/audio/sfx/town/armory-window.wav"),
+	"armor_landing": preload("res://game/audio/sfx/town/armor-landing.wav"),
 	"victory": preload("res://game/audio/sfx/ui/victory.wav"),
 	"defeat": preload("res://game/audio/sfx/ui/defeat.wav"),
 	"level_up": preload("res://game/audio/sfx/ui/level_up.wav"),
