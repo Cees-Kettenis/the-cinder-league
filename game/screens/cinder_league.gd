@@ -42,6 +42,7 @@ const PAGE_INSET_Y := 14
 const PAGE_GAP := 9
 const SHOP_NAV_HEIGHT := 60
 const BOUT_REWARDS_DELAY := .42
+const DEFEAT_IMPACT_TIME := 1.12
 const VICTORY_GREEN := Color("#8ff0ae")
 const STAT_ICONS := {"Attack": "attack", "Strength": "strength", "Defence": "armor", "Magic": "cast",
 	"Vitality": "health", "Stamina": "stamina", "Charisma": "taunt"}
@@ -121,6 +122,7 @@ var _title_intro_started := false
 var _champion_track: AudioStream
 var _champion_offer_key := ""
 var _heard_champion_announcements: Dictionary = {}
+var _defeat_revealed := false
 var music_enabled := true
 var town_music_enabled := true
 var venue_music_enabled := true
@@ -496,6 +498,7 @@ func _remove_battle() -> void:
 		fight = null
 	result_town_button = null
 	result_next_button = null
+	_defeat_revealed = false
 
 func _sync_title_art() -> void:
 	if not title_art.visible:
@@ -1051,6 +1054,10 @@ func _sync_audio() -> void:
 			_title_intro_started = true
 		elif not incoming.playing or incoming.get_playback_position() < TITLE_THEME.loop_offset:
 			incoming.play(TITLE_THEME.loop_offset)
+	elif wanted == DEFEAT_THEME and _defeat_revealed:
+		# Re-enabling music after the announcement should enter the quiet loop.
+		if not incoming.playing or incoming.get_playback_position() < DEFEAT_THEME.loop_offset:
+			incoming.play(DEFEAT_THEME.loop_offset)
 	elif wanted != null and not incoming.playing:
 		incoming.play(fight.music_start(wanted) if current_screen == "battle" else 0.0)
 		if (wanted == _champion_track and not _lan_battle and _champion_announcer.stream != null
@@ -2540,7 +2547,7 @@ func _lan_updated(state: Dictionary) -> void:
 				_lan_status.text = "Your turn" if not state.token.is_empty() else "Opponent’s turn"
 				fight.begin_versus(int(state.first))
 			VersusMatch.Phase.RESULT:
-				if _lan_outcome_ready:
+				if _lan_outcome_ready and _lan_overlay.visible:
 					_update_lan_rematch(state)
 			VersusMatch.Phase.SETUP:
 				_show_multiplayer()
@@ -2619,10 +2626,12 @@ func _finish_lan_bout(_outcome: Dictionary) -> void:
 	var won: bool = fight.bout.winner == fight.local_side
 	fight.celebrate()
 	_sync_audio()
-	_announce_bout_result(won, "", draw)
-	if not won and not draw and not venue_music_enabled:
-		sound.play("defeat")
+	var announcement := _announce_bout_result(won, "", draw)
 	_lan_status.get_parent().hide()
+	if not won and not draw:
+		await _reveal_defeat(announcement)
+		if not is_instance_valid(announcement) or not announcement.is_inside_tree():
+			return
 	_lan_overlay.show_rematch()
 	_update_lan_rematch(lan.state)
 
@@ -2663,8 +2672,6 @@ func _finish_bout(outcome: Dictionary) -> void:
 	var fallen: bool = outcome.get("fallen", false)
 	var practice_defeat: bool = outcome.get("practice_defeat", false)
 	var detail := ""
-	if not won and not venue_music_enabled:
-		sound.play("defeat")
 	var last: Dictionary = bout.history.back() if not bout.history.is_empty() else {}
 	if outcome.get("complete", false) and won:
 		detail = "League champion"
@@ -2682,7 +2689,7 @@ func _finish_bout(outcome: Dictionary) -> void:
 	current_screen = "result"
 	_sync_audio()
 	fight.celebrate()
-	_announce_bout_result(won, detail)
+	var announcement := _announce_bout_result(won, detail)
 	# Match the visible arena even when the win has already unlocked the next one.
 	var palette := ShopView.new(str(Content.arena(fight.stage.arena).get("id", "")))
 	var result := palette.card(fight, 8)
@@ -2731,8 +2738,34 @@ func _finish_bout(outcome: Dictionary) -> void:
 		block.minimum_size_changed.connect(fit_width)
 	fight.resized.connect(fit_width)
 	fit_width.call()
+	if not won:
+		panel.hide()
+		motion.pause()
+		await _reveal_defeat(announcement)
+		if is_instance_valid(panel) and panel.is_inside_tree():
+			panel.show()
+			motion.play()
 
-func _announce_bout_result(won: bool, detail: String, draw: bool = false) -> void:
+func _reveal_defeat(overlay: Control) -> void:
+	var output_latency := AudioServer.get_output_latency()
+	# Use the audible position so output buffering does not put the text ahead of the hit.
+	while (is_instance_valid(overlay) and overlay.is_inside_tree() and venue_music_enabled
+			and music_player.stream == DEFEAT_THEME and music_player.playing):
+		var audible_position := music_player.get_playback_position() + AudioServer.get_time_since_last_mix() - output_latency
+		if audible_position >= DEFEAT_IMPACT_TIME:
+			break
+		await get_tree().process_frame
+	if not is_instance_valid(overlay) or not overlay.is_inside_tree():
+		return
+	_defeat_revealed = true
+	if not venue_music_enabled:
+		sound.play("defeat")
+	overlay.modulate.a = 1.0
+	overlay.position.y = 0.0
+	var settle := overlay.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	settle.tween_property(overlay, "scale", Vector2.ONE, .28)
+
+func _announce_bout_result(won: bool, detail: String, draw: bool = false) -> Control:
 	var overlay := CenterContainer.new()
 	overlay.name = "BoutAnnouncement"
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2764,6 +2797,8 @@ func _announce_bout_result(won: bool, detail: String, draw: bool = false) -> voi
 	overlay.modulate.a = 0.0
 	overlay.position.y = 16 if won else -16
 	overlay.scale = Vector2.ONE * (.84 if won else 1.16)
+	if not won and not draw:
+		return overlay
 	var reveal := overlay.create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	reveal.tween_property(overlay, "modulate:a", 1.0, .29)
 	reveal.tween_property(overlay, "position:y", 0.0, .38)
@@ -2777,6 +2812,7 @@ func _announce_bout_result(won: bool, detail: String, draw: bool = false) -> voi
 		reveal.tween_property(overlay, "scale", Vector2.ONE, .29).set_delay(.25)
 	else:
 		reveal.tween_property(overlay, "scale", Vector2.ONE, .38)
+	return overlay
 
 func _result_button(parent: Control, palette: ShopView, caption: String, callback: Callable,
 		primary: bool, action: String = "") -> Button:

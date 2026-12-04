@@ -13,7 +13,7 @@ dest_files=["res://.godot/imported/defeat-theme.ogg-a1c9ece830dad4b8b1cd031d5b76
 [params]
 
 loop=true
-loop_offset=14.769231
+loop_offset=4.45333333
 bpm=0
 beat_count=0
 bar_beats=4
