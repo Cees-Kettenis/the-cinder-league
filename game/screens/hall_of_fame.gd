@@ -57,7 +57,8 @@ func build(records: Array, serif: Font) -> HBoxContainer:
 			rows.add_theme_constant_override("separation", 3)
 			careers.add_child(rows)
 			_row(rows, "Rank", "Gladiator", "Level", "Tournaments won", "Revivals", "Status", true)
-		_row(rows, str(index + 1), record.name, str(record.level), str(record.crowns), str(record.revivals), record.status)
+		_row(rows, str(index + 1), record.name, str(record.level), str(record.crowns), str(record.revivals),
+			record.status, false, record.get("hardcore", false))
 	champions.visible = champions.get_child_count() > 0
 	careers.visible = rows != null
 	return navigation
@@ -122,9 +123,7 @@ func _champion(parent: Control, record: Dictionary, rank: int) -> void:
 	var badge := _label(line, "#%d" % rank, 14, GOLD)
 	badge.size_flags_horizontal = SIZE_EXPAND_FILL
 	_label(line, "Champion", 14, GOLD)
-	var name_label := _label(details, record.name, 29, TEXT, true)
-	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	name_label.tooltip_text = record.name
+	_gladiator_name(details, record.name, record.get("hardcore", false), 29, TEXT, true)
 	var rule := ColorRect.new()
 	rule.color = LINE
 	rule.custom_minimum_size.y = 1
@@ -142,7 +141,7 @@ func _champion(parent: Control, record: Dictionary, rank: int) -> void:
 		_label(stat, str(values[index]), 20, GOLD if index == 2 and record.revivals == 0 else TEXT)
 
 func _row(parent: Control, rank: String, gladiator: String, level: String, wins: String,
-		revivals: String, status: String, heading: bool = false) -> void:
+		revivals: String, status: String, heading: bool = false, hardcore: bool = false) -> void:
 	var panel := _panel(parent, Color("#2c231c") if heading else Color("#221c19"), Color.TRANSPARENT, 6)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
@@ -150,11 +149,7 @@ func _row(parent: Control, rank: String, gladiator: String, level: String, wins:
 	var color := MUTED if heading else TEXT
 	var font_size := 15 if heading else 17
 	_cell(row, rank, 56, font_size, MUTED)
-	var title := _label(row, gladiator, font_size, color)
-	title.size_flags_horizontal = SIZE_EXPAND_FILL
-	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	if not heading:
-		title.tooltip_text = gladiator
+	_gladiator_name(row, gladiator, hardcore, font_size, color)
 	_cell(row, level, 56, font_size, color)
 	_cell(row, wins, 122, font_size, color)
 	_cell(row, revivals, 77, font_size, color)
@@ -163,6 +158,21 @@ func _row(parent: Control, rank: String, gladiator: String, level: String, wins:
 	status_panel.custom_minimum_size.x = 104
 	var status_label := _label(status_panel, status, 15, status_color)
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+func _gladiator_name(parent: Control, gladiator: String, hardcore: bool, font_size: int, color: Color,
+		serif: bool = false) -> void:
+	var identity := HBoxContainer.new()
+	identity.size_flags_horizontal = SIZE_EXPAND_FILL
+	parent.add_child(identity)
+	if hardcore:
+		var skull := Symbol.make("skull", 24 if serif else 19)
+		skull.size_flags_vertical = SIZE_SHRINK_CENTER
+		skull.accessibility_name = "Hardcore"
+		identity.add_child(skull)
+	var title := _label(identity, gladiator, font_size, color, serif)
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title.tooltip_text = "%s · Hardcore" % gladiator if hardcore else gladiator
 
 func _panel(parent: Control, fill: Color, border: Color, padding: int) -> PanelContainer:
 	var panel := PanelContainer.new()

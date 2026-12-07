@@ -121,6 +121,15 @@ static func paint(canvas: CanvasItem, key: String, origin: Vector2, extent: floa
 			_line(canvas, [Vector2(8,7), Vector2(3,7), Vector2(4,14), Vector2(9,17)], GOLD, 3)
 			_line(canvas, [Vector2(24,7), Vector2(29,7), Vector2(28,14), Vector2(23,17)], GOLD, 3)
 			_shape(canvas, [Vector2(7,4), Vector2(25,4), Vector2(23,16), Vector2(19,20), Vector2(19,25), Vector2(23,25), Vector2(23,29), Vector2(9,29), Vector2(9,25), Vector2(13,25), Vector2(13,20), Vector2(9,16)], GOLD)
+		"skull":
+			_shape(canvas, [Vector2(4,10), Vector2(7,5), Vector2(12,3), Vector2(20,3),
+				Vector2(25,5), Vector2(28,10), Vector2(28,19), Vector2(23,23), Vector2(22,29),
+				Vector2(10,29), Vector2(9,23), Vector2(4,19)], RED)
+			canvas.draw_circle(Vector2(11,14), 3.4, INK, true, -1, true)
+			canvas.draw_circle(Vector2(21,14), 3.4, INK, true, -1, true)
+			_shape(canvas, [Vector2(16,17), Vector2(13,22), Vector2(19,22)], INK, false)
+			_line(canvas, [Vector2(14,26), Vector2(14,29)], INK, 1.5)
+			_line(canvas, [Vector2(18,26), Vector2(18,29)], INK, 1.5)
 		"home":
 			_shape(canvas, [Vector2(2,15), Vector2(16,3), Vector2(30,15), Vector2(26,15), Vector2(26,29), Vector2(20,29), Vector2(20,20), Vector2(12,20), Vector2(12,29), Vector2(6,29), Vector2(6,15)], GOLD)
 		"lock":

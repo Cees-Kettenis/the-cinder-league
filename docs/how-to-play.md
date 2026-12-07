@@ -43,6 +43,8 @@ Choose **Next Match** between rounds. Spells and your potion refill at the start
 
 If your gladiator falls, choose **Revive & retry** to fight the same rival in the same round with your starting loadout. You can also revive later from the save slot. Each revival adds one to your Hall of Fame total. For a further challenge, aim to become champion with zero revivals.
 
+Choose **Hardcore** when creating a gladiator to make every fight lethal, including regular bouts. A single loss permanently ends that career. The Hall of Fame marks Hardcore gladiators with a red skull and ranks Hardcore champions above standard champions.
+
 ![The Amber Ring tournament final introduces Idra Vale, the Last Bell, and compares both fighters’ stats and supplies.](assets/tournament-faceoff.webp)
 
 | Arena | Levels | Tournament rounds |

@@ -5,6 +5,7 @@ signal sound_requested(cue: String)
 
 const BackdropEffects = preload("res://game/screens/backdrop_effects.gd")
 const Data = preload("res://game/catalog/data.gd")
+const Appearance = preload("res://game/catalog/appearance.gd")
 const BuildingEffects = preload("res://game/screens/town/town_building_effects.gd")
 const DESIGN_SIZE := Vector2(1536, 1024)
 const BANNERS := [
@@ -96,7 +97,8 @@ func _schedule_walk(start: float, occupied_route: int, fully_armed: bool = false
 	var outfit := _walker_outfit(fully_armed)
 	return {
 		"route": route, "start": start, "duration": duration, "speed": absf(to.x - from.x) / duration,
-		"from": from, "to": to, "stature": stature, "skin": _rng.randi_range(0, 3), "hair": _rng.randi_range(0, 2),
+		"from": from, "to": to, "stature": stature,
+		"skin": _rng.randi_range(0, Appearance.SKIN.size() - 1), "hair": _rng.randi_range(0, Appearance.HAIR.size() - 1),
 		"loadout": outfit.loadout, "look": outfit.look,
 		"tint": CLOTHING[_rng.randi_range(0, CLOTHING.size() - 1)],
 	}
