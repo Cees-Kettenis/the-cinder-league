@@ -239,7 +239,7 @@ func _make_fighter_card(opponent: bool, title_font: Font) -> void:
 
 func refresh(bout: RefCounted, locked: bool) -> void:
 	for index in fighter_cards.size():
-		var fighter: Dictionary = bout.fighters[index]
+		var fighter: Dictionary = bout.fighters[local_side if index == 0 else 1 - local_side]
 		var card := fighter_cards[index]
 		card.name.text = fighter.name
 		var status := PackedStringArray()
@@ -291,8 +291,6 @@ func refresh(bout: RefCounted, locked: bool) -> void:
 		button.disabled = not reason.is_empty()
 		button.glyph.modulate = Color("#afa4a7") if button.disabled else Color.WHITE
 		var icon := action
-		if local_side == 1:
-			icon = {"advance": "retreat", "retreat": "advance", "jump": "jump_back", "jump_back": "jump"}.get(action, action)
 		var item_id := ""
 		var spell: Dictionary
 		if Duel.is_spell_action(action):
@@ -466,17 +464,13 @@ func place_actions(feet: Vector2, fighter_height: float, rival_x: float) -> void
 	var step := BUTTON_SIZE.x + BUTTON_GAP
 	var movement_width := BUTTON_SIZE.x + step
 	var clearance := maxf(80, fighter_height * .55)
-	var local_x := feet.x if local_side == 0 else size.x - feet.x
-	var opposite_x := rival_x if local_side == 0 else size.x - rival_x
-	var movement_left := local_x - clearance - movement_width
+	var movement_left := feet.x - clearance - movement_width
 	# At the left wall, use the gap between fighters if it fits, or move past the rival.
 	if movement_left < 15:
-		movement_left = local_x + clearance
-		if movement_left + movement_width > opposite_x - clearance:
-			movement_left = opposite_x + clearance
+		movement_left = feet.x + clearance
+		if movement_left + movement_width > rival_x - clearance:
+			movement_left = rival_x + clearance
 	movement_left = clampf(movement_left, 15, size.x - movement_width - 15) + BUTTON_SIZE.x * .5
-	if local_side == 1:
-		movement_left = size.x - movement_left - step
 	var movement_top := feet.y - maxf(95, fighter_height * .68) + BUTTON_SIZE.y * .5
 	_place("retreat", Vector2(movement_left, movement_top))
 	_place("advance", Vector2(movement_left + step, movement_top))

@@ -54,7 +54,8 @@ func configure_versus(data: RefCounted, duel: Duel, seat: int, arena: int, sound
 	_locked = true
 	var combat_stage: Stage = $CombatStage
 	combat_stage.lethal_bout = true
-	combat_stage.right_loadout = bout.fighters[1].loadout
+	combat_stage.use_rival_weapon_art = false
+	combat_stage.right_loadout = bout.fighters[1 - local_side].loadout
 
 func _configure_stage(data: RefCounted, duel: Duel, arena: int, sound: Foley) -> void:
 	bout = duel
@@ -67,13 +68,13 @@ func _configure_stage(data: RefCounted, duel: Duel, arena: int, sound: Foley) ->
 	combat_stage.has_pits = bout.has_attack_styles()
 	combat_stage.arena = arena
 	combat_stage.arena_width = int(bout.rules.arena_size)
-	combat_stage.left_loadout = bout.fighters[0].loadout
-	for index in bout.fighters.size():
-		var fighter: Dictionary = bout.fighters[index]
+	combat_stage.left_loadout = bout.fighters[local_side].loadout
+	for seat in bout.fighters.size():
+		var fighter: Dictionary = bout.fighters[seat]
 		for action in Duel.spell_actions(fighter):
 			var spell := Duel.spell_for_action(fighter, action)
 			if spell.get("effect", "") == "enchant":
-				combat_stage.etching_ranks[index] = Duel.enchant_rank(spell, fighter)
+				combat_stage.etching_ranks[_screen_side(seat)] = Duel.enchant_rank(spell, fighter)
 				break
 
 func start(font: Font, input_blocked: bool, item_icon: Callable) -> void:
@@ -125,9 +126,12 @@ func music_start(track: AudioStream) -> float:
 	return 0.0
 
 func refresh() -> void:
-	stage.positions = bout.positions.duplicate()
-	stage.wards = bout.fighters.map(func(fighter: Dictionary) -> int: return int(fighter.get("magic_shield", 0)))
-	stage.enchantments = bout.fighters.map(func(fighter: Dictionary) -> int: return int(fighter.get("enchant_hits", 0)))
+	stage.positions = _screen_positions(bout.positions)
+	for seat in bout.fighters.size():
+		var fighter: Dictionary = bout.fighters[seat]
+		var side := _screen_side(seat)
+		stage.wards[side] = int(fighter.get("magic_shield", 0))
+		stage.enchantments[side] = int(fighter.get("enchant_hits", 0))
 	stage.queue_redraw()
 	hud.refresh(bout, _locked)
 	hud.show_save_error(_campaign.save_error if _campaign != null else "")
@@ -142,10 +146,20 @@ func celebrate() -> void:
 	_locked = true
 	refresh()
 	hud.show_save_error("")
-	stage.celebrate(bout.winner)
+	stage.celebrate(_screen_side(bout.winner))
 
 func _place_actions() -> void:
-	hud.place_actions(stage.fighter_feet(local_side), stage.fighter_height(), stage.fighter_feet(1 - local_side).x)
+	hud.place_actions(stage.fighter_feet(0), stage.fighter_height(), stage.fighter_feet(1).x)
+
+# Network seats keep their original order. The stage and HUD put the local fighter on the left.
+func _screen_side(seat: int) -> int:
+	return 1 - seat if local_side == 1 and seat >= 0 else seat
+
+func _screen_positions(positions: Array) -> Array:
+	if local_side == 0:
+		return positions.duplicate()
+	var edge := int(bout.rules.arena_size)
+	return [edge - positions[1], edge - positions[0]]
 
 func _offer_auto_sleep() -> void:
 	if _input_blocked or _locked or bout.active != local_side or not bout.must_sleep():
@@ -233,11 +247,18 @@ func _play_versus_queue() -> void:
 func _present_turn(event: Dictionary) -> void:
 	hud.action_layer.hide()
 	var fighter: Dictionary = bout.fighters[event.side]
-	var presentation := event
-	if Duel.is_spell_action(event.action) and event.action != "cast":
+	var presentation := event.duplicate()
+	if Duel.is_spell_action(event.action):
 		# Slot actions share the cast animation and keep their identity in the saved history.
-		presentation = event.duplicate()
 		presentation.action = "cast"
+	if local_side == 1:
+		presentation.side = _screen_side(event.side)
+		presentation.positions = _screen_positions(event.positions)
+		for field in ["health", "armor", "energy", "wards", "enchantments"]:
+			if event.has(field):
+				presentation[field] = [event[field][1], event[field][0]]
+		if event.has("yielded"):
+			presentation.yielded = _screen_side(event.yielded)
 	stage.animate(presentation)
 	_sound.begin_turn(presentation, int(event.get("spell_art", 0)))
 	await stage.impact_reached

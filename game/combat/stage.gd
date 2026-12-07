@@ -75,6 +75,7 @@ var rival_skin := 0
 var rival_hair := 0
 var rival_look: Dictionary = {}
 var show_rival := true
+var use_rival_weapon_art := true
 var arena := 0:
 	set(value):
 		arena = value
@@ -669,7 +670,7 @@ func _draw_weapon(gear: Dictionary, hand: Transform2D, tint: Color, rival: bool 
 	var tip_offset: Vector2 = (sprite.tip - grip) * scale_value
 	var art_tip := tip_offset
 	var rival_sprite := weapon_variant
-	if rival and rival_sprite.is_empty():
+	if rival and use_rival_weapon_art and rival_sprite.is_empty():
 		rival_sprite = Content.weapon_art(weapon.id, true)
 	if not rival_sprite.is_empty():
 		texture = _weapon_texture(rival_sprite.texture)
