@@ -148,6 +148,9 @@ func _gear_tile(parent: Control, caption: String, fallback: String, item: Dictio
 	var title := _palette.label(copy, name, 17, ShopView.MUTED if item.is_empty() else ShopView.TEXT)
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	tile.tooltip_text = ("Slot " + caption if spell_slot else caption) + " · " + name
+	if spell_slot and int(item.get("prepared_casts", 1)) > 1:
+		_palette.label(row, "2 casts", 13, ShopView.GOLD)
+		tile.tooltip_text += " · 2 casts per fight"
 
 func _portrait_light(parent: Control) -> void:
 	# A soft pool of arena-colored light brings the armor forward against the stone.

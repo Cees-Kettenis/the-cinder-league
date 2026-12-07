@@ -27,7 +27,7 @@ The preview on an attack shows the hit chance, the rival’s block chance if hit
 
 ## Spells and supplies
 
-You start with two slots, with one more for every 10 points in Magic. Each holds a different damage or utility spell and refreshes to one cast at the start of every fight, including each tournament round. The Magic shop’s slot picker shows the cost of replacing a prepared spell. A cleared or replaced spell must be bought again.
+You start with two slots and gain one for every 10 points in Magic, up to eight slots. Each holds a different spell and refreshes to one cast at the start of every fight, including each tournament round. Select a prepared spell in the Magic shop to buy a second cast for half its original price, rounded up. Both uses cost the usual stamina and refresh between fights. Clearing or replacing a spell also removes its upgrade. LAN matches use one cast per spell.
 
 A cast takes a turn and costs stamina. Regular bouts and tournaments use the same formulas for spell damage, accuracy, and cost. Each Magic point adds 0.33 damage to damage spells before spell-specific multipliers and reduces incoming spell damage by 0.35. Damage spells can miss or be partially blocked. Casting in reach of a rival who can attack reduces your accuracy. A miss spends the cast.
 

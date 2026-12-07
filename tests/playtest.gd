@@ -859,17 +859,24 @@ func _check_prepared_magic(data: RefCounted) -> void:
 	var fireball: Dictionary = data.items.fireball
 	var shield: Dictionary = data.items.magic_shield
 	_check(data.spell_slots(0) == 2 and data.spell_slots(9) == 2 and data.spell_slots(10) == 3
-		and data.spell_slots(20) == 4, "Prepared capacity should increase only at ten-point Magic thresholds")
+		and data.spell_slots(20) == 4 and data.spell_slots(60) == 8 and data.spell_slots(200) == 8,
+		"Prepared capacity should increase at ten-point Magic thresholds up to eight")
 	_check(run.purchase(fireball).is_empty() and run.purchase(shield).is_empty(), "Spells should be bought directly into free slots")
 	var gold := int(run.state.gold)
 	run.purchase(fireball, 2)
 	_check(run.state.loadout.spells == ["fireball", "magic_shield"] and run.state.gold == gold, "Preparing a duplicate must not charge gold or waste a slot")
+	_check(run.upgrade_spell("push") != "" and run.upgrade_spell(fireball.id).is_empty()
+		and run.upgrade_spell(fireball.id).is_empty() and run.state.gold == gold - ceili(float(fireball.price) * .5),
+		"A prepared spell's second cast should cost half its price rounded up and charge once")
+	gold = int(run.state.gold)
 	run.purchase(data.items.push, 0)
-	_check(run.state.loadout.spells[0] == "push" and run.state.gold == gold - int(data.items.push.price), "A paid swap should replace just the selected slot")
+	_check(run.state.loadout.spells[0] == "push" and run.state.gold == gold - int(data.items.push.price)
+		and not run.spell_is_upgraded(fireball.id), "A replacement should remove the old spell's second cast")
 	run.clear_spell(0)
 	gold = int(run.state.gold)
 	run.purchase(fireball, 0)
 	_check(run.state.gold == gold - int(fireball.price), "Buying a previously replaced spell should charge again")
+	_check(run.upgrade_spell(shield.id).is_empty(), "A prepared utility spell should support a second cast")
 	run.purchase(data.items.potion)
 	run.purchase(data.items.armor_potion)
 	_check(run.state.loadout.draught == "armor_potion" and run.state.loadout.spells.size() == 2, "A potion should occupy its own single pouch")
@@ -885,7 +892,7 @@ func _check_prepared_magic(data: RefCounted) -> void:
 	_check(resumed != null and ward.get("utility") == "shield" and resumed.history.size() == 1
 		and resumed.history[0].action == ward_action and resumed.history[0].positions == ward.positions
 		and int(resumed.history[0].energy[0]) == int(ward.energy[0])
-		and Duel.spell_charges(resumed.fighters[0], ward_action) == 0
+		and Duel.spell_charges(resumed.fighters[0], ward_action) == 1
 		and resumed.fighters[0].magic_shield == shield.power, "A recorded slot cast should replay its exact ward and charge")
 
 	var enemy: Dictionary = data.fighter("Rival", data.stats_empty(), {"weapon": "sword"})
@@ -987,6 +994,27 @@ func _check_prepared_magic(data: RefCounted) -> void:
 		"A missed damage cast should still spend its slot")
 	var fresh := Duel.new(data, fire, enemy, 42, 3)
 	_check(Duel.spell_charges(fresh.fighters[0], Duel.slot_action(0)) == 1, "A new fight should refresh all prepared slots")
+	var upgraded: Dictionary = data.fighter("Caster", stats, {"spells": ["fireball"], "upgraded_spells": ["fireball"]})
+	var two_casts := Duel.new(data, upgraded, enemy, 42, 3, {"rules": miss_rules})
+	var cast := Duel.slot_action(0)
+	_check(two_casts.act("jump_back").valid, "The caster should be able to leap back into Fireball range")
+	two_casts.act("guard")
+	for charges_left in [1, 0]:
+		_check(two_casts.act(cast).miss and Duel.spell_charges(two_casts.fighters[0], cast) == charges_left,
+			"An upgraded spell should spend one cast per attempt, even when it misses")
+		two_casts.act("guard")
+	_check(not two_casts.act(cast).valid and Duel.spell_charges(upgraded, cast) == 2,
+		"The third cast should be unavailable and the starting fighter should keep both charges for the next fight")
+	var old_save := Campaign.new(data)
+	old_save.create(slot, "Veteran Mage", 0, 0, data.build_stats("mage", 300))
+	old_save.state.loadout.spells = ["fireball", "hellfire", "arc", "pocket_anvil", "red_rupture",
+		"magic_shield", "push", "pull", "sporefall"]
+	old_save.save()
+	var refund := int(old_save.state.gold) + int(data.items.sporefall.price)
+	_check(old_save.resume(slot) and old_save.state.loadout.spells.size() == 8 and old_save.state.gold == refund,
+		"An older ninth slot should be removed and its spell refunded")
+	_check(old_save.resume(slot) and old_save.state.gold == refund, "A removed spell should only be refunded once")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(old_save.path(slot)))
 
 func _check_hollowroot_spells(data: RefCounted) -> void:
 	var stats: Dictionary = data.build_stats("hybrid", 200)
@@ -1522,6 +1550,12 @@ func _check_equipment_shop_controls() -> void:
 	_press_key(KEY_P)
 	_check(ui._spell_at(0) == "magic_shield" and ui._spell_at(1) == "pocket_anvil" and ui._spell_at(2) == "push"
 		and ui.game.state.gold == gold - int(ui.data.items.pocket_anvil.price), "Confirming should replace only the highlighted spell and charge once")
+	gold = int(ui.game.state.gold)
+	_check(ui.shop_buy.visible and ui.shop_buy.accessibility_name.begins_with("Buy second cast"),
+		"A prepared spell should offer its second cast in the shop")
+	_press_key(KEY_P)
+	_check(ui.game.spell_is_upgraded("pocket_anvil") and ui.game.state.gold == gold - Campaign.spell_upgrade_price(ui.data.items.pocket_anvil)
+		and ui.spell_checkout == ui.SpellCheckout.CLOSED, "The buy shortcut should add a cast without preparing a duplicate spell")
 	_press_key(KEY_DELETE)
 	_check(ui.spell_checkout == ui.SpellCheckout.CLEAR and ui._spell_at(1) == "pocket_anvil",
 		"Clearing a prepared spell should wait for in-panel confirmation")
@@ -1529,7 +1563,8 @@ func _check_equipment_shop_controls() -> void:
 	_check(ui.spell_checkout == ui.SpellCheckout.CLOSED and ui._spell_at(1) == "pocket_anvil", "Cancel should preserve the prepared spell")
 	_press_key(KEY_DELETE)
 	_press_key(KEY_P)
-	_check(ui._spell_at(1).is_empty(), "Confirming Clear slot should remove the prepared spell")
+	_check(ui._spell_at(1).is_empty() and not ui.game.spell_is_upgraded("pocket_anvil"),
+		"Confirming Clear slot should remove both the prepared spell and its second cast")
 	_press_key(KEY_3)
 	ui.shop_entries.armor_potion.pressed.emit()
 	_press_key(KEY_P)

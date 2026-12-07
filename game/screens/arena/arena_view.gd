@@ -178,6 +178,9 @@ func _kit_item(parent: Control, item: Dictionary, symbol: String, empty: String,
 	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	row.tooltip_text = name.text
+	if int(item.get("prepared_casts", 1)) == 2:
+		_palette.label(row, "×2", 14, ShopView.GOLD)
+		row.tooltip_text += " · 2 casts per fight"
 
 func _anchor(control: Control, area: Rect2) -> void:
 	control.anchor_left = area.position.x

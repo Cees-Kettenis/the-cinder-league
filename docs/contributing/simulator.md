@@ -28,6 +28,8 @@ A matchup with `--death-match` applies tournament combat rules to the chosen bui
 
 Save a scenario as JSON. Give either fighter a stat spread or a loadout, set the opening distance, or script some moves. After the scripted turns, the selected AI presets continue. List each prepared spell once in `spells`. An empty string leaves that slot empty. Script a cast with `cast_slot_0` for the first slot, `cast_slot_1` for the second, and so on. Set `draught` to `potion` or `armor_potion` to fill the potion pouch. Older scenarios with `spell` and `reserve_spell` still accept `cast` and `cast_reserve`.
 
+To test a purchased second cast, list that spell's ID in both `spells` and `upgraded_spells`. Campaign simulations buy second casts for damage spells when a magic or hybrid build has gold left after outfitting.
+
 ```json
 {
   "distance": 4,

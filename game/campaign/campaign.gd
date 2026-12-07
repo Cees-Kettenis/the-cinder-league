@@ -33,6 +33,8 @@ func _read_save(file: String) -> Dictionary:
 		return {"invalid": true, "incompatible": true}
 	if not parsed.get("loadout") is Dictionary or not parsed.loadout.get("spells") is Array:
 		return {"invalid": true}
+	if parsed.loadout.has("upgraded_spells") and not parsed.loadout.upgraded_spells is Array:
+		return {"invalid": true}
 	return parsed
 
 func resume(number: int) -> bool:
@@ -59,6 +61,19 @@ func resume(number: int) -> bool:
 	if state.get("scouted_bout", {}).get("tournament", false):
 		state.scouted_tournament = state.scouted_bout
 		state.scouted_bout = {}
+		migrated = true
+	var spells: Array = state.loadout.spells
+	var max_slots: int = data.MAX_SPELL_SLOTS
+	if spells.size() > max_slots:
+		# Slots removed by the new limit are refunded. An active fight keeps its frozen loadout.
+		var upgrades: Array = state.loadout.get("upgraded_spells", [])
+		for id in spells.slice(max_slots):
+			var item: Dictionary = data.items.get(id, {})
+			state.gold += int(item.get("price", 0))
+			if id in upgrades:
+				state.gold += spell_upgrade_price(item)
+				upgrades.erase(id)
+		spells.resize(max_slots)
 		migrated = true
 	if _continue_completed_campaign():
 		migrated = true
@@ -271,17 +286,35 @@ func _prepare_spell(item: Dictionary, slot_index: int) -> String:
 		return "Choose a prepared slot to replace."
 	if state.gold < item.price:
 		return "Not enough gold."
-	var previous := spells.duplicate()
-	var gold: int = int(state.gold)
+	var upgrades: Array = state.loadout.get("upgraded_spells", []).duplicate()
+	spells = spells.duplicate()
 	while spells.size() <= slot_index:
 		spells.append("")
+	upgrades.erase(spells[slot_index])
 	spells[slot_index] = item.id
-	state.gold -= int(item.price)
-	save()
-	if not save_error.is_empty():
-		state.loadout.spells = previous
-		state.gold = gold
-	return save_error
+	return _save_spell_loadout(spells, upgrades, int(item.price))
+
+static func spell_upgrade_price(item: Dictionary) -> int:
+	return ceili(float(item.get("price", 0)) * 0.5)
+
+func spell_is_upgraded(id: String) -> bool:
+	return id in state.get("loadout", {}).get("upgraded_spells", [])
+
+func upgrade_spell(id: String) -> String:
+	if state.is_empty():
+		return "Start a career before buying a second cast."
+	if is_fallen() or tournament_in_progress() or has_active_bout():
+		return "Finish the current bout or tournament before changing spells."
+	var spells: Array = state.loadout.spells
+	var item: Dictionary = data.items.get(id, {})
+	if not data.is_prepared_spell(item) or id not in spells.slice(0, data.spell_slots(int(state.stats.Magic))):
+		return "Prepare this spell before buying a second cast."
+	if spell_is_upgraded(id):
+		return ""
+	var price := spell_upgrade_price(item)
+	if state.gold < price:
+		return "Not enough gold."
+	return _save_spell_loadout(spells, state.loadout.get("upgraded_spells", []) + [id], price)
 
 func clear_spell(slot_index: int) -> String:
 	if is_fallen() or tournament_in_progress() or has_active_bout():
@@ -289,11 +322,23 @@ func clear_spell(slot_index: int) -> String:
 	var spells: Array = state.loadout.spells
 	if slot_index < 0 or slot_index >= spells.size():
 		return ""
-	var previous: String = spells[slot_index]
+	var upgrades: Array = state.loadout.get("upgraded_spells", []).duplicate()
+	spells = spells.duplicate()
+	upgrades.erase(spells[slot_index])
 	spells[slot_index] = ""
+	return _save_spell_loadout(spells, upgrades, 0)
+
+func _save_spell_loadout(spells: Array, upgrades: Array, price: int) -> String:
+	var previous: Dictionary = state.loadout
+	var gold: int = int(state.gold)
+	state.loadout = previous.duplicate()
+	state.loadout.spells = spells
+	state.loadout.upgraded_spells = upgrades
+	state.gold -= price
 	save()
 	if not save_error.is_empty():
-		spells[slot_index] = previous
+		state.loadout = previous
+		state.gold = gold
 	return save_error
 
 func scout_bout(tournament: bool, seed_value: int) -> Dictionary:

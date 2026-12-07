@@ -103,7 +103,8 @@ static func spell_for_action(fighter: Dictionary, action: String) -> Dictionary:
 
 static func spell_charges(fighter: Dictionary, action: String) -> int:
 	if fighter.has("prepared"):
-		return int(not spell_for_action(fighter, action).is_empty() and slot_index(action) not in fighter.spent_slots)
+		var spell := spell_for_action(fighter, action)
+		return 0 if spell.is_empty() else maxi(0, int(spell.get("prepared_casts", 1)) - fighter.spent_slots.count(slot_index(action)))
 	if action not in SPELL_ACTIONS:
 		return 0
 	return int(fighter.get("reserve_casts" if action == "cast_reserve" else "casts", 0))
