@@ -2,17 +2,17 @@
 
 ## Play the desktop alpha
 
-Download the archive for your system from the [Alpha 0.2 release](https://github.com/Cees-Kettenis/the-cinder-league/releases/tag/v0.2-alpha). Extract the entire archive first.
+Download the archive for your system from the [Alpha 1 release](https://github.com/Cees-Kettenis/the-cinder-league/releases/tag/v1.0-alpha). Extract the entire archive first.
 
 | Platform | Archive | What to open |
 | --- | --- | --- |
-| Linux x86-64 | `The-Cinder-League-0.2-alpha-linux-x86_64.tar.gz` | Run `./The-Cinder-League.x86_64` from the extracted folder. |
-| Windows x86-64 | `The-Cinder-League-0.2-alpha-windows-x86_64.zip` | Open `The Cinder League.exe` with `The Cinder League.pck` beside it. |
-| macOS, Intel and Apple Silicon | `The-Cinder-League-0.2-alpha-macos-universal.zip` | Open `The Cinder League.app`. The alpha has an ad-hoc signature and no notarization, so macOS may block it. |
+| Linux x86-64 | `The-Cinder-League-1.0-alpha-linux-x86_64.tar.gz` | Run `./The-Cinder-League.x86_64` from the extracted folder. |
+| Windows x86-64 | `The-Cinder-League-1.0-alpha-windows-x86_64.zip` | Open `The Cinder League.exe` with `The Cinder League.pck` beside it. |
+| macOS, Intel and Apple Silicon | `The-Cinder-League-1.0-alpha-macos-universal.zip` | Open `The Cinder League.app`. The alpha has an ad-hoc signature and no notarization, so macOS may block it. |
 
 The release bundles include the game runtime. The release page also provides `SHA256SUMS.txt` for checking the downloads.
 
-Linux and Windows have been checked in play by the maintainer. A hands-on macOS playtest is still pending. Alpha 0.2 ends at the Suncrest Bastion. Run the current source below to play the Crimson Reliquary and Hollowroot Vault.
+Linux and Windows have been checked in play by the maintainer. A hands-on macOS playtest is still pending. Alpha 1 includes all six arenas through the Hollowroot Vault.
 
 ## Run from source
 

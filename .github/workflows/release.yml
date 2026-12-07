@@ -68,7 +68,7 @@ jobs:
           name: cinder-league-desktop
           path: dist
 
-      - name: Publish GitHub prerelease
+      - name: Publish GitHub release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -82,8 +82,8 @@ jobs:
               exit 0
             fi
             gh release upload "$tag" ./* --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false --latest
           else
             gh release create "$tag" ./* --repo "$GITHUB_REPOSITORY" --verify-tag \
-              --title "The Cinder League ${tag#v}" --prerelease --latest=false --generate-notes
+              --title "The Cinder League ${tag#v}" --latest --generate-notes
           fi

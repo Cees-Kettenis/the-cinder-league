@@ -4,7 +4,7 @@ The Cinder League is a free, open-source, turn-based gladiator RPG for Linux, Wi
 
 ## Campaign
 
-The source has a complete level 1–24 campaign. The first five tournaments open the next arena. Beating Sera Fenward at the Hollowroot Vault completes the campaign. The published Alpha 0.2 covers the first four arenas through the Suncrest Bastion.
+Alpha 1 has a complete level 1–24 campaign. The first five tournaments open the next arena. Beating Sera Fenward at the Hollowroot Vault completes the campaign.
 
 | Arena | Levels | Champion |
 | --- | --- | --- |
