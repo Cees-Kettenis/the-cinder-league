@@ -130,12 +130,16 @@ func _query_lobby(address: String) -> void:
 	if _discovery.set_dest_address(address, DISCOVERY_PORT) == OK:
 		_discovery.put_packet(DISCOVER.to_utf8_buffer())
 
-func host(title: String, name: String, password: String, address: String = "", league: int = -1) -> void:
+func host(title: String, name: String, password: String, address: String = "", league: int = -1,
+		arena: int = Match.RANDOM_ARENA) -> void:
 	if rules == null or not Match.short_text(title, 36) or not Match.short_text(name, 24) or password.length() > 64:
 		problem.emit("Enter a lobby name and player name.")
 		return
 	if league != -1 and not Match.whole(league, 0, rules.data.arenas.size() - 1):
 		problem.emit("Choose a league cap.")
+		return
+	if arena != Match.RANDOM_ARENA and not Match.whole(arena, 0, rules.data.arenas.size() - 1):
+		problem.emit("Choose a fight arena.")
 		return
 	var addresses := available_host_addresses() if address.is_empty() else PackedStringArray()
 	if not address.is_empty() and _local_address(address) and address in IP.get_local_addresses():
@@ -178,7 +182,7 @@ func host(title: String, name: String, password: String, address: String = "", l
 	_lobby_name = title
 	_salt = Crypto.new().generate_random_bytes(32)
 	_password_digest = _digest(password) if not password.is_empty() else PackedByteArray()
-	rules = Match.new(rules.data, league)
+	rules = Match.new(rules.data, league, arena)
 	_host = rules
 	_host.open_lobby(name)
 	set_process(true)
@@ -448,12 +452,13 @@ func _poll_probes(now: int) -> void:
 			_send(peer, SERVER, {"type": "info"})
 		if peer.get_available_packet_count() > 0:
 			var reply := _receive(peer)
-			if (reply.size() == 6 and reply.get("type") == "info" and Match.short_text(reply.get("name"), 36)
+			if (reply.size() == 7 and reply.get("type") == "info" and Match.short_text(reply.get("name"), 36)
 					and Match.short_text(reply.get("host"), 24) and Match.whole(reply.get("league"), 0, rules.data.arenas.size() - 1)
+					and Match.whole(reply.get("arena"), 0, rules.data.arenas.size() - 1)
 					and reply.get("locked") is bool and reply.get("open") is bool):
 				if reply.open:
 					lobbies[address] = {"name": reply.name, "host": reply.host, "league": int(reply.league),
-						"locked": reply.locked, "cert": probe.cert, "seen": now}
+						"arena": int(reply.arena), "locked": reply.locked, "cert": probe.cert, "seen": now}
 				else:
 					lobbies.erase(address)
 				lobbies_changed.emit()
@@ -535,7 +540,7 @@ func _poll_listener(listener: WebSocketMultiplayerPeer, host_ip: String, now: in
 func _admit(listener: WebSocketMultiplayerPeer, id: int, key: String, command: Dictionary) -> void:
 	if command.size() == 1 and command.get("type") == "info":
 		_send(listener, id, {"type": "info", "name": _lobby_name, "host": _host.names[0], "league": _host.league,
-			"locked": not _password_digest.is_empty(), "open": _guest == 0})
+			"arena": _host.arena, "locked": not _password_digest.is_empty(), "open": _guest == 0})
 		return
 	if (command.get("type") != "join" or command.size() != 5 or not Match.short_text(command.get("name"), 24)
 			or not command.get("password") is String or command.password.length() > 64):
@@ -603,6 +608,7 @@ func _poll_guest(now: int) -> void:
 			"arena":
 				if (not command.get("opening") is Dictionary or command.size() != 2 or rules.make_view(command.opening) == null
 						or state.get("phase") != Match.Phase.SETUP or command.opening.match != state.get("match")
+						or command.opening.arena != state.arena
 						or command.opening.match == _last_opening):
 					_end("Invalid fight setup.")
 					return
@@ -627,8 +633,9 @@ func _poll_guest(now: int) -> void:
 			return
 
 func _valid_state(value: Variant) -> bool:
-	if (not value is Dictionary or value.size() != 13 or value.get("seat") != 1
-			or not Match.whole(value.get("league"), rules.league, rules.league)):
+	if (not value is Dictionary or value.size() != 14 or value.get("seat") != 1
+			or not Match.whole(value.get("league"), rules.league, rules.league)
+			or not Match.whole(value.get("arena"), 0, rules.data.arenas.size() - 1)):
 		return false
 	if (not Match.whole(value.get("phase"), Match.Phase.SETUP, Match.Phase.RESULT)
 			or not Match.whole(value.get("seconds"), 0, 120) or not Match.whole(value.get("winner"), -2, 1)
@@ -658,7 +665,7 @@ func _valid_transition(next: Dictionary) -> bool:
 		return false
 	if next.match != state.match:
 		return state.phase == Match.Phase.RESULT and next.phase == Match.Phase.SETUP and next.seconds == 0 and next.turn == 0
-	if next.turn != _received_turn:
+	if next.turn != _received_turn or next.arena != state.arena:
 		return false
 	if state.first >= 0 and next.first != state.first:
 		return false

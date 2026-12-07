@@ -32,6 +32,7 @@ var _opponent_ready := false
 var _name: LineEdit
 var _title_field: LineEdit
 var _league_field: OptionButton
+var _arena_field: OptionButton
 var _host_password: LineEdit
 var _join_password: LineEdit
 var _password_row: HBoxContainer
@@ -197,9 +198,6 @@ func _browser() -> void:
 	var hosting := _pane(grid)
 	hosting.get_parent().size_flags_stretch_ratio = .40
 	_heading(hosting, "Host a lobby", 25)
-	var venue := _arena_art(0)
-	venue.custom_minimum_size.y = 155
-	hosting.add_child(venue)
 	_title_field = _field(hosting, "Lobby name", 36)
 	_label(hosting, "League cap", 17)
 	_league_field = OptionButton.new()
@@ -211,8 +209,25 @@ func _browser() -> void:
 	for index in session.rules.data.arenas.size():
 		_league_field.add_item(_league_caption(index))
 	_league_field.select(_league_field.item_count - 1)
-	venue.texture = _arena_texture(_league_field.selected)
-	_league_field.item_selected.connect(func(index: int) -> void: venue.texture = _arena_texture(index))
+	_label(hosting, "Fight arena", 17)
+	_arena_field = OptionButton.new()
+	_arena_field.accessibility_name = "Fight arena"
+	_arena_field.custom_minimum_size.y = 40
+	_arena_field.fit_to_longest_item = false
+	hosting.add_child(_arena_field)
+	_palette.style_button(_arena_field)
+	_arena_field.add_item("Random arena")
+	for arena in session.rules.data.arenas:
+		_arena_field.add_item(arena.name)
+	_arena_field.select(0)
+	var venue := _arena_art(0)
+	venue.custom_minimum_size.y = 110
+	hosting.add_child(venue)
+	venue.hide()
+	_arena_field.item_selected.connect(func(index: int) -> void:
+		venue.visible = index > 0
+		if index > 0:
+			venue.texture = _arena_texture(index - 1))
 	_host_password = _field(hosting, "Password for a locked lobby", 64, true)
 	_button(hosting, "Host", _host, true)
 	_button(self, "Back", back.emit)
@@ -225,7 +240,8 @@ func _refresh_browser() -> void:
 	var listings := {}
 	for address in session.lobby_addresses():
 		var lobby: Dictionary = session.lobbies[address]
-		listings[address] = [lobby.name, lobby.get("host"), lobby.get("league"), lobby.locked, lobby.get("changed", false)]
+		listings[address] = [lobby.name, lobby.get("host"), lobby.get("league"), lobby.get("arena"),
+			lobby.locked, lobby.get("changed", false)]
 	_lobby_status.text = "Searching for lobbies…" if session.searching else "No lobbies found."
 	_lobby_status.visible = listings.is_empty()
 	if not listings.has(_password_address) or not session.lobbies[_password_address].locked:
@@ -244,11 +260,11 @@ func _refresh_browser() -> void:
 
 func _lobby_row(address: String, lobby: Dictionary) -> void:
 	var changed: bool = lobby.get("changed", false)
-	var palette := _palette if changed else _league_palette(int(lobby.league))
+	var palette := _palette if changed else _arena_palette(int(lobby.arena))
 	var card := palette.card(_lobby_list, 0)
 	var header := _row(card, 12)
 	if not changed:
-		var thumbnail := _arena_art(int(lobby.league))
+		var thumbnail := _arena_art(int(lobby.arena))
 		thumbnail.custom_minimum_size = Vector2(110, 74)
 		header.add_child(thumbnail)
 	var details := VBoxContainer.new()
@@ -263,8 +279,10 @@ func _lobby_row(address: String, lobby: Dictionary) -> void:
 		_palette.label(details, "%s  ·  Certificate changed" % address, 14, ShopView.MUTED)
 		_button(header, "Join", _join.bind(address)).disabled = true
 		return
-	var league := _palette.label(details, _league_caption(lobby.league), 16, ShopView.GOLD)
-	league.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var arena_name: String = session.rules.data.arenas[int(lobby.arena)].name
+	var venue := _palette.label(details, "%s  ·  Level cap %d" % [arena_name,
+		int(session.rules.data.rules.arena_caps[int(lobby.league)])], 16, ShopView.GOLD)
+	venue.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var host_details := _palette.label(details, "Hosted by %s  ·  %s" % [lobby.host, address], 14, ShopView.MUTED)
 	host_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var action := VBoxContainer.new()
@@ -298,7 +316,7 @@ func _host() -> void:
 	var title := _title_field.text.strip_edges()
 	var password := _host_password.text
 	_host_password.clear()
-	session.host(title, player_name.strip_edges(), password, "", _league_field.selected)
+	session.host(title, player_name.strip_edges(), password, "", _league_field.selected, _arena_field.selected - 1)
 
 func _join(address: String) -> void:
 	if not session.lobbies.has(address):
@@ -329,21 +347,22 @@ func _refresh_match(state: Dictionary) -> void:
 
 func _setup(state: Dictionary) -> void:
 	_draft = state.build.duplicate(true)
-	var league := session.rules.league
-	_palette = _league_palette(league)
+	var arena := int(state.arena)
+	_palette = _arena_palette(arena)
 	var heading := _row(_palette.card(self, 0), 12)
 	var title := VBoxContainer.new()
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
 	title.add_theme_constant_override("separation", 1)
 	heading.add_child(title)
-	_heading(title, _league_caption(league), 27)
+	_heading(title, session.rules.data.arenas[arena].name, 27)
+	_palette.label(title, "Level cap %d" % session.rules.level_cap, 15, ShopView.GOLD)
 	_players = _palette.label(title, "", 16, ShopView.MUTED)
 	_players.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_clock = _heading(heading, "", 27)
 	var grid := _row(self, 12)
 	grid.size_flags_vertical = SIZE_EXPAND_FILL
 	_setup_attributes(grid)
-	_setup_portrait(grid, str(state.names[int(state.seat)]), league)
+	_setup_portrait(grid, str(state.names[int(state.seat)]), arena)
 	_setup_loadout(grid)
 	var footer := _row(self, 12)
 	_button(footer, "Leave lobby", session.leave_lobby)
@@ -395,17 +414,20 @@ func _setup_attributes(grid: Control) -> void:
 		row.add_child(input)
 		_spin[stat] = input
 		input.value_changed.connect(_set_stat.bind(stat))
-	_palette.label(attributes, "Build presets", 14, ShopView.MUTED)
-	var presets := GridContainer.new()
-	presets.columns = 2
+	var presets := MenuButton.new()
+	presets.name = "BuildPresets"
+	presets.text = "Build presets"
+	presets.custom_minimum_size.y = 40
+	presets.add_to_group("build_controls")
 	attributes.add_child(presets)
-	var captions := {"weapon": "Weapon", "guard": "Guard", "mage": "Mage", "hybrid": "Hybrid"}
-	for preset in captions:
-		var button := _button(presets, captions[preset], _apply_preset.bind(preset))
-		button.size_flags_horizontal = SIZE_EXPAND_FILL
-		button.add_to_group("build_controls")
+	_palette.style_button(presets)
+	var menu := presets.get_popup()
+	var styles := Match.PRESETS.keys()
+	for index in styles.size():
+		menu.add_item(Match.PRESETS[styles[index]], index)
+	menu.id_pressed.connect(func(index: int) -> void: _apply_preset(styles[index]))
 
-func _setup_portrait(grid: Control, gladiator: String, league: int) -> void:
+func _setup_portrait(grid: Control, gladiator: String, arena: int) -> void:
 	var column := VBoxContainer.new()
 	column.custom_minimum_size.x = 240
 	column.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -419,7 +441,7 @@ func _setup_portrait(grid: Control, gladiator: String, league: int) -> void:
 	name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var view := CharacterView.new(_palette, serif)
 	var figure := view.portrait_slot(frame)
-	var artwork := _arena_art(league)
+	var artwork := _arena_art(arena)
 	artwork.self_modulate = Color(.63, .58, .53)
 	figure.get_parent().add_child(artwork)
 	figure.get_parent().move_child(artwork, 0)
@@ -487,6 +509,8 @@ func _set_stat(value: float, stat: String) -> void:
 	_refresh_draft()
 
 func _apply_preset(style: String) -> void:
+	if not _can_edit():
+		return
 	_draft = session.rules.preset(style)
 	for stat in _spin:
 		_spin[stat].set_value_no_signal(_draft.stats[stat])
@@ -628,20 +652,20 @@ func _pane(parent: Control) -> VBoxContainer:
 	pane.get_parent().size_flags_horizontal = SIZE_EXPAND_FILL
 	return pane
 
-func _arena_texture(league: int) -> Texture2D:
+func _arena_texture(arena: int) -> Texture2D:
 	# The preview stays compact even on a large display.
-	return load(str(Content.arena(league).backdrop) + "-compact.webp")
+	return load(str(Content.arena(arena).backdrop) + "-compact.webp")
 
-func _arena_art(league: int) -> TextureRect:
+func _arena_art(arena: int) -> TextureRect:
 	var art := TextureRect.new()
-	art.texture = _arena_texture(league)
+	art.texture = _arena_texture(arena)
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	art.mouse_filter = MOUSE_FILTER_IGNORE
 	return art
 
-func _league_palette(league: int) -> ShopView:
-	return ShopView.new(str(Content.arena(league).id))
+func _arena_palette(arena: int) -> ShopView:
+	return ShopView.new(str(Content.arena(arena).id))
 
 func _row(parent: Control, spacing: int) -> HBoxContainer:
 	var row := HBoxContainer.new()

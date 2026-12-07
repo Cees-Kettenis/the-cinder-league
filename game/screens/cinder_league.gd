@@ -24,8 +24,6 @@ const TITLE_LOGO = preload("res://game/screens/title/league-logo.webp")
 const TITLE_THEME = preload("res://game/audio/music/title-theme.ogg")
 const TITLE_ANNOUNCER = preload("res://game/audio/sfx/ui/title-announcer.ogg")
 const TOWN_THEME = preload("res://game/audio/music/town-theme.ogg")
-const MULTIPLAYER_LOBBY_THEME = preload("res://game/audio/music/multiplayer-theme.ogg")
-const MULTIPLAYER_SETUP_THEME = preload("res://game/audio/music/multiplayer-setup.ogg")
 const VICTORY_THEME = preload("res://game/audio/music/victory-theme.ogg")
 const DEFEAT_THEME = preload("res://game/audio/music/defeat-theme.ogg")
 
@@ -1000,13 +998,18 @@ func _music_for_screen() -> AudioStream:
 		return TOWN_THEME
 	if music_enabled and current_screen in ["menu", "slots", "hall", "create"]:
 		return TITLE_THEME
+	if current_screen == "multiplayer" and lan.state.is_empty():
+		return TITLE_THEME if music_enabled else null
 	if not venue_music_enabled:
 		return null
 	match current_screen:
 		# Keep the town theme playing while the street ambience fades out.
 		"shop": return TOWN_THEME
 		"arena", "scout", "tournament": return _arena_menu_music(current_screen)
-		"multiplayer": return MULTIPLAYER_LOBBY_THEME if lan.state.is_empty() else MULTIPLAYER_SETUP_THEME
+		"multiplayer":
+			var arena := int(lan.state.arena)
+			var track := Content.champion_music(arena)
+			return load(track if not track.is_empty() else Content.arena(arena).music)
 		"battle":
 			if _lan_battle and _lan_outcome_ready and fight.bout.winner >= 0:
 				return VICTORY_THEME if fight.bout.winner == fight.local_side else DEFEAT_THEME
@@ -1030,7 +1033,8 @@ func _sync_audio() -> void:
 	sound.set_ambience(crowd_audible, current_screen == "town", 3.1 if title_to_town else .42)
 	if wanted != TITLE_THEME and _title_announcer.playing:
 		_title_announcer.stop()
-	if wanted != _champion_track and _champion_announcer.playing:
+	var multiplayer := current_screen == "multiplayer" or _lan_battle
+	if (wanted != _champion_track or multiplayer) and _champion_announcer.playing:
 		_champion_announcer.stop()
 	if music_player.stream == wanted:
 		return
@@ -1060,7 +1064,7 @@ func _sync_audio() -> void:
 			incoming.play(DEFEAT_THEME.loop_offset)
 	elif wanted != null and not incoming.playing:
 		incoming.play(fight.music_start(wanted) if current_screen == "battle" else 0.0)
-		if (wanted == _champion_track and not _lan_battle and _champion_announcer.stream != null
+		if (wanted == _champion_track and not multiplayer and _champion_announcer.stream != null
 				and not _heard_champion_announcements.has(_champion_offer_key)):
 			_heard_champion_announcements[_champion_offer_key] = true
 			_champion_announcer.play()
