@@ -29,9 +29,9 @@ The preview on an attack shows the hit chance, the rival’s block chance if hit
 
 You start with two slots, with one more for every 10 points in Magic. Each holds a different damage or utility spell and refreshes to one cast at the start of every fight, including each tournament round. The Magic shop’s slot picker shows the cost of replacing a prepared spell. A cleared or replaced spell must be bought again.
 
-A cast takes a turn and costs stamina. Regular bouts and tournaments use the same formulas for spell damage, accuracy, and cost. Each Magic point adds 0.4 damage to damage spells and reduces incoming spell damage by 0.35. Damage spells can miss or be partially blocked. Casting in reach of a rival who can attack reduces your accuracy. A miss spends the cast.
+A cast takes a turn and costs stamina. Regular bouts and tournaments use the same formulas for spell damage, accuracy, and cost. Each Magic point adds 0.35 damage to damage spells and reduces incoming spell damage by 0.35. Damage spells can miss or be partially blocked. Casting in reach of a rival who can attack reduces your accuracy. A miss spends the cast.
 
-In a regular bout, a spell cast from outside the weapon reach of a full-health rival can only bring them down to the 20% health line. A follow-up hit can make them yield. In a tournament, a strong enough ranged spell can finish a full-health rival in one hit.
+A damaging spell or Taunt leaves a full-health rival with at least 25% of their max HP. A follow-up spell, Taunt, or weapon hit can finish the fight. A damaging Taunt starts at 4 damage and adds 1.2 per Charisma point before armor or wards.
 
 | Arena | Damage | Utility |
 | --- | --- | --- |

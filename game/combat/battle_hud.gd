@@ -369,7 +369,13 @@ func _describe_action(bout: RefCounted, action: String, title: String, button: A
 			return "Sleep · Recover %d stamina · Easier to hit and cannot block" % restored
 		"taunt":
 			var provoke := roundi(100.0 * Duel.taunt_chance(bout.rules, player.stats.Charisma))
-			return "Taunt · %d%% chance to provoke, otherwise %d damage · %s" % [provoke, Duel.taunt_damage(bout.rules, player.stats.Charisma), cost]
+			var rival: Dictionary = bout.fighters[1 - local_side]
+			var damage := Duel.taunt_damage(bout.rules, player.stats.Charisma)
+			var ward := mini(damage, int(rival.get("magic_shield", 0)))
+			var armor := mini(damage - ward, int(rival.armor))
+			var health: int = bout.health_damage("taunt", damage, rival)
+			var soaked := " · Ward absorbs %d" % ward if ward > 0 else ""
+			return "Taunt · %d%% chance to provoke\nOtherwise takes %d HP and %d armor%s · %s" % [provoke, health, armor, soaked, cost]
 		"potion":
 			var amount := mini(Duel.potion_missing(player), Duel.potion_amount(bout.rules, player))
 			return "%s · Restore %d %s" % [title, amount, "armor" if player.get("draught", "") == "armor_potion" else "health"]

@@ -68,7 +68,8 @@ func load_profile(path: String = DEFAULT_FILE) -> String:
 			"stamina_per_extra_space", "stamina_per_extra_leap_space", "max_stamina_move_bonus", "lunge_hit_penalty_per_extra_space",
 			"power_hit_penalty", "power_damage_multiplier",
 			"power_stamina_extra", "power_strength_per_space", "quick_hit_bonus", "quick_damage_multiplier", "quick_stamina_multiplier",
-			"bout_yield_health_percent", "spell_resistance_per_magic", "magic_per_extra_cast", "reserve_spell_magic", "distance_based_spell_movement",
+			"bout_yield_health_percent", "opening_spell_taunt_health_percent", "spell_resistance_per_magic",
+			"magic_per_extra_cast", "reserve_spell_magic", "distance_based_spell_movement",
 			"strength_damage_floor", "strength_damage_point_fraction", "damage_per_excess_strength",
 			"health_potion_base", "health_potion_per_vitality", "armor_potion_fraction", "tournament_scaling_bonus"]:
 		if not profile.rules.has(key):
@@ -128,6 +129,8 @@ func load_profile(path: String = DEFAULT_FILE) -> String:
 	if (rules.bout_yield_health_percent < 1 or rules.bout_yield_health_percent >= 100
 			or rules.bout_yield_health_percent != floor(rules.bout_yield_health_percent)):
 		return "Bout yield health must be a whole percent between 1 and 99."
+	if rules.opening_spell_taunt_health_percent <= 0 or rules.opening_spell_taunt_health_percent >= 100:
+		return "Spell and taunt opening health must be between 0 and 100 percent."
 	if rules.armor_potion_fraction <= 0 or rules.armor_potion_fraction > 1 or rules.health_potion_base < 1:
 		return "Potions must restore a positive amount. The armor fraction cannot exceed 1."
 	for key in ["magic_per_extra_cast", "reserve_spell_magic"]:

@@ -801,9 +801,10 @@ func _check_spell_damage(data: RefCounted) -> void:
 func _check_yield_bout(data: RefCounted) -> void:
 	var stats: Dictionary = data.stats_empty()
 	stats.Magic = 80
+	stats.Charisma = 80
 	var mage: Dictionary = data.fighter("Mage", stats, {"spell": "lightning"})
 	mage.spell = mage.spell.duplicate()
-	mage.spell.damage = 55 # Isolate the ranged yield rule from balance changes.
+	mage.spell.damage = 80
 	var rival: Dictionary = data.fighter("Rival", data.stats_empty(), {})
 	rival.hp = 50
 	rival.max_hp = 50
@@ -812,20 +813,35 @@ func _check_yield_bout(data: RefCounted) -> void:
 	rules.minimum_hit = 1.0
 	rules.maximum_hit = 1.0
 	rules.block_cap = 0.0
-	var mode := {"rules": rules, "regular_bout": true}
-	var bout := Duel.new(data, mage, rival, 42, 5, mode)
-	var preview_damage := bout.health_damage("cast", roundi(bout.action_damage("cast", mage)), rival)
-	var opening := bout.act("cast")
-	_check(opening.armor_hit == 2 and opening.damage == preview_damage and opening.health[1] == 10
-		and bout.winner == -2, "A full-health rival should survive a ranged hit at exactly 20 percent")
-	bout.act("guard")
-	var followup := bout.act("cast")
-	_check(followup.health[1] > 0 and followup.health[1] < 10 and followup.get("yielded", -1) == 1
-		and followup.get("yield_threshold_reached", false) and bout.winner == 0 and bout.distance() == 5,
-		"A second ranged cast should be able to win without killing the rival")
-	var death_match := Duel.new(data, mage, rival, 42, 5, {"rules": rules})
-	_check(death_match.act("cast").health[1] == 0 and death_match.winner == 0,
-		"A fatal ranged hit should still be possible in a death match")
+	rules.taunt_provoke = 0.0
+	rules.taunt_provoke_per_charisma = 0.0
+	for regular in [true, false]:
+		for distance in [1, 5]:
+			for action in ["cast", "taunt"]:
+				var bout := Duel.new(data, mage, rival, 42, distance, {"rules": rules, "regular_bout": regular})
+				var damage := Duel.taunt_damage(rules, stats.Charisma) if action == "taunt" else roundi(bout.action_damage(action, mage, rival))
+				var preview_damage := bout.health_damage(action, damage, rival)
+				var opening := bout.act(action)
+				_check(opening.armor_hit == 2 and opening.damage == preview_damage and opening.health[1] == 13
+					and bout.winner == -2, "Full-health rivals should survive opening %s at distance %d in either fight type" % [action, distance])
+				bout.act("guard")
+				var followup := bout.act(action)
+				_check(bout.winner == 0 and followup.get("yielded", -1) == (1 if regular else -1)
+					and (followup.health[1] > 0 if regular else followup.health[1] == 0),
+					"A follow-up %s should be able to finish the fight" % action)
+	mage.weapon = mage.weapon.duplicate()
+	mage.weapon.damage = 120
+	var melee := Duel.new(data, mage, rival, 42, 1, {"rules": rules})
+	_check(melee.act("attack").health[1] == 0 and melee.winner == 0,
+		"The opening protection should still allow a decisive melee hit")
+	var legacy_rules := rules.duplicate()
+	legacy_rules.erase("opening_spell_taunt_health_percent")
+	var legacy_bout := Duel.new(data, mage, rival, 42, 5, {"rules": legacy_rules, "regular_bout": true})
+	_check(legacy_bout.act("cast").health[1] == 10 and legacy_bout.winner == -2,
+		"An older regular fight should still cap its first ranged hit at the yield line")
+	var legacy_death_match := Duel.new(data, mage, rival, 42, 5, {"rules": legacy_rules})
+	_check(legacy_death_match.act("cast").health[1] == 0 and legacy_death_match.winner == 0,
+		"An older death match should still replay its lethal opening spell")
 
 func _check_prepared_magic(data: RefCounted) -> void:
 	var stats: Dictionary = data.stats_empty()
