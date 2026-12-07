@@ -1436,10 +1436,23 @@ func _character_appearance(preview: Control, palette: ShopView) -> void:
 	hardcore.add_child(Symbol.make("skull", 20))
 	var choice := CheckButton.new()
 	choice.text = "Hardcore"
-	choice.tooltip_text = "One loss ends the career."
-	choice.accessibility_description = choice.tooltip_text
+	choice.accessibility_description = "One loss ends the career."
 	choice.toggled.connect(func(enabled: bool) -> void: draft_hardcore = enabled)
 	hardcore.add_child(choice)
+	var hint := PanelContainer.new()
+	hint.mouse_filter = MOUSE_FILTER_IGNORE
+	hint.z_index = 5
+	hint.add_theme_stylebox_override("panel", palette.frame(palette.base.darkened(.52), palette.edge, 10))
+	choice.add_child(hint)
+	hint.set_anchors_and_offsets_preset(PRESET_BOTTOM_RIGHT)
+	hint.grow_horizontal = GROW_DIRECTION_BEGIN
+	hint.grow_vertical = GROW_DIRECTION_END
+	hint.offset_top = 6
+	hint.offset_bottom = 6
+	palette.label(hint, choice.accessibility_description, 14).mouse_filter = MOUSE_FILTER_IGNORE
+	hint.hide()
+	choice.mouse_entered.connect(hint.show)
+	choice.mouse_exited.connect(hint.hide)
 
 func _point_limit() -> int:
 	match allocation_mode:
