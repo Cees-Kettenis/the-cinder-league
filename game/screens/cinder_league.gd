@@ -312,7 +312,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			result_town_button.pressed.emit()
 			return
-		if event.keycode == key_bindings.next and is_instance_valid(result_next_button):
+		if event.keycode == key_bindings.next and is_instance_valid(result_next_button) and result_next_button.is_visible_in_tree():
 			get_viewport().set_input_as_handled()
 			result_next_button.pressed.emit()
 			return
@@ -1226,6 +1226,8 @@ func _show_title(selecting_slot: bool) -> void:
 			_title(card, "%s · Lv. %d" % [saved.name, saved.level], 19)
 			if saved.get("fallen", false):
 				_label(card, "Fallen", 16, RED)
+				if Campaign.can_revive(saved):
+					_button(card, "Revive & retry", _revive_bout.bind(number), true)
 			else:
 				_button(card, "Continue", _resume.bind(number), true)
 			_button(card, "Replace save", _confirm_replace.bind(number))
@@ -1236,7 +1238,7 @@ func show_hall_of_fame() -> void:
 	if records.is_empty():
 		_label(_card(content), "No gladiators yet.", 18)
 		return
-	_hall_row(_card(content, 0), "Gladiator", "Level", "Tournaments won", "Status", SAND)
+	_hall_row(_card(content, 0), "Gladiator", "Level", "Tournaments won", "Revivals", "Status", SAND)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	content.add_child(scroll)
@@ -1246,15 +1248,16 @@ func show_hall_of_fame() -> void:
 	for index in records.size():
 		var record: Dictionary = records[index]
 		_hall_row(_card(list, 0), "%d. %s" % [index + 1, record.name], str(record.level), str(record.crowns),
-			record.status, SAND if record.status == "Champion" else TEXT)
+			str(record.revivals), record.status, SAND if record.status == "Champion" else TEXT)
 
-func _hall_row(parent: Control, gladiator: String, level: String, tournaments: String, status: String, color: Color) -> void:
+func _hall_row(parent: Control, gladiator: String, level: String, tournaments: String, revivals: String, status: String, color: Color) -> void:
 	var row := _row(parent, 10)
 	var label := _label(row, gladiator, 17, color)
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_fill(label)
 	_label(row, level, 17, color).custom_minimum_size.x = 84
 	_label(row, tournaments, 17, color).custom_minimum_size.x = 162
+	_label(row, revivals, 17, color).custom_minimum_size.x = 94
 	_label(row, status, 17, color).custom_minimum_size.x = 100
 
 func _confirm_replace(number: int) -> void:
@@ -1296,6 +1299,19 @@ func _resume(number: int) -> void:
 		_scout_bout(true)
 	else:
 		show_town()
+
+func _revive_bout(number: int = 0) -> void:
+	if number > 0 and not game.resume(number):
+		page_notice = "That save could not be opened."
+		_show_title(true)
+		return
+	if not Campaign.can_revive(game.state):
+		return
+	var snapshot: Dictionary = game.revive(randi())
+	if snapshot.is_empty():
+		_show_title(true)
+		return
+	_open_bout(snapshot)
 
 func _create_character(number: int, revision: String = "") -> void:
 	selected_slot = number
@@ -2730,7 +2746,11 @@ func _finish_bout(outcome: Dictionary) -> void:
 	var controls := _row(strip, 8)
 	controls.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if fallen:
-		_result_button(controls, palette, "Title screen", show_menu, true)
+		var can_revive := Campaign.can_revive(game.state)
+		_result_button(controls, palette, "Title screen", show_menu, not can_revive)
+		if can_revive:
+			result_next_button = _result_button(controls, palette, "Revive & retry", _revive_bout, true, "next")
+			result_next_button.tooltip_text = "Retry this round and add one revival to your Hall of Fame record."
 	elif game.state.pending:
 		_result_button(controls, palette, "Spend level-up points", _allocate_level, true)
 	else:
