@@ -95,7 +95,7 @@ var spell_art := 0
 var open_preview := false
 var preview_spell_icon: Texture2D
 var preview_spell_effect := "damage"
-var preview_spell_power := 0
+var preview_spell: Dictionary = {}
 var preview_etching_rank := 1
 var wards: Array = [0, 0]
 var enchantments: Array = [0, 0]
@@ -380,18 +380,18 @@ func _draw() -> void:
 
 func _draw_movement_spell_preview() -> void:
 	# Frame two fighters and reserve enough room to show the full push inside the shop panel.
-	var height := minf(size.y * .60, size.x * .44)
+	var pulling := preview_spell_effect == "pull"
+	var gap := 3 if pulling else 2
+	var travel := Duel.spell_movement_limit(data.rules, preview_spell, gap)
+	travel = mini(travel, gap - 1 if pulling else int(data.rules.arena_size) - gap)
+	var farthest := gap if pulling else gap + travel
+	var height := minf(size.y * .60, size.x * minf(.44, .61 / (farthest * SPACE_PER_FIGHTER_HEIGHT)))
 	if height <= 0.0:
 		return
 	var cast_phase := minf(elapsed / SPELL_PREVIEW_DURATION, 1.0)
 	var approach := minf(cast_phase / MOVEMENT_PREVIEW_CONTACT, 1.0)
 	var recovery := maxf(0.0, (cast_phase - MOVEMENT_PREVIEW_CONTACT) / (1.0 - MOVEMENT_PREVIEW_CONTACT))
 	var reset := clampf((elapsed - (SPELL_PREVIEW_INTERVAL - MOVEMENT_PREVIEW_RESET)) / MOVEMENT_PREVIEW_RESET, 0.0, 1.0)
-	var pulling := preview_spell_effect == "pull"
-	var gap := 3 if pulling else 2
-	var travel := gap - 1 if pulling else gap
-	if not data.rules.distance_based_spell_movement:
-		travel = mini(travel, preview_spell_power)
 	var slide := smoothstep(0.0, .73, recovery) if pulling else 1.0 - pow(1.0 - clampf(recovery / .58, 0.0, 1.0), 3.0)
 	var distance := height * SPACE_PER_FIGHTER_HEIGHT
 	var displacement := travel * distance * slide * (1.0 - smoothstep(0.0, 1.0, reset))
@@ -777,7 +777,7 @@ func _draw_battle() -> void:
 		for index in 2:
 			var travel := shift
 			if pushed and index != side:
-				var push_time := .32 if event.get("ring_out", false) or utility == "pull" else .20
+				var push_time := .32 if event.get("ring_out", false) or utility == "pull" else (.28 if utility == "push" else .20)
 				var push_progress := clampf((elapsed - impact_time) / push_time, 0.0, 1.0)
 				travel = 1.0 - pow(1.0 - push_progress, 3.0)
 			visible_positions[index] = lerpf(float(previous_positions[index]), visible_positions[index], travel)

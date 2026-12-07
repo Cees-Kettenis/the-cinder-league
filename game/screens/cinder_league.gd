@@ -2075,17 +2075,19 @@ func _magic_effect(item: Dictionary) -> String:
 		fighter.draught = item.id
 		var resource_name := "armor" if item.id == "armor_potion" else "health"
 		return "Restores up to %d %s" % [Duel.potion_amount(data.rules, fighter), resource_name]
-	if item.get("guard_on_cast", false):
-		return "%s damage · Guards until your next turn" % _spell_damage(item)
+	var guard_text := " · Raises guard" if item.get("guard_on_cast", false) else ""
 	match item.get("effect", "damage"):
 		"shield": return "Absorbs %d damage" % item.power
 		"push":
+			if Data.spell_deals_damage(item):
+				var shove := "Pushes %d+ spaces" if data.rules.distance_based_spell_movement else "Pushes %d spaces"
+				return "%s damage · %s%s" % [_spell_damage(item), shove % item.power, guard_text]
 			return "Doubles the gap up to the edge" if data.rules.distance_based_spell_movement else "Pushes up to %d spaces" % item.power
 		"pull":
 			return "Brings the rival next to you" if data.rules.distance_based_spell_movement else "Pulls up to %d spaces" % item.power
 		"enchant":
 			return "+%d damage on the next 3 hits" % Duel.enchant_bonus(item, {"stats": game.state.stats})
-	return ""
+	return "%s damage%s" % [_spell_damage(item), guard_text] if not guard_text.is_empty() else ""
 
 func _select_magic(category: String) -> void:
 	if magic_category == category:
@@ -2302,7 +2304,7 @@ func _preview_item(id: String) -> void:
 	if prepared:
 		shop_stage.kind = "spell"
 		shop_stage.preview_spell_effect = item.get("effect", "damage")
-		shop_stage.preview_spell_power = int(item.get("power", 0))
+		shop_stage.preview_spell = item
 		if shop_stage.preview_spell_effect == "enchant":
 			shop_stage.preview_etching_rank = Duel.enchant_rank(item, {"stats": game.state.stats})
 		shop_stage.spell_art = int(item.art)

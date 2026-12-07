@@ -329,7 +329,7 @@ func _describe_action(bout: RefCounted, action: String, title: String, button: A
 	if Duel.is_spell_action(action):
 		var spell := Duel.spell_for_action(player, action)
 		var effect: String = spell.get("effect", "damage")
-		if effect != "damage":
+		if effect != "damage" and not Duel.Data.spell_deals_damage(spell):
 			if not reason.is_empty():
 				return "%s · %s" % [title, reason]
 			var description: String
@@ -353,8 +353,14 @@ func _describe_action(bout: RefCounted, action: String, title: String, button: A
 		if button.summary != null:
 			button.summary.text = "%d dmg · %d%%" % [damage, accuracy]
 		var preview := _strike_preview(bout, action, title, cost, damage, accuracy, reason)
-		if Duel.is_spell_action(action) and Duel.spell_for_action(player, action).get("guard_on_cast", false):
-			preview += "\nRaises your guard until your next turn"
+		if Duel.is_spell_action(action):
+			var spell := Duel.spell_for_action(player, action)
+			if spell.get("effect") == "push" and reason.is_empty():
+				var shift: int = bout.spell_displacement(spell, local_side)
+				if shift > 0:
+					preview += "\nShoves %s even if the damage misses" % _spaces(shift)
+			if spell.get("guard_on_cast", false):
+				preview += "\nRaises your guard until your next turn"
 		return preview
 	if not reason.is_empty():
 		return "%s · %s" % [title, reason]

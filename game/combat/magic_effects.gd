@@ -125,6 +125,9 @@ static func cast(canvas: CanvasItem, effect: String, hand: Vector2, target: Vect
 		height: float, approach: float, recovery: float, facing: float, rank: int = 1, art: int = 0) -> void:
 	match effect:
 		"push":
+			if art == Content.MURK_WAVE_ART:
+				murk_wave(canvas, hand, target, height, approach * .60 + recovery * .40, .60, facing, false)
+				return
 			var flight := smoothstep(.22, 1.0, approach)
 			var alpha := smoothstep(.12, .52, approach) * (1.0 - smoothstep(.08, .74, recovery))
 			var front := hand.lerp(target, flight)
