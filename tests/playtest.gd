@@ -61,6 +61,7 @@ func _run() -> void:
 	_check_game_buttons()
 	_check_regular_loss_navigation()
 	_check_tournament_navigation()
+	_check_tournament_revival()
 	_check_tournament_practice()
 	_check_music_cues()
 	_check_champion_presentation()
@@ -1336,23 +1337,45 @@ func _check_previous_arena_completion(data: RefCounted) -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(campaign.path(2)))
 
 func _check_defeats(data: RefCounted) -> void:
-	var campaign := Campaign.new(data, false)
+	var campaign := Campaign.new(data)
 	var stats: Dictionary = data.build_stats("weapon", 10)
-	campaign.create(0, "Gladiator", 0, 0, stats)
+	var slot := int(Time.get_unix_time_from_system() * 1000000)
+	if not _check(campaign.create(slot, "Gladiator", 0, 0, stats), "The revival fixture should save"):
+		return
 	campaign.state.gold = 3
 	campaign.start_bout(false, 42)
 	_check(campaign.settle(1).gold == -3 and campaign.state.gold == 0 and campaign.can_scout(false),
 		"A broke gladiator should lose the remaining gold and still be able to fight")
+	_check(campaign.revive(45).is_empty(), "A regular loss should not offer a revival")
 	campaign.state.level = 4
 	campaign.state.xp = data.rules.xp_levels[3]
 	campaign.start_bout(true, 43)
 	campaign.settle(0)
 	campaign.start_bout(true, 44)
+	campaign.state.erase("revivals")
 	var defeat := campaign.settle(1)
 	_check(defeat.fallen and campaign.is_fallen() and not campaign.has_active_bout(),
-		"A tournament loss should permanently end the campaign")
+		"A tournament loss should save the gladiator as fallen")
 	_check(not campaign.can_scout(false) and not campaign.can_tournament()
 		and not campaign.purchase(data.items.leather_chest).is_empty(), "A fallen gladiator should be locked out of play")
+	var gold: int = campaign.state.gold
+	_check(campaign.resume(slot) and Campaign.can_revive(campaign.state), "An older fallen save should offer revival")
+	var failed_match: Dictionary = campaign.state.snapshot
+	var retry := campaign.revive(45)
+	_check(retry.get("opponent_seed") == failed_match.opponent_seed and retry.get("fighters") == failed_match.fighters
+		and retry.get("seed") == "45" and campaign.state.gold == gold and campaign.state.tournament == 1,
+		"Revival should preserve the round, gold, and gear while rolling a new fight seed")
+	_check(campaign.resume(slot) and campaign.state.revivals == 1 and campaign.has_active_bout()
+		and not campaign.is_fallen() and campaign.state.active_bout.actions.is_empty() and campaign.revive(46).is_empty(),
+		"Reloading a retry should preserve one revival and start with no previous turns")
+	campaign.settle(1)
+	_check(not campaign.revive(46).is_empty() and campaign.state.revivals == 2,
+		"Each new revival should count once")
+	campaign.settle(0)
+	_check(campaign.state.revivals == 2 and campaign.arena_index() == 1,
+		"Winning the retried round should carry the revival count to the next arena")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(campaign.path(slot)))
+
 	campaign.create(0, "Legacy", 0, 0, stats)
 	campaign.state.level = 4
 	campaign.start_bout(true, 44)
@@ -1370,6 +1393,7 @@ func _check_save_replacement(data: RefCounted) -> void:
 		return
 	campaign.state.level = 5
 	campaign.state.arena = 1
+	campaign.state.revivals = 2
 	campaign.save()
 	var previous := campaign.slot_revision(number)
 	_check(not campaign.create(number, "Newcomer", 0, 0, stats), "An occupied slot needs confirmation before replacement")
@@ -1382,8 +1406,8 @@ func _check_save_replacement(data: RefCounted) -> void:
 	_check(campaign.read_slot(number).name == "Newcomer" and FileAccess.get_sha256(archive) == current,
 		"Replacing a save should keep an exact copy of the previous career")
 	var records := campaign.hall_of_fame().filter(func(entry: Dictionary) -> bool: return entry.name == gladiator)
-	_check(records.size() == 1 and records[0].crowns == 1 and records[0].status == "Retired",
-		"The retired career should retain its tournament win in the Hall of Fame")
+	_check(records.size() == 1 and records[0].crowns == 1 and records[0].revivals == 2 and records[0].status == "Retired",
+		"The retired career should retain its tournament win and revival count in the Hall of Fame")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(archive))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(campaign.path(number)))
 
@@ -1793,9 +1817,27 @@ func _check_tournament_navigation() -> void:
 		"Beating the champion should release the lock and offer the required level-up")
 	ui.free()
 
+func _check_tournament_revival() -> void:
+	var ui = Game.instantiate()
+	root.add_child(ui)
+	ui.game.create(0, "Revival contender", 0, 0, ui.data.build_stats("weapon", 40))
+	ui.game.state.level = 4
+	ui.game.state.xp = ui.data.rules.xp_levels[3]
+	ui._open_bout(ui.game.start_bout(true, 42))
+	ui.fight.bout.winner = 1
+	ui.fight.finished.emit(ui.game.record_turn("attack", 1))
+	var retry := _find_button(ui.fight, "Revive & retry")
+	if _check(ui.game.is_fallen() and retry != null and _find_button(ui.fight, "Title screen") != null,
+			"Tournament results should let a fallen gladiator revive or leave"):
+		retry.pressed.emit()
+		_check(ui.current_screen == "battle" and ui.fight.bout.turn == 0 and ui.game.state.revivals == 1,
+			"The results button should reopen the match and count the revival")
+	ui.free()
+
 func _check_tournament_practice() -> void:
 	var ui = Game.instantiate()
 	root.add_child(ui)
+	ui.game = Campaign.new(ui.data, true)
 	ui.game.create(0, "Practice contender", 0, 0, ui.data.build_stats("weapon", 40))
 	ui.game.state.level = 4
 	ui.game.state.xp = ui.data.rules.xp_levels[3]

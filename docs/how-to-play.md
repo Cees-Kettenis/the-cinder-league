@@ -37,9 +37,11 @@ See the [combat reference](combat-reference.md) for exact ranges, stamina costs,
 
 ## Enter a tournament
 
-Each arena has a level cap. At that cap, win regular bouts for gold to finish your loadout, then select **Tournament**. You can leave the first face-off to prepare. Choosing **Fight to the death** commits your gladiator. In the desktop release, a tournament loss ends that career.
+Each arena has a level cap. At that cap, win regular bouts for gold to finish your loadout, then select **Tournament**. You can leave the first face-off to prepare. Choosing **Fight to the death** commits your gladiator.
 
 Choose **Next Match** between rounds. Spells and your potion refill at the start of each match. Rivals can fight down to zero health, and knockback can send either fighter into the pit. The final face-off introduces the arena champion, their story, and their combat loadout. Beat the champion to unlock the next arena and gain the experience needed to enter it.
+
+If your gladiator falls, choose **Revive & retry** to fight the same rival in the same round with your starting loadout. You can also revive later from the save slot. Each revival adds one to your Hall of Fame total. For a further challenge, aim to become champion with zero revivals.
 
 ![The Amber Ring tournament final introduces Idra Vale, the Last Bell, and compares both fighters’ stats and supplies.](assets/tournament-faceoff.webp)
 
@@ -60,7 +62,7 @@ Alpha 0.2 ends at the Suncrest Bastion. The current source campaign continues in
 
 ## Keep playing
 
-Each of the three slots saves separately and records resolved turns, so **Continue** returns you to an unfinished bout or the next tournament round. **Replace save** starts a new gladiator and archives the prior career after you finish creating the replacement. The **Hall of Fame** lists active, retired, and fallen gladiators.
+Each of the three slots saves separately and records resolved turns, so **Continue** returns you to an unfinished bout or the next tournament round. **Replace save** starts a new gladiator and archives the prior career after you finish creating the replacement. The **Hall of Fame** shows each gladiator's tournament wins and revivals. At the same tournament count and level, fewer revivals rank higher.
 
 | Default key | Where it helps |
 | --- | --- |
@@ -69,7 +71,7 @@ Each of the three slots saves separately and records resolved turns, so **Contin
 | **A / W / M** | Open the Armory, Weaponsmith, or Magic shop from town or another shop. |
 | **R / U / F** | Choose a regular bout or tournament at the Arena, then confirm the fight from the face-off. |
 | **T** | Return to town when available from the results bar. |
-| **N** | Scout the next bout or tournament match from the results bar. |
+| **N** | Scout the next bout or tournament match, or revive and retry after a tournament death. |
 | **← / →** | Step back or forward during your turn. |
 | **↓ / ↑** | Leap back or forward. |
 | **Q / W / E** | Quick, normal, or power attack. **W** becomes Lunge at the right distance. |

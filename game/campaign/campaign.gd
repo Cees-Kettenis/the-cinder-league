@@ -13,7 +13,7 @@ var slot := 0
 var save_error := ""
 var _tournament_practice: bool
 
-func _init(rules_data: RefCounted, allow_tournament_practice: bool = true) -> void:
+func _init(rules_data: RefCounted, allow_tournament_practice: bool = false) -> void:
 	data = rules_data
 	_tournament_practice = allow_tournament_practice and OS.is_debug_build()
 
@@ -113,7 +113,7 @@ func create(number: int, name: String, skin: int, hair: int, stats: Dictionary, 
 	state = {
 		"version": SAVE_VERSION, "name": name, "skin": skin, "hair": hair, "stats": stats.duplicate(),
 		"career_id": Crypto.new().generate_random_bytes(16).hex_encode() if number >= 1 else "",
-		"level": 1, "xp": 0, "gold": int(data.rules.starting_gold), "arena": 0, "complete": false,
+		"level": 1, "xp": 0, "gold": int(data.rules.starting_gold), "arena": 0, "complete": false, "revivals": 0,
 		"pending": false, "pending_points": 0, "tournament": 0, "bouts": 0, "snapshot": {}, "outcome": {}, "active_bout": {},
 		"scouted_bout": {}, "scouted_tournament": {}, "tournament_seed": "", "fallen": false,
 		"owned": [data.rules.starter_weapon],
@@ -153,9 +153,13 @@ func hall_of_fame() -> Array[Dictionary]:
 			if file.ends_with(".json"):
 				_add_record(directory.path_join(file), true, seen, scores)
 	scores.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
-		for field in ["crowns", "level", "xp"]:
+		for field in ["crowns", "level"]:
 			if left[field] != right[field]:
 				return left[field] > right[field]
+		if left.revivals != right.revivals:
+			return left.revivals < right.revivals
+		if left.xp != right.xp:
+			return left.xp > right.xp
 		return left.name.naturalnocasecmp_to(right.name) < 0)
 	return scores
 
@@ -176,7 +180,8 @@ func _add_record(file: String, archived: bool, seen: Dictionary, scores: Array[D
 	elif complete:
 		status = "Champion"
 	scores.append({"name": str(saved.get("name", "Gladiator")), "level": int(saved.get("level", 1)),
-		"xp": int(saved.get("xp", 0)), "crowns": int(saved.get("arena", 0)) + int(complete), "status": status})
+		"xp": int(saved.get("xp", 0)), "crowns": int(saved.get("arena", 0)) + int(complete), "status": status,
+		"revivals": int(saved.get("revivals", 0))})
 
 ## Write a temporary file beside the slot, then rename it after the write succeeds.
 ## Slot zero is in memory so campaign sims never write player saves.
@@ -208,6 +213,27 @@ func arena() -> Dictionary:
 
 func is_fallen() -> bool:
 	return state.get("fallen", false)
+
+static func can_revive(saved: Dictionary) -> bool:
+	return (saved.get("fallen", false) and saved.get("outcome", {}).get("fallen", false)
+		and saved.get("snapshot", {}).get("tournament", false) and saved.get("active_bout", {}).is_empty())
+
+func revive(fight_seed: int) -> Dictionary:
+	if not can_revive(state):
+		return {}
+	var previous := state
+	state = previous.duplicate()
+	state.snapshot = previous.snapshot.duplicate(true)
+	state.snapshot.seed = str(fight_seed)
+	state.active_bout = {"actions": []}
+	state.outcome = {}
+	state.fallen = false
+	state.revivals = int(previous.get("revivals", 0)) + 1
+	save()
+	if not save_error.is_empty():
+		state = previous
+		return {}
+	return state.snapshot.duplicate(true)
 
 func can_tournament() -> bool:
 	return not is_fallen() and state.level >= arena().cap and not state.pending and not state.complete
