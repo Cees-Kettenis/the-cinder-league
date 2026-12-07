@@ -287,10 +287,14 @@ func health_damage(action: String, damage: int, target: Dictionary) -> int:
 	var hp := int(target.hp)
 	var threshold := yield_health(target)
 	var remaining := int(first_blood or threshold > 0)
-	if (regular_bout and not first_blood and hp == int(target.max_hp) and distance() > int(target.weapon.reach)
-			and (is_spell_action(action) or action == "taunt")):
-		# A full-health rival survives the first ranged spell or taunt in a regular bout.
-		remaining = threshold + 1
+	if not first_blood and hp == int(target.max_hp) and (is_spell_action(action) or action == "taunt"):
+		if rules.has("opening_spell_taunt_health_percent"):
+			# A healthy rival gets a chance to respond before a spell or taunt can end the fight.
+			var opening_health := ceili(hp * float(rules.opening_spell_taunt_health_percent) / 100.0)
+			remaining = maxi(threshold + 1, opening_health)
+		elif regular_bout and distance() > int(target.weapon.reach):
+			# Preserve the original ranged yield rule in older fight snapshots.
+			remaining = threshold + 1
 	return mini(maxi(0, hp - remaining), maxi(0, damage - int(target.armor) - int(target.get("magic_shield", 0))))
 
 func health_hit_wins(target: Dictionary, loss: int) -> bool:

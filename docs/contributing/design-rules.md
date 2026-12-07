@@ -23,7 +23,7 @@ Prepare two spell slots, plus one for every 10 points in Magic. Each slot holds 
 
 Each arena adds one spell in each category. Buy a spell to prepare it in a slot. A prepared spell refreshes between bouts. Replacing or clearing it means buying it again to prepare it later. Show the replacement cost and which spell will be removed before the player confirms.
 
-Apply +0.4 spell damage per Magic point before spell-specific multipliers. Compare opening burst, utility casts, and win rates by build in regular bouts and tournaments. Preserve recorded spell rules in unfinished fights.
+Apply +0.35 spell damage per Magic point before spell-specific multipliers. Damaging spells and Taunt leave full-health fighters with at least 25% of their max HP. Compare opening burst, utility casts, and win rates by build in regular bouts and tournaments. Preserve recorded spell rules in unfinished fights.
 
 Let fighters bring one potion to each bout in its own pouch. A **Health Potion** restores 12 health plus half of Vitality, rounded down. An **Armor Potion** restores 30% of the armor the fighter started the bout with, rounded up. Cap both at the missing amount. The armor potion repairs worn gear, while Magic Shield adds protection before that gear takes damage.
 
