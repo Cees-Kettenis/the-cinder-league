@@ -16,7 +16,7 @@ Your first purchase can be as simple as a short sword. The **Weaponsmith** previ
 
 ### Prepare spells and a potion
 
-At the **Magic shop**, browse the **Damage**, **Utility**, and **Potions** tabs. Select a spell to see its effect, stamina cost, and price. The **Prepared loadout** on the right shows your spell slots and potion pouch.
+At the **Magic shop**, browse the **Damage**, **Utility**, and **Potions** tabs. Select a spell to see its effect, stamina cost, and price. The **Prepared loadout** on the right shows your spell slots and potion pouch. Select a prepared spell to buy a second cast for half its price, rounded up.
 
 Buying a spell into an empty slot prepares it immediately. To replace a spell, select the new spell, select an occupied slot, and click **Choose slot**. The picker shows the cost and the spell you’ll lose before you confirm **Replace**. Clearing or replacing a spell means buying it again if you want it back. Equip a Health or Armor Potion in the separate pouch.
 
@@ -27,7 +27,7 @@ Buying a spell into an empty slot prepares it immediately. To replace a spell, s
 1. Open the **Arena** and choose **Regular bout**. The face-off shows health, armor, stamina, and both fighters’ spells and potions. Open **Show all stats** to compare attributes and weapon reach. You can head back to adjust your gear before choosing **Fight**.
 2. Use **Advance** or **Leap forward** to get into range. **Retreat** and **Leap back** can buy space for a spell or make an opponent spend a turn closing.
 3. The combat buttons sit around your fighter. Hover over an action or focus it with the keyboard to see its cost, damage preview, or why it’s unavailable. In reach, **Quick attack** trades damage for accuracy, **Attack** uses the weapon’s usual stats, and **Power attack** hits harder and can push a rival back.
-4. Watch the health, armor, and stamina crests at the top of the screen. An active Magic Shield absorbs part of the next hit, then armor takes damage before health. **Sleep** restores stamina and leaves you exposed. The bottom bar shows your prepared spells and potion. Each provides one use per fight.
+4. Watch the health, armor, and stamina crests at the top of the screen. An active Magic Shield absorbs part of the next hit, then armor takes damage before health. **Sleep** restores stamina and leaves you exposed. The bottom bar shows the remaining uses for each prepared spell and your potion.
 
 ![An Amber Ring bout with health, armor, and stamina crests above the fighters and movement and attack controls around the player.](assets/amber-ring.webp)
 

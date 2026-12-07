@@ -10,7 +10,7 @@
 
 ## Magic and potions
 
-Prepare two spell slots, plus one for every 10 points in Magic. Each slot holds a different spell and grants one cast per bout. The Magic shop groups spells under **Damage** and **Utility**. Either category can fill any slot.
+Prepare two spell slots, plus one for every 10 points in Magic, up to eight. Each slot holds a different spell and grants one cast per bout. A campaign purchase adds a second cast for half the spell's price, rounded up, at the existing stamina cost per cast. The Magic shop groups spells under **Damage** and **Utility**. Either category can fill any slot.
 
 | Arena | Damage spell | Utility spell |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ Prepare two spell slots, plus one for every 10 points in Magic. Each slot holds 
 | Crimson Reliquary | Red Rupture, a heavy hit at close range | Holdfast, a Crimson shield spell that absorbs up to 11 damage |
 | Hollowroot Vault | Sporefall, a falling seed at medium range | Murk Wave, a muddy surge that deals reduced spell damage and raises the caster's guard |
 
-Each arena adds one spell in each category. Buy a spell to prepare it in a slot. A prepared spell refreshes between bouts. Replacing or clearing it means buying it again to prepare it later. Show the replacement cost and which spell will be removed before the player confirms.
+Each arena adds one spell in each category. Buy a spell to prepare it in a slot. Its casts refresh between bouts. Replacing or clearing it removes the spell and any purchased second cast. Show the replacement cost and which spell will be removed before the player confirms.
 
 Apply +0.33 spell damage per Magic point before spell-specific multipliers. Balance spell and Taunt damage against normal weapon strikes at comparable levels. Compare opening burst, utility casts, and win rates by build in regular bouts and tournaments. Preserve recorded spell rules in unfinished fights.
 

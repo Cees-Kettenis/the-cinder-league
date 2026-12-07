@@ -119,6 +119,11 @@ func _shop(run: RefCounted, style: String) -> void:
 						replace = index
 						break
 		run.purchase(item, replace)
+	if style in ["mage", "hybrid", "skirmish"]:
+		# Buy repeat damage casts once the base kit has been funded.
+		for id in desired:
+			if data.items[id].get("effect", "damage") == "damage":
+				run.upgrade_spell(id)
 
 func _validate_scenario(options: Dictionary, level: int, points: int) -> String:
 	if options.has("death_match") and not options.death_match is bool:
@@ -165,6 +170,14 @@ func _validate_scenario(options: Dictionary, level: int, points: int) -> String:
 					if not id is String or (not id.is_empty() and (seen.has(id) or not data.is_prepared_spell(data.items.get(id, {})))):
 						return "%s.spells may only contain unique stocked spells and empty slots." % loadout_key
 					seen[id] = true
+			var upgrades: Variant = loadout.get("upgraded_spells", [])
+			if not upgrades is Array:
+				return "%s.upgraded_spells must be an array of prepared spell IDs." % loadout_key
+			var upgraded := {}
+			for id in upgrades:
+				if not id is String or id.is_empty() or id not in loadout.get("spells", []) or upgraded.has(id):
+					return "%s.upgraded_spells may only contain unique prepared spells." % loadout_key
+				upgraded[id] = true
 			if loadout.get("draught", "") not in ["", "potion", "armor_potion"]:
 				return "%s.draught must be potion, armor_potion, or empty." % loadout_key
 			if loadout.has("potion") and not loadout.potion is bool:

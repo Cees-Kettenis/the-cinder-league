@@ -3,7 +3,7 @@ extends RefCounted
 
 const Data = preload("res://game/catalog/data.gd")
 const Duel = preload("res://game/combat/duel.gd")
-const VERSION := 5
+const VERSION := 6
 const RANDOM_ARENA := -1
 const PRESETS := {
 	"weapon": "Weapon", "guard": "Guard", "mage": "Mage", "hybrid": "Hybrid",

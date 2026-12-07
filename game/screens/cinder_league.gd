@@ -1506,9 +1506,9 @@ func _update_point_total() -> void:
 		stat_labels.Strength.tooltip_text += ". Strength adds less damage above %s points." % String.num(
 			Duel.strength_damage_threshold(rule, values), 2)
 	stat_labels.Defence.tooltip_text = "%d%% block chance" % roundi(Duel.block_chance(rule, values.Defence) * 100)
-	stat_labels.Magic.tooltip_text = "+%.1f spell damage · %.1f spell resistance\n%d prepared slots · One more every %d Magic" % [
+	stat_labels.Magic.tooltip_text = "+%.1f spell damage · %.1f spell resistance\n%d of %d prepared slots · One more every %d Magic" % [
 		values.Magic * rule.damage_per_magic, Duel.spell_resistance(rule, values.Magic),
-		data.spell_slots(int(values.Magic)), int(rule.magic_per_extra_cast)]
+		data.spell_slots(int(values.Magic)), Data.MAX_SPELL_SLOTS, int(rule.magic_per_extra_cast)]
 	stat_labels.Vitality.tooltip_text = "%d max health · %d HP recovered after your turn" % [
 		projected.max_hp, Duel.regeneration(rule, values.Vitality)]
 	var stamina := int(values.Stamina)
@@ -1961,6 +1961,9 @@ func _magic_loadout_tile(item: Dictionary, active: bool, action: Callable, numbe
 	var name_label := shop_view.label(caption_box, title, 16, ShopView.TEXT if not item.is_empty() else ShopView.MUTED)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	if number > 0 and game.spell_is_upgraded(item.get("id", "")):
+		shop_view.label(caption_box, "2 casts", 13, ShopView.GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tile.accessibility_name += ", two casts"
 	shop_view.ignore_mouse(row)
 	return tile
 
@@ -1978,6 +1981,8 @@ func _show_spell_checkout_actions() -> void:
 	var clearing := spell_checkout == SpellCheckout.CLEAR
 	if not previous.is_empty():
 		_wrapped(footer, "%s must be bought again to prepare it." % data.item_name(previous), 14, ShopView.MUTED)
+		if game.spell_is_upgraded(previous):
+			_wrapped(footer, "This also removes its second cast.", 14, ShopView.MUTED)
 	var action := "Clear slot"
 	if not clearing:
 		action = "Prepare" if previous.is_empty() else "Replace"
@@ -2113,10 +2118,13 @@ func _refresh_equipment_detail(item: Dictionary) -> void:
 	var equipped := _equipped(item)
 	var prepared: bool = data.is_prepared_spell(item)
 	var owned: bool = item.id in game.state.owned and not prepared
-	var affordable: bool = owned or game.state.gold >= item.price
+	var upgraded: bool = prepared and equipped and game.spell_is_upgraded(item.id)
+	var upgrading := prepared and equipped and not upgraded
+	var price := Campaign.spell_upgrade_price(item) if upgrading else int(item.price)
+	var affordable: bool = owned or game.state.gold >= price
 	var choosing := spell_checkout != SpellCheckout.CLOSED
 	clear_spell_button.visible = prepared and equipped and not choosing
-	shop_buy.disabled = equipped or not locked.is_empty() or not affordable
+	shop_buy.disabled = (equipped and not upgrading) or not locked.is_empty() or not affordable
 	var prepared_slot: int = game.state.loadout.spells.find(item.id) if prepared and equipped else -1
 	if prepared and not spell_slot_chosen:
 		if prepared_slot >= 0:
@@ -2133,7 +2141,7 @@ func _refresh_equipment_detail(item: Dictionary) -> void:
 	spell_slot_notice.text = ""
 	spell_slot_notice.tooltip_text = ""
 	if prepared and equipped:
-		spell_slot_notice.text = "Prepared · Slot %d" % (prepared_slot + 1)
+		spell_slot_notice.text = "Slot %d · %s per fight" % [prepared_slot + 1, "2 casts" if upgraded else "1 cast"]
 	elif equipped:
 		spell_slot_notice.text = "Equipped"
 	elif locked.is_empty() and not affordable:
@@ -2187,22 +2195,26 @@ func _set_shop_buy_caption(item: Dictionary) -> void:
 	var prepared: bool = data.is_prepared_spell(item)
 	var owned: bool = item.id in game.state.owned and not prepared
 	var equipped := _equipped(item)
+	var upgrading: bool = prepared and equipped and not game.spell_is_upgraded(item.id)
+	var price := Campaign.spell_upgrade_price(item) if upgrading else int(item.price)
 	var needs_slot := prepared and not _spell_at(shop_spell_slot).is_empty()
-	var has_price := not equipped and not owned and (not needs_slot or shop_buy.disabled)
+	var has_price := upgrading or (not equipped and not owned and (not needs_slot or shop_buy.disabled))
 	var action := "Equip" if owned else ("Choose slot" if needs_slot else "Buy")
 	var caption := "Buy & equip" if action == "Buy" and item.kind in ["armor", "weapon"] else action
-	if equipped:
+	if upgrading:
+		caption = "Buy second cast" if game.state.gold >= price else "Need"
+	elif equipped:
 		caption = "Prepared" if prepared else "Equipped"
 	elif not data.lock_reason(game.state, item).is_empty():
 		caption = "Locked"
 	elif not owned and game.state.gold < item.price:
 		caption = "Need"
-	shop_buy.visible = not equipped and spell_checkout == SpellCheckout.CLOSED
+	shop_buy.visible = (not equipped or upgrading) and spell_checkout == SpellCheckout.CLOSED
 	shop_view.style_button(shop_buy, true, not shop_buy.disabled)
-	var amount := " %d" % item.price if has_price else ""
+	var amount := " %d" % price if has_price else ""
 	shop_buy.accessibility_name = caption + amount
 	_clear(shop_buy)
-	if equipped:
+	if equipped and not upgrading:
 		shop_buy.text = caption
 		return
 	var key := "" if shop_buy.disabled else _key_name("shop_buy")
@@ -2334,14 +2346,14 @@ func _buy_item() -> void:
 		return
 	var item: Dictionary = data.items[selected_item]
 	var index := shop_spell_slot if data.is_prepared_spell(item) else -1
-	if not _spell_at(index).is_empty():
+	if not _equipped(item) and not _spell_at(index).is_empty():
 		_open_spell_checkout(SpellCheckout.PICK_SLOT, index)
 		return
 	_purchase_shop_item(item, index)
 
 func _purchase_shop_item(item: Dictionary, index: int) -> void:
 	var gold_before := int(game.state.gold)
-	var err: String = game.purchase(item, index)
+	var err: String = game.upgrade_spell(item.id) if data.is_prepared_spell(item) and _equipped(item) else game.purchase(item, index)
 	if err.is_empty():
 		var paid := gold_before - int(game.state.gold)
 		sound.play("buy" if paid > 0 else "equip")

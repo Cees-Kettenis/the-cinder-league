@@ -2,6 +2,7 @@ extends RefCounted
 ## Validates balance profiles and builds the fighters and loadouts used by Duel.
 
 const STATS: Array[String] = ["Attack", "Strength", "Defence", "Magic", "Vitality", "Stamina", "Charisma"]
+const MAX_SPELL_SLOTS := 8
 const SLOTS: Array[String] = ["helmet", "chest", "pants", "shoes", "shield"]
 const Content = preload("res://game/catalog/content_catalog.gd")
 const PREPARED_ITEM_FIELDS := ["effect", "power", "retired", "damage_multiplier", "guard_on_cast"]
@@ -289,7 +290,7 @@ func has_reserve_slot(magic: int) -> bool:
 	return magic >= int(rules.reserve_spell_magic) and bonus_spell_casts(magic) > 0
 
 func spell_slots(magic: int) -> int:
-	return 2 + bonus_spell_casts(magic)
+	return mini(MAX_SPELL_SLOTS, 2 + bonus_spell_casts(magic))
 
 func is_prepared_spell(item: Dictionary) -> bool:
 	return item.get("kind") in ["spell", "enchant"] and not item.get("retired", false)
@@ -340,9 +341,15 @@ func fighter(name: String, stats: Dictionary, loadout: Dictionary, style: String
 	}
 	if loadout.has("spells"):
 		var prepared: Array[Dictionary] = []
-		for id in loadout.spells.slice(0, spell_slots(int(stats.Magic))):
+		var spells: Array = loadout.spells.slice(0, spell_slots(int(stats.Magic)))
+		var upgrades: Array = loadout.get("upgraded_spells", [])
+		for id in spells:
 			var item: Dictionary = items.get(id, {})
-			prepared.append(item if is_prepared_spell(item) else {})
+			if not is_prepared_spell(item):
+				prepared.append({})
+				continue
+			# Freeze the purchase in the starting fighter without modifying the catalog item.
+			prepared.append(item.merged({"prepared_casts": 2}) if id in upgrades else item)
 		fighter_state.prepared = prepared
 		fighter_state.spent_slots = []
 		fighter_state.magic_shield = 0
