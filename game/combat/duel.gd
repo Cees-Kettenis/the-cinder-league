@@ -430,6 +430,7 @@ func act(action: String) -> Dictionary:
 			var provoke := taunt_chance(rules, fighter.stats.Charisma)
 			if random.randf() < provoke:
 				enemy.provoked = true
+				event.taunt_provoked = true
 				event.message = "%s provokes %s into an aggressive move." % [fighter.name, enemy.name]
 			else:
 				_injure(taunt_damage(rules, fighter.stats.Charisma), enemy, event)

@@ -1,6 +1,7 @@
 extends Control
 ## Draws the town, fighter previews, and arena. Duel events supply the outcome of each animated move.
 
+signal swing_released
 signal impact_reached
 signal turn_animation_finished
 signal town_sound_requested(cue: String)
@@ -196,10 +197,14 @@ func _process(delta: float) -> void:
 		if result_winner >= 0:
 			celebration_time = minf(celebration_time + delta, 1.35)
 		if not event.is_empty() and elapsed < action_time:
+			var previous_elapsed := elapsed
 			var hold := minf(delta, contact_hold_left)
 			contact_hold_left -= hold
 			contact_hold_elapsed += hold
 			elapsed = minf(elapsed + (delta - hold), action_time)
+			var swing_time := impact_time - .10
+			if event.action in Duel.WEAPON_ACTIONS and previous_elapsed < swing_time and elapsed >= swing_time:
+				swing_released.emit()
 			if not impact_played and elapsed >= impact_time:
 				impact_played = true
 				if _landed_strike():
@@ -265,6 +270,12 @@ func animate(change: Dictionary) -> void:
 		"jump", "jump_back":
 			impact_time = .51
 			action_time = .67
+		"sleep":
+			impact_time = .22
+			action_time = .65
+		"taunt":
+			impact_time = .27
+			action_time = .65
 		_:
 			impact_time = .22
 			action_time = .45
