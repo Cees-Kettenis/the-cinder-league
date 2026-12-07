@@ -17,6 +17,7 @@ const Content = preload("res://game/catalog/content_catalog.gd")
 const BackdropArt = preload("res://game/screens/backdrop_art.gd")
 const ShopView = preload("res://game/screens/shops/shop_view.gd")
 const CharacterView = preload("res://game/screens/character/character_view.gd")
+const HallOfFame = preload("res://game/screens/hall_of_fame.gd")
 const ArenaView = preload("res://game/screens/arena/arena_view.gd")
 const ResultCoinStack = preload("res://game/screens/arena/result_coin_stack.gd")
 const Symbol = preload("res://game/screens/ui_symbol.gd")
@@ -527,7 +528,8 @@ func _page(key: String, heading: String, palette: ShopView = null) -> void:
 	_reset_shortcuts_and_backdrop()
 	var body := shell
 	if palette == null:
-		_page_header(key, heading)
+		if key != "hall":
+			_page_header(key, heading)
 	else:
 		palette.backdrop(shop_backdrop)
 		shop_backdrop.show()
@@ -1233,32 +1235,18 @@ func _show_title(selecting_slot: bool) -> void:
 			_button(card, "Replace save", _confirm_replace.bind(number))
 
 func show_hall_of_fame() -> void:
-	_page("hall", "Hall of Fame")
-	var records: Array = game.hall_of_fame()
-	if records.is_empty():
-		_label(_card(content), "No gladiators yet.", 18)
-		return
-	_hall_row(_card(content, 0), "Gladiator", "Level", "Tournaments won", "Revivals", "Status", SAND)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	content.add_child(scroll)
-	_fill(scroll, true)
-	var list := _column(scroll, 5)
-	_fill(list)
-	for index in records.size():
-		var record: Dictionary = records[index]
-		_hall_row(_card(list, 0), "%d. %s" % [index + 1, record.name], str(record.level), str(record.crowns),
-			str(record.revivals), record.status, SAND if record.status == "Champion" else TEXT)
-
-func _hall_row(parent: Control, gladiator: String, level: String, tournaments: String, revivals: String, status: String, color: Color) -> void:
-	var row := _row(parent, 10)
-	var label := _label(row, gladiator, 17, color)
-	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_fill(label)
-	_label(row, level, 17, color).custom_minimum_size.x = 84
-	_label(row, tournaments, 17, color).custom_minimum_size.x = 162
-	_label(row, revivals, 17, color).custom_minimum_size.x = 94
-	_label(row, status, 17, color).custom_minimum_size.x = 100
+	_page("hall", "")
+	var palette := ShopView.new("suncrest-bastion")
+	palette.base = Color("#2c231d")
+	palette.edge = Color("#594637")
+	palette.backdrop(shop_backdrop)
+	shop_backdrop.show()
+	var hall := HallOfFame.new()
+	content.add_child(hall)
+	var navigation := hall.build(game.hall_of_fame(), serif)
+	palette.style_button(_icon_button(navigation, "settings", "Settings", _show_settings))
+	if not game.tournament_in_progress():
+		palette.style_button(_icon_button(navigation, "home", "Title screen", show_menu))
 
 func _confirm_replace(number: int) -> void:
 	var revision: String = game.slot_revision(number)

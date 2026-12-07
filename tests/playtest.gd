@@ -5,6 +5,7 @@ const Content = preload("res://game/catalog/content_catalog.gd")
 const FightScreen = preload("res://game/combat/fight_screen.tscn")
 const Duel = preload("res://game/combat/duel.gd")
 const Campaign = preload("res://game/campaign/campaign.gd")
+const HallOfFame = preload("res://game/screens/hall_of_fame.gd")
 const Simulator = preload("res://game/simulation/simulator.gd")
 const Game = preload("res://game/screens/cinder_league.tscn")
 const Stage = preload("res://game/combat/stage.gd")
@@ -38,6 +39,7 @@ func _run() -> void:
 	_check_first_blood(data)
 	_check_arena_view(data)
 	_check_fighter_rig()
+	_check_skin_tones()
 	_check_weapon_grips(data)
 	_check_rival_weapon_art(data)
 	_check_armor_sprites(data)
@@ -54,6 +56,7 @@ func _run() -> void:
 	_check_previous_arena_completion(data)
 	_check_defeats(data)
 	_check_save_replacement(data)
+	_check_hall_of_fame_view()
 	_check_saved_spell_faceoff(data)
 	_check_shop_requirements()
 	_check_equipped_shop_selection()
@@ -595,6 +598,17 @@ func _check_fighter_rig() -> void:
 	_check(is_equal_approx((posed[Rig.REAR_ANKLE] * Rig.local(Rig.ANKLES[0])).y, Rig.local(Rig.ANKLES[0] - Vector2(0, 30)).y),
 		"A stride beyond the leg's reach should still keep the planted foot at its floor height")
 
+func _check_skin_tones() -> void:
+	var original := Rig._skin_texture(0).get_image()
+	var deep := Rig._skin_texture(3).get_image()
+	for spot in [Vector2i(558, 169), Vector2i(190, 525), Vector2i(740, 595), Vector2i(859, 643)]:
+		var before := original.get_pixelv(spot)
+		var after := deep.get_pixelv(spot)
+		_check(after.r < before.r - .1 and is_equal_approx(after.a, before.a),
+			"Deep skin should shade the face, both arms, and the weapon hand without changing opacity")
+	for spot in [Vector2i(490, 540), Vector2i(325, 1080)]:
+		_check(original.get_pixelv(spot) == deep.get_pixelv(spot), "Skin tones should leave clothing colors intact")
+
 func _check_weapon_grips(data: RefCounted) -> void:
 	var stage := Stage.new()
 	stage.data = data
@@ -604,8 +618,10 @@ func _check_weapon_grips(data: RefCounted) -> void:
 	var grip_angle := stage._weapon_rotation({"weapon": "glass_sabre"})
 	var blade_lean := deg_to_rad(10.0)
 	var blade: Vector2 = bones[Rig.WEAPON_WRIST].basis_xform(((sprite.tip - sprite.grip) * sprite.scale).rotated(grip_angle))
-	_check(is_equal_approx(blade.angle(), -PI / 2.0 + blade_lean), "The Glass sabre should lean ten degrees forward")
 	var fist := bones[Rig.WEAPON_WRIST].basis_xform(Vector2.RIGHT)
+	var sabre_shaft := bones[Rig.WEAPON_WRIST].basis_xform(Stage._grip_axis(sprite).rotated(grip_angle))
+	_check(is_equal_approx(sabre_shaft.angle() - fist.angle(), deg_to_rad(-72.0)),
+		"The Glass sabre's handle should follow the painted fist")
 	var upright_arm := Rig.aim_weapon_arm(Vector2(815, 515), 0.0)
 	_check(is_equal_approx(fist.angle(), blade_lean)
 		and absf(pose.weapon_arm.y - upright_arm.y - blade_lean) < .01
@@ -634,8 +650,8 @@ func _check_weapon_grips(data: RefCounted) -> void:
 			_check(stage._rest_hand(gear).y > Stage.BLADE_REST_HAND.y and absf(arm.weapon_arm.z) < .03
 				and angle < -.55 and angle > -.90, "%s should sit low with a straight wrist and slanted shaft" % weapon.name)
 		else:
-			_check(arm.weapon_arm.is_equal_approx(pose.weapon_arm) and is_equal_approx(angle, -PI / 2.0 + blade_lean),
-				"%s should use the forward-leaning Glass sabre grip" % weapon.name)
+			_check(arm.weapon_arm.is_equal_approx(pose.weapon_arm) and is_equal_approx(angle, deg_to_rad(-62.0)),
+				"%s should carry its handle at the same forward angle through the fist" % weapon.name)
 	stage.free()
 
 func _check_rival_weapon_art(data: RefCounted) -> void:
@@ -1435,6 +1451,20 @@ func _check_save_replacement(data: RefCounted) -> void:
 		"The retired career should retain its tournament win and revival count in the Hall of Fame")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(archive))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(campaign.path(number)))
+
+func _check_hall_of_fame_view() -> void:
+	var hall := HallOfFame.new()
+	root.add_child(hall)
+	hall.build([
+		{"name": "Undefeated", "level": 24, "crowns": 6, "revivals": 0, "status": "Champion"},
+		{"name": "Returning challenger", "level": 16, "crowns": 3, "revivals": 2, "status": "Active"},
+	], SystemFont.new())
+	var labels := hall.find_children("*", "Label", true, false)
+	var captions := labels.map(func(label: Label) -> String: return label.text)
+	_check(captions.count("Undefeated") == 1 and captions.count("Returning challenger") == 1
+		and "Active" in captions and "Revivals" in captions and "2" in captions,
+		"The Hall of Fame should display the champion card and keep the career rows in the view")
+	hall.free()
 
 func _check_saved_spell_faceoff(data: RefCounted) -> void:
 	var number := int(Time.get_unix_time_from_system() * 1000000)

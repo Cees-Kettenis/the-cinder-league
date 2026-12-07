@@ -20,6 +20,7 @@ const ITEM := {
 const PLAYER := {
 	"texture": "res://content/gear/weapons/smith-sword/player.webp",
 	"grip": Vector2(126, 378),
+	"handle_top": Vector2(168, 338),
 	"tip": Vector2(466, 36),
 	"scale": .58,
 }
@@ -28,5 +29,6 @@ const PLAYER := {
 const RIVAL := {
 	"texture": "res://content/gear/weapons/smith-sword/rival.webp",
 	"grip": Vector2(119, 516),
+	"handle_top": Vector2(200, 440),
 	"tip": Vector2(652, 9),
 }
