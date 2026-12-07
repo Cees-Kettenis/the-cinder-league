@@ -20,6 +20,7 @@ const ITEM := {
 const PLAYER := {
 	"texture": "res://content/gear/weapons/rampart-blade/player.webp",
 	"grip": Vector2(106, 394),
+	"handle_top": Vector2(144, 362),
 	"tip": Vector2(622, 5),
 	"scale": .64,
 }
@@ -28,5 +29,6 @@ const PLAYER := {
 const RIVAL := {
 	"texture": "res://content/gear/weapons/rampart-blade/rival.webp",
 	"grip": Vector2(187, 610),
+	"handle_top": Vector2(255, 556),
 	"tip": Vector2(982, 5),
 }

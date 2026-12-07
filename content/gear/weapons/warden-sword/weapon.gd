@@ -20,6 +20,7 @@ const ITEM := {
 const PLAYER := {
 	"texture": "res://content/gear/weapons/warden-sword/player.webp",
 	"grip": Vector2(123, 380),
+	"handle_top": Vector2(153, 351),
 	"tip": Vector2(487, 23),
 	"scale": .70,
 }
@@ -28,5 +29,6 @@ const PLAYER := {
 const RIVAL := {
 	"texture": "res://content/gear/weapons/warden-sword/rival.webp",
 	"grip": Vector2(119, 557),
+	"handle_top": Vector2(165, 508),
 	"tip": Vector2(669, 8),
 }

@@ -61,7 +61,11 @@ static var _arm_indices := PackedInt32Array()
 static var _without_arm_indices := PackedInt32Array()
 static var _bindings := PackedVector3Array()
 static var _rigid_feet_bindings := PackedVector3Array()
-static var _tint_weights := PackedVector2Array()
+static var _hair_weights := PackedFloat32Array()
+static var _base_pixels := PackedByteArray()
+static var _skin_offsets := PackedInt32Array()
+static var _skin_weights := PackedFloat32Array()
+static var _skin_textures: Dictionary = {}
 static var _starter_shoe_vertices := PackedInt32Array()
 static var _tunic_hem_vertices := PackedInt32Array()
 static var _covered_head_vertices := PackedInt32Array()
@@ -143,7 +147,7 @@ static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, 
 		SkinPart.HEAD_ONLY: indices = _head_indices
 		SkinPart.WITHOUT_ARM: indices = _without_arm_indices
 		SkinPart.ARM_ONLY: indices = _arm_indices
-	var colors := _colors(skin, hair)
+	var colors := _colors(hair)
 	if tint != Color.WHITE or wearing_boots or wearing_pants or closed_helmet or sleeve_tint != Color.WHITE:
 		colors = colors.duplicate()
 	if sleeve_tint != Color.WHITE:
@@ -162,8 +166,9 @@ static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, 
 	if closed_helmet:
 		for index in _covered_head_vertices:
 			colors[index] = Color(colors[index], 0.0)
+	var texture := _skin_texture(skin)
 	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), indices, vertices, colors, _uv,
-		PackedInt32Array(), PackedFloat32Array(), _sprite.get_rid())
+		PackedInt32Array(), PackedFloat32Array(), texture.get_rid())
 
 static func bend_armor(point: Vector2, bones: Array[Transform2D], side: int, rigid_feet: bool = false) -> Vector2:
 	var source := (point - ORIGIN) / PIXEL_SCALE
@@ -210,12 +215,12 @@ static func _build_mesh() -> void:
 				_uv.append(pixel / extent)
 				_bindings.append(binding)
 				_rigid_feet_bindings.append(_rigid_foot_binding(y, binding))
-				# Color sampling is baked into the cached mesh for skin and hair tinting.
 				var color := image.get_pixel(mini(int(pixel.x), image.get_width() - 1), mini(int(pixel.y), image.get_height() - 1))
 				# Hide the head and trailing hair, preserving the neck and shirt under a closed helmet.
 				if (y <= 264 or y <= 336 and pixel.x < 450) and color.r > color.b + .03:
 					_covered_head_vertices.append(_points.size())
-				_tint_weights.append(_tint_at(pixel, color, binding))
+				var warmth := smoothstep(.03, .18, color.r - color.b) * smoothstep(.01, .13, color.a)
+				_hair_weights.append(warmth * (1.0 - smoothstep(.27, .40, color.g)) if y < 332.0 else 0.0)
 		for row in rows - 1:
 			for column in columns - 1:
 				var corner := first_vertex + row * columns + column
@@ -276,20 +281,60 @@ static func _leg_binding(point: Vector2, side: int) -> Vector3:
 		return Vector3(hip_bone, hip_bone + 1, smoothstep(knee.y - 58.0, knee.y + 62.0, point.y))
 	return Vector3(hip_bone + 1, hip_bone + 2, smoothstep(ankle.y - 45.0, ankle.y + 50.0, point.y))
 
-static func _tint_at(point: Vector2, color: Color, binding: Vector3) -> Vector2:
-	# Warm pixels in these regions are skin or hair. The blue shirt and brown trousers use their original colors.
-	var warm := smoothstep(.03, .18, color.r - color.b) * smoothstep(.01, .13, color.a)
-	var head := point.y < 332.0
-	var arm := binding.y in [OFF_SHOULDER, OFF_ELBOW, OFF_WRIST, WEAPON_SHOULDER, WEAPON_ELBOW, WEAPON_WRIST]
-	var hair := warm * (1.0 - smoothstep(.27, .40, color.g)) if head else 0.0
-	var skin := warm * smoothstep(.30, .48, color.g) if head or arm else 0.0
-	return Vector2(skin, hair)
+static func _skin_texture(skin: int) -> Texture2D:
+	if _sprite == null:
+		_build_mesh()
+	if skin == 0:
+		return _sprite
+	if not _skin_textures.has(skin):
+		if _base_pixels.is_empty():
+			_collect_skin_pixels()
+		var pixels := _base_pixels.duplicate()
+		var shade: Color = SKIN_TINTS[skin]
+		for index in _skin_offsets.size():
+			var offset := _skin_offsets[index]
+			var weight := _skin_weights[index]
+			pixels[offset] = mini(255, roundi(pixels[offset] * lerpf(1.0, shade.r, weight)))
+			pixels[offset + 1] = mini(255, roundi(pixels[offset + 1] * lerpf(1.0, shade.g, weight)))
+			pixels[offset + 2] = mini(255, roundi(pixels[offset + 2] * lerpf(1.0, shade.b, weight)))
+		var image := Image.create_from_data(_sprite.get_width(), _sprite.get_height(), false, Image.FORMAT_RGBA8, pixels)
+		_skin_textures[skin] = ImageTexture.create_from_image(image)
+	return _skin_textures[skin]
 
-static func _colors(skin: int, hair: int) -> PackedColorArray:
-	var key := Vector2i(skin, hair)
-	if not _palettes.has(key):
+static func _collect_skin_pixels() -> void:
+	# Sample the source texture itself so tint coverage follows the painted seams through every pose.
+	var image := _sprite.get_image()
+	image.convert(Image.FORMAT_RGBA8)
+	_base_pixels = image.get_data()
+	var width := image.get_width()
+	for y in range(104, 394):
+		_collect_skin_row(width, y, 370, 654, true)
+	for y in range(418, 910):
+		_collect_skin_row(width, y, 110, ceili(_cut_at(OFF_ARM_CUT, y)))
+	for y in range(485, ARM_END):
+		_collect_skin_row(width, y, floori(_cut_at(WEAPON_ARM_CUT, y)), 955)
+	# Below the hems, the muted starter shoes are screened out by the same warmth mask.
+	for y in range(1359, 1438):
+		_collect_skin_row(width, y, 128, 224)
+		_collect_skin_row(width, y, 638, 768)
+
+static func _collect_skin_row(width: int, y: int, left: int, right: int, face: bool = false) -> void:
+	for x in range(left, right):
+		var offset := 4 * (y * width + x)
+		if _base_pixels[offset + 3] == 0:
+			continue
+		var warmth: int = _base_pixels[offset] - _base_pixels[offset + 2]
+		var green: int = _base_pixels[offset + 1]
+		var weight := smoothstep(9.0, 44.0, warmth)
+		weight *= smoothstep(70.0, 115.0, green) if face else smoothstep(30.0, 82.0, green)
+		if weight > 0.0:
+			_skin_offsets.append(offset)
+			_skin_weights.append(weight)
+
+static func _colors(hair: int) -> PackedColorArray:
+	if not _palettes.has(hair):
 		var colors := PackedColorArray()
-		for weight in _tint_weights:
-			colors.append(Color.WHITE.lerp(SKIN_TINTS[skin], weight.x).lerp(HAIR_TINTS[hair], weight.y))
-		_palettes[key] = colors
-	return _palettes[key]
+		for weight in _hair_weights:
+			colors.append(Color.WHITE.lerp(HAIR_TINTS[hair], weight))
+		_palettes[hair] = colors
+	return _palettes[hair]

@@ -50,7 +50,8 @@ const STRIKE_RELEASE := {"quick": .57, "attack": .73, "power": .83, "lunge": .76
 # Turn the sabre forearm and hand forward together around the elbow.
 const BLADE_REST_HAND := Vector3(823.33, 540.08, deg_to_rad(10.0))
 const BLUNT_REST_HAND := Vector3(799, 655, .10)
-# Shaft angle relative to the fist, before the wrist turns.
+# Shaft angles relative to the painted fist, before the wrist turns.
+const BLADE_GRIP_ANGLE := deg_to_rad(-72.0)
 const BLUNT_GRIP_ANGLE := deg_to_rad(-49.0)
 const SWING_TRACE_TIME := .10
 const SPACE_PER_FIGHTER_HEIGHT := .37
@@ -550,7 +551,7 @@ func _weapon_rotation(gear: Dictionary) -> float:
 	if weapon.is_empty():
 		return 0.0
 	var sprite := _player_weapon(weapon)
-	var angle := BLUNT_GRIP_ANGLE if int(weapon.art) == 1 else -PI / 2.0
+	var angle := BLUNT_GRIP_ANGLE if int(weapon.art) == 1 else BLADE_GRIP_ANGLE
 	return angle - _grip_axis(sprite).angle()
 
 static func _grip_axis(sprite: Dictionary) -> Vector2:

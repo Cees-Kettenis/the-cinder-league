@@ -20,6 +20,7 @@ const ITEM := {
 const PLAYER := {
 	"texture": "res://content/gear/weapons/dagger/player.webp",
 	"grip": Vector2(171, 350),
+	"handle_top": Vector2(202, 308),
 	"tip": Vector2(441, 73),
 	"scale": .37,
 }
@@ -28,5 +29,6 @@ const PLAYER := {
 const RIVAL := {
 	"texture": "res://content/gear/weapons/dagger/rival.webp",
 	"grip": Vector2(136, 358),
+	"handle_top": Vector2(187, 282),
 	"tip": Vector2(492, 5),
 }
