@@ -242,8 +242,14 @@ func run() -> void:
 	if host._music_for_screen() != lobby_music or guest._music_for_screen() != lobby_music:
 		fail("Leaving the duel should restore the lobby music.")
 		return
-	var last_arena: int = host.lan.rules.data.arenas.size() - 1
-	if not _start_host("Open playtest", "", 0, last_arena):
+	var arenas: Array = host.lan.rules.data.arenas
+	var suncrest := arenas.find_custom(func(arena: Dictionary) -> bool: return arena.name == "The Suncrest Bastion")
+	var hollowroot := arenas.find_custom(func(arena: Dictionary) -> bool: return arena.name == "The Hollowroot Vault")
+	if suncrest < 0 or hollowroot < 0:
+		fail("The mixed-cap playtest needs Suncrest and Hollowroot.")
+		return
+	var cap := "Build cap  ·  The Hollowroot Vault  ·  Lv. %d" % int(host.lan.rules.data.rules.arena_caps[hollowroot])
+	if not _start_host("Open playtest", "", hollowroot, suncrest):
 		return
 	if not test_address.is_empty():
 		guest.lan.find_lobby(ip_address)
@@ -256,19 +262,24 @@ func run() -> void:
 	if guest.lan.lobbies[ip_address].locked:
 		fail("The open lobby should not advertise a password.")
 		return
+	if not _shows_venue_and_cap(guest._lan_screen._lobby_list, arenas[suncrest].name, cap):
+		fail("The lobby listing should name the venue and the build cap independently.")
+		return
 	_join_from_row("Open playtest")
 	if not await wait_for(func() -> bool: return guest.lan.state.has("seat"), "Guest should join the open lobby without a password."):
 		return
 	if not await wait_for(func() -> bool: return guest.lan.state.seconds > 0, "The fixed-arena lobby should enter setup."):
 		return
-	if guest.lan.state.arena != last_arena or guest.lan.state.league != 0:
-		fail("The host should be able to pair a later arena with an Amber Ring build cap.")
+	if (guest.lan.state.arena != suncrest or guest.lan.state.league != hollowroot
+			or not _shows_venue_and_cap(host._lan_screen, arenas[suncrest].name, cap)
+			or not _shows_venue_and_cap(guest._lan_screen, arenas[suncrest].name, cap)):
+		fail("Both setup screens should show Suncrest as the venue and Hollowroot as the build cap.")
 		return
 	host._lan_screen._send_build("ready")
 	guest._lan_screen._send_build("ready")
 	if not await _check_toss(true):
 		return
-	if host.fight.stage.arena != last_arena or guest.fight.stage.arena != last_arena:
+	if host.fight.stage.arena != suncrest or guest.fight.stage.arena != suncrest:
 		fail("Both players should fight in the venue the host selected.")
 		return
 	host.queue_free()
@@ -346,6 +357,11 @@ func _join_from_row(title: String, password: String = "") -> void:
 func _has_toast(client: Control, message: String) -> bool:
 	return client._lan_screen._toasts.find_children("*", "Label", true, false).any(
 		func(label: Label) -> bool: return label.text == message)
+
+func _shows_venue_and_cap(panel: Control, venue: String, cap: String) -> bool:
+	var labels := panel.find_children("*", "Label", true, false)
+	return (labels.any(func(label: Label) -> bool: return label.text == venue)
+		and labels.any(func(label: Label) -> bool: return label.text == cap))
 
 func _check_tailscale_peers() -> bool:
 	var status := {"BackendState": "Running", "Peer": {

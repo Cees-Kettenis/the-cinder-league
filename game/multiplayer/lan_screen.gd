@@ -199,9 +199,9 @@ func _browser() -> void:
 	hosting.get_parent().size_flags_stretch_ratio = .40
 	_heading(hosting, "Host a lobby", 25)
 	_title_field = _field(hosting, "Lobby name", 36)
-	_label(hosting, "League cap", 17)
+	_label(hosting, "Build cap", 17)
 	_league_field = OptionButton.new()
-	_league_field.accessibility_name = "League cap"
+	_league_field.accessibility_name = "Build cap"
 	_league_field.custom_minimum_size.y = 40
 	_league_field.fit_to_longest_item = false
 	hosting.add_child(_league_field)
@@ -280,9 +280,12 @@ func _lobby_row(address: String, lobby: Dictionary) -> void:
 		_button(header, "Join", _join.bind(address)).disabled = true
 		return
 	var arena_name: String = session.rules.data.arenas[int(lobby.arena)].name
-	var venue := _palette.label(details, "%s  ·  Level cap %d" % [arena_name,
-		int(session.rules.data.rules.arena_caps[int(lobby.league)])], 16, ShopView.GOLD)
+	var venue := _palette.label(details, arena_name, 16, ShopView.GOLD)
 	venue.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	venue.tooltip_text = venue.text
+	var cap := _palette.label(details, "Build cap  ·  " + _league_caption(int(lobby.league)), 14, ShopView.MUTED)
+	cap.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	cap.tooltip_text = cap.text
 	var host_details := _palette.label(details, "Hosted by %s  ·  %s" % [lobby.host, address], 14, ShopView.MUTED)
 	host_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var action := VBoxContainer.new()
@@ -355,7 +358,7 @@ func _setup(state: Dictionary) -> void:
 	title.add_theme_constant_override("separation", 1)
 	heading.add_child(title)
 	_heading(title, session.rules.data.arenas[arena].name, 27)
-	_palette.label(title, "Level cap %d" % session.rules.level_cap, 15, ShopView.GOLD)
+	_palette.label(title, "Build cap  ·  " + _league_caption(int(state.league)), 15, ShopView.GOLD)
 	_players = _palette.label(title, "", 16, ShopView.MUTED)
 	_players.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_clock = _heading(heading, "", 27)
