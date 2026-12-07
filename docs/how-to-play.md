@@ -56,7 +56,7 @@ Choose **Hardcore** when creating a gladiator to make every fight lethal, includ
 | Crimson Reliquary | 17–20 | 5 |
 | Hollowroot Vault | 21–24 | 5 |
 
-Alpha 0.2 ends at the Suncrest Bastion. The current source campaign continues into Crimson at level 17 and Hollowroot at level 21. Beat Sera Fenward in the Hollowroot final to become League Champion and complete the campaign.
+Beat Sera Fenward in the Hollowroot final to become League Champion and complete the campaign. If you won at the Suncrest Bastion in Alpha 0.2, continue your save to advance to the Crimson Reliquary.
 
 ![A gladiator in Crimson Vow armor faces Maera Venn before the sealed gate of the Crimson Reliquary.](assets/crimson-reliquary.webp)
 
