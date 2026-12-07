@@ -173,12 +173,23 @@ func run() -> void:
 	var seat := int(host.fight.bout.active)
 	var active = host if seat == 0 else guest
 	var inactive = guest if seat == 0 else host
-	var action: String = active.fight.bout.choose("hybrid")
-	var command := {"type": "turn", "match": match_id, "token": active.lan.state.token, "action": action}
+	var command := {"type": "turn", "match": match_id, "token": active.lan.state.token, "action": "advance"}
 	inactive.lan.send(command)
-	active.lan.send(command)
+	_press(active, "battle_advance")
+	if not active.fight._locked:
+		fail("The forward shortcut should submit a move and lock input.")
+		return
 	active.lan.send(command)
 	if not await wait_for(func() -> bool: return host.lan.state.get("turn", 0) == 1 and guest.lan.state.get("turn", 0) == 1, "One valid action should resolve on both peers."):
+		return
+	if not _check_forward_step(active, inactive):
+		return
+	if not await wait_for(func() -> bool: return not inactive.fight._locked, "The other player should get the next turn."):
+		return
+	_press(inactive, "battle_advance")
+	if not await wait_for(func() -> bool: return host.lan.state.turn == 2 and guest.lan.state.turn == 2, "Both players should be able to step forward with the same shortcut."):
+		return
+	if not _check_forward_step(inactive, active):
 		return
 
 	while host.lan.state.phase == Match.Phase.FIGHT:
@@ -198,6 +209,9 @@ func run() -> void:
 		fail("Both clients should agree on the winner and show the rematch buttons inside the arena.")
 		return
 	var winner: int = host.lan.state.winner
+	if host.fight.stage.result_winner != winner or guest.fight.stage.result_winner != (1 - winner if winner >= 0 else winner):
+		fail("The celebration should follow the winner's screen position on both clients.")
+		return
 	if winner >= 0 and (host._music_for_screen() != (host.VICTORY_THEME if winner == 0 else host.DEFEAT_THEME)
 			or guest._music_for_screen() != (guest.VICTORY_THEME if winner == 1 else guest.DEFEAT_THEME)):
 		fail("Victory and defeat should select the shared themes from each player's perspective.")
@@ -295,6 +309,17 @@ func _press(client: Control, binding: String) -> void:
 	event.pressed = true
 	client._input(event)
 
+func _check_forward_step(mover: Control, opponent: Control) -> bool:
+	var local_stage = mover.fight.stage
+	var remote_stage = opponent.fight.stage
+	if (local_stage.event.action != "advance" or remote_stage.event.action != "advance"
+			or local_stage.event.side != 0 or remote_stage.event.side != 1
+			or local_stage.positions[0] <= local_stage.previous_positions[0]
+			or remote_stage.positions[1] >= remote_stage.previous_positions[1]
+			or mover.fight.hud.action_buttons.advance.glyph.symbol != "advance"):
+		return fail("A forward step should move the local fighter right and the opponent left on their respective screens.")
+	return true
+
 func _check_toss(go_first: bool) -> bool:
 	if not await wait_for(func() -> bool:
 		return guest.lan.state.phase == Match.Phase.TOSS and guest._lan_overlay._toss_revealed and host._lan_overlay._toss_revealed,
@@ -310,6 +335,14 @@ func _check_toss(go_first: bool) -> bool:
 			or not host.lan.state.token.is_empty() or not guest.lan.state.token.is_empty()
 			or not other._lan_overlay._buttons.is_empty()):
 		return fail("Only the toss winner should have a choice, with combat locked in the same arena on both clients.")
+	for client in [host, guest]:
+		var screen = client.fight
+		var fighters: Array = screen.bout.fighters
+		if (screen.hud.fighter_cards[0].name.text != fighters[screen.local_side].name
+				or screen.hud.fighter_cards[1].name.text != fighters[1 - screen.local_side].name
+				or screen.stage.left_loadout != fighters[screen.local_side].loadout
+				or screen.stage.right_loadout != fighters[1 - screen.local_side].loadout):
+			return fail("Both clients should see their own fighter, gear, and meters on the left.")
 	var rejected: Dictionary = host.lan._host.request(1 - winner,
 		{"type": "choose_first", "match": host.lan.state.match, "first": 1 - winner}, Time.get_ticks_msec())
 	if not rejected.has("error"):
