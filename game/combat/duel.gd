@@ -288,12 +288,12 @@ func health_damage(action: String, damage: int, target: Dictionary) -> int:
 	var threshold := yield_health(target)
 	var remaining := int(first_blood or threshold > 0)
 	if not first_blood and hp == int(target.max_hp) and (is_spell_action(action) or action == "taunt"):
-		if rules.has("opening_spell_taunt_health_percent"):
-			# A healthy rival gets a chance to respond before a spell or taunt can end the fight.
-			var opening_health := ceili(hp * float(rules.opening_spell_taunt_health_percent) / 100.0)
+		# Older snapshots either stored a positive floor or used the ranged yield rule.
+		var opening_percent := float(rules.get("opening_spell_taunt_health_percent", -1.0))
+		if opening_percent > 0.0:
+			var opening_health := ceili(hp * opening_percent / 100.0)
 			remaining = maxi(threshold + 1, opening_health)
-		elif regular_bout and distance() > int(target.weapon.reach):
-			# Preserve the original ranged yield rule in older fight snapshots.
+		elif opening_percent < 0.0 and regular_bout and distance() > int(target.weapon.reach):
 			remaining = threshold + 1
 	return mini(maxi(0, hp - remaining), maxi(0, damage - int(target.armor) - int(target.get("magic_shield", 0))))
 
