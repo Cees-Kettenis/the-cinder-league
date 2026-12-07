@@ -3,7 +3,7 @@
 ## Combat and progression
 
 - Make range, stamina, and timing matter across melee, magic, defensive, charisma, and hybrid builds. Give players a way to respond to a champion’s strongest move through positioning, equipment, or a different action.
-- Aim for roughly 60–70% wins for well-played builds in campaign playtests. Report regular bouts and tournament matches separately, by arena and build. Use the same seed range and comparable gear budgets when comparing changes. The target guides tuning and depends on the tactics used in the test. Report champion results separately and check that each champion qualifies for their intended gear.
+- Aim for roughly 75% wins for well-played builds in campaign playtests. Report regular bouts and tournament matches separately, by arena and build. Use the same seed range and comparable gear budgets when comparing changes. The target guides tuning and depends on the tactics used in the test. Report champion results separately and check that each champion qualifies for their intended gear.
 - Regular bouts let a player earn gold, gain experience, and experiment. A defeat sends them back to town or to a new rival. A death match puts the career at stake. Players can close the game and continue an unfinished fight or tournament.
 - Check shop costs and stat requirements against the gold and points a fighter can reasonably earn before each tournament.
 - Give each arena a different unlock order for armor slots, weapons, and spells. Compare opening bouts, later levels, and tournament rounds with the same builds before and after moving an unlock.

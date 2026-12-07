@@ -53,11 +53,11 @@
         "boss": true,
         "armor_level": 5,
         "stats": {
-          "Attack": 18,
+          "Attack": 16,
           "Strength": 14,
           "Defence": 8,
           "Magic": 3,
-          "Vitality": 19,
+          "Vitality": 16,
           "Stamina": 16,
           "Charisma": 0
         }

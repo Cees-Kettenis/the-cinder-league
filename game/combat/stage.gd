@@ -272,10 +272,10 @@ func animate(change: Dictionary) -> void:
 			action_time = .67
 		"sleep":
 			impact_time = .22
-			action_time = .65
+			action_time = .74
 		"taunt":
-			impact_time = .27
-			action_time = .65
+			impact_time = .36
+			action_time = .87
 		_:
 			impact_time = .22
 			action_time = .45

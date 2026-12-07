@@ -21,7 +21,7 @@ The campaign has three independent saves, shop and loadout progression, resumabl
 
 Polish the six-arena campaign before starting multiplayer. Use playthroughs to catch unclear fight outcomes, shop or progression friction, awkward animations, and save or resume problems. Keep the player guides in step with the game.
 
-Campaign playthroughs and seeded balance checks are the current baseline. Around 70% wins for most common builds with good play is acceptable. A bad tactical choice can still cost the career in a tournament. Check regular bouts and tournament rounds separately if a fix changes combat or progression. See the [design rules](contributing/design-rules.md) and [testing guide](contributing/testing.md).
+Campaign playthroughs and seeded balance checks are the current baseline. Aim for roughly 75% wins for most common builds with good play. A bad tactical choice can still cost the career in a tournament. Check regular bouts and tournament rounds separately if a fix changes combat or progression. See the [design rules](contributing/design-rules.md) and [testing guide](contributing/testing.md).
 
 ## Desktop verification and licensing
 
