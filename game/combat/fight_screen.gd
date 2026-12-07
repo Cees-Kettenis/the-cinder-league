@@ -247,8 +247,11 @@ func _play_versus_queue() -> void:
 func _present_turn(event: Dictionary) -> void:
 	hud.action_layer.hide()
 	var fighter: Dictionary = bout.fighters[event.side]
+	var weapon_art := int(fighter.weapon.get("art", 0))
+	var spell_id := ""
 	var presentation := event.duplicate()
 	if Duel.is_spell_action(event.action):
+		spell_id = Duel.spell_for_action(fighter, event.action).get("id", "")
 		# Slot actions share the cast animation and keep their identity in the saved history.
 		presentation.action = "cast"
 	if local_side == 1:
@@ -259,12 +262,14 @@ func _present_turn(event: Dictionary) -> void:
 				presentation[field] = [event[field][1], event[field][0]]
 		if event.has("yielded"):
 			presentation.yielded = _screen_side(event.yielded)
+	if event.action in Duel.WEAPON_ACTIONS:
+		stage.swing_released.connect(_sound.swing.bind(event.action, weapon_art), CONNECT_ONE_SHOT)
 	stage.animate(presentation)
-	_sound.begin_turn(presentation, int(event.get("spell_art", 0)))
+	_sound.begin_turn(presentation, spell_id, str(fighter.get("draught", "")))
 	await stage.impact_reached
 	if not is_inside_tree():
 		return
 	# Play the impact sound and reveal the resolved damage together on contact.
-	_sound.impact(presentation, int(fighter.weapon.get("art", 0)))
+	_sound.impact(presentation, weapon_art, spell_id)
 	refresh()
 	await stage.turn_animation_finished

@@ -6,15 +6,23 @@ const Content = preload("res://game/catalog/content_catalog.gd")
 
 const CLIPS := {
 	"step": preload("res://game/audio/sfx/combat/step.wav"),
+	"step_scuff": preload("res://game/audio/sfx/combat/step-scuff.wav"),
 	"leap": preload("res://game/audio/sfx/combat/leap.wav"),
+	"land": preload("res://game/audio/sfx/combat/land.wav"),
 	"swing": preload("res://game/audio/sfx/combat/swing.wav"),
+	"blunt_swing": preload("res://game/audio/sfx/combat/blunt-swing.wav"),
 	"blade_hit": preload("res://game/audio/sfx/combat/blade_hit.wav"),
+	"blade_armor": preload("res://game/audio/sfx/combat/blade-armor.wav"),
 	"mace_hit": preload("res://game/audio/sfx/combat/mace_hit.wav"),
+	"mace_armor": preload("res://game/audio/sfx/combat/mace-armor.wav"),
 	"block": preload("res://game/audio/sfx/combat/block.wav"),
+	"heavy_block": preload("res://game/audio/sfx/combat/heavy-block.wav"),
+	"ward_break": preload("res://game/audio/sfx/combat/ward-break.wav"),
 	"guard": preload("res://game/audio/sfx/combat/guard.wav"),
 	"rest": preload("res://game/audio/sfx/combat/rest.wav"),
 	"taunt": preload("res://game/audio/sfx/combat/taunt.wav"),
 	"potion": preload("res://game/audio/sfx/combat/potion.wav"),
+	"armor_potion": preload("res://game/audio/sfx/combat/armor-potion.wav"),
 	"fireball": preload("res://content/spells/fireball/cast.wav"),
 	"lightning": preload("res://content/spells/lightning/cast.wav"),
 	"meteor": preload("res://content/spells/meteor/cast.wav"),
@@ -28,6 +36,11 @@ const CLIPS := {
 	"sporefall": preload("res://content/spells/sporefall/cast.wav"),
 	"root-snare": preload("res://content/spells/root-snare/cast.wav"),
 	"murk-wave": preload("res://content/spells/murk-wave/cast.wav"),
+	"magic-shield": preload("res://content/spells/magic-shield/cast.wav"),
+	"holdfast": preload("res://content/spells/holdfast/cast.wav"),
+	"push": preload("res://content/spells/push/cast.wav"),
+	"pull": preload("res://content/spells/pull/cast.wav"),
+	"ember-etching": preload("res://content/spells/ember-etching/cast.wav"),
 	"buy": preload("res://game/audio/sfx/ui/buy.wav"),
 	"equip": preload("res://game/audio/sfx/ui/equip.wav"),
 	"shop_bell": preload("res://game/audio/sfx/ui/shop-bell.wav"),
@@ -37,7 +50,37 @@ const CLIPS := {
 	"defeat": preload("res://game/audio/sfx/ui/defeat.wav"),
 	"level_up": preload("res://game/audio/sfx/ui/level_up.wav"),
 }
-# Spell art indexes are stored in bout events and select the same entry for sound.
+const SPELL_IMPACTS := {
+	"fireball": preload("res://content/spells/fireball/impact.wav"),
+	"meteor": preload("res://content/spells/meteor/impact.wav"),
+	"hellfire": preload("res://content/spells/hellfire/impact.wav"),
+	"pocket-anvil": preload("res://content/spells/pocket-anvil/impact.wav"),
+	"red-rupture": preload("res://content/spells/red-rupture/impact.wav"),
+	"sporefall": preload("res://content/spells/sporefall/impact.wav"),
+	"murk-wave": preload("res://content/spells/murk-wave/impact.wav"),
+	"magic-shield": preload("res://content/spells/magic-shield/impact.wav"),
+	"holdfast": preload("res://content/spells/holdfast/impact.wav"),
+	"push": preload("res://content/spells/push/impact.wav"),
+	"pull": preload("res://content/spells/pull/impact.wav"),
+	"ember-etching": preload("res://content/spells/ember-etching/impact.wav"),
+}
+const FIRE_ON_METAL = preload("res://content/spells/fireball/armor-impact.wav")
+const UTILITY_CUES := {"shield": "magic-shield", "push": "push", "pull": "pull", "enchant": "ember-etching"}
+const STRIKE_PITCH := {"quick": 1.16, "lunge": 1.06, "power": .86}
+const TAUNT_CALLS := [
+	preload("res://game/audio/sfx/combat/taunt-call-1.wav"),
+	preload("res://game/audio/sfx/combat/taunt-call-2.wav"),
+	preload("res://game/audio/sfx/combat/taunt-call-3.wav"),
+]
+const TAUNT_ANGRY := [
+	preload("res://game/audio/sfx/combat/taunt-angry-1.wav"),
+	preload("res://game/audio/sfx/combat/taunt-angry-2.wav"),
+]
+const TAUNT_HURT := [
+	preload("res://game/audio/sfx/combat/taunt-hurt-1.wav"),
+	preload("res://game/audio/sfx/combat/taunt-hurt-2.wav"),
+]
+# Art indexes let older saved bouts use their original cast cues.
 const SPELLS: Array[String] = ["fireball", "lightning", "meteor", "hellfire", "prism-pop", "pocket-anvil", "royal-tantrum",
 	"dawnbolt", "sunseal", "red-rupture", "sporefall", "root-snare", "murk-wave"]
 const CROWD_LOOP = preload("res://game/audio/ambience/arena-crowd.ogg")
@@ -45,15 +88,18 @@ const TOWN_LOOP = preload("res://game/audio/ambience/town-avenue.ogg")
 var enabled := true
 var _effects: AudioStreamPlayer
 var _contact: AudioStreamPlayer
+var _surface: AudioStreamPlayer
 var _crowd: AudioStreamPlayer
 var _town: AudioStreamPlayer
 var _ambience_requested: AudioStreamPlayer
 var _ambience_fade: Tween
+var _cue_random := RandomNumberGenerator.new()
 
 func _ready() -> void:
-	# Separate the swing and contact players so an impact can overlap the swing.
+	# Let cast and swing tails overlap contact, armor, and ward cues.
 	_effects = _player(-9.0)
-	_contact = _player(-12.0)
+	_contact = _player(-9.0)
+	_surface = _player(-13.0)
 	_crowd = _player(-80.0)
 	_crowd.stream = CROWD_LOOP
 	_town = _player(-80.0)
@@ -68,6 +114,7 @@ func _player(volume: float) -> AudioStreamPlayer:
 func stop() -> void:
 	_effects.stop()
 	_contact.stop()
+	_surface.stop()
 	if _ambience_fade != null:
 		_ambience_fade.kill()
 	_ambience_requested = null
@@ -104,46 +151,90 @@ func set_ambience(in_bout: bool, in_town: bool, town_fade_in: float = .42) -> vo
 			_ambience_fade.finished.connect(player.stop)
 
 func play(cue: String) -> void:
-	_play_on(_effects, cue, 1.0)
+	_play_on(_effects, CLIPS.get(cue))
 
-func _play_on(player: AudioStreamPlayer, cue: String, pitch: float) -> void:
-	if enabled and CLIPS.has(cue):
+func _play_on(player: AudioStreamPlayer, clip: AudioStream, pitch: float = 1.0) -> void:
+	if enabled and clip != null:
 		player.stop()
-		player.stream = CLIPS[cue]
+		player.stream = clip
 		player.pitch_scale = pitch
 		player.play()
 
-func cast(art_index: int, utility: String = "") -> void:
+func _spell_cue(event: Dictionary, spell_id: String) -> String:
+	var utility: String = event.get("utility", "")
+	var art_index := int(event.get("spell_art", -1))
 	if utility == "pull" and art_index == Content.ROOT_SNARE_ART:
-		play("root-snare")
-		return
+		return "root-snare"
+	if utility == "shield" and spell_id == "holdfast":
+		return "holdfast"
 	if not utility.is_empty():
-		play({"shield": "guard", "push": "leap", "pull": "lightning", "enchant": "equip"}.get(utility, ""))
-		return
-	if art_index >= 0 and art_index < SPELLS.size():
-		play(SPELLS[art_index])
+		return UTILITY_CUES.get(utility, "")
+	return SPELLS[art_index] if art_index >= 0 and art_index < SPELLS.size() else ""
 
-func begin_turn(event: Dictionary, spell_art: int) -> void:
-	if event.action == "cast":
-		cast(spell_art, event.get("utility", ""))
-	else:
-		play({
-			"advance": "step", "retreat": "step", "jump": "leap", "jump_back": "leap", "lunge": "step",
-			"guard": "guard", "sleep": "rest", "taunt": "taunt", "potion": "potion",
-		}.get(event.action, ""))
+func begin_turn(event: Dictionary, spell_id: String, draught: String) -> void:
+	var cue: String
+	match event.action:
+		"cast": cue = _spell_cue(event, spell_id)
+		"jump", "jump_back": cue = "leap"
+		"lunge": cue = "step_scuff"
+		"guard": cue = "guard"
+		"taunt":
+			_play_on(_surface, CLIPS.taunt)
+			_play_on(_effects, TAUNT_CALLS[_cue_random.randi_range(0, TAUNT_CALLS.size() - 1)])
+			return
+		"sleep": cue = "rest"
+		"potion": cue = "armor_potion" if draught == "armor_potion" else "potion"
+	_play_on(_effects, CLIPS.get(cue), _cue_random.randf_range(.96, 1.04))
 
-func impact(event: Dictionary, weapon_art: int) -> void:
-	var weapon_attack: bool = event.action in Duel.WEAPON_ACTIONS
-	if weapon_attack:
-		_play_on(_effects, "swing", .88 if weapon_art == 1 else 1.1)
+func swing(action: String, weapon_art: int) -> void:
+	var pitch: float = STRIKE_PITCH.get(action, 1.0) * _cue_random.randf_range(.94, 1.06)
+	_play_on(_effects, CLIPS.blunt_swing if weapon_art == 1 else CLIPS.swing, pitch)
+
+func impact(event: Dictionary, weapon_art: int, spell_id: String) -> void:
+	var hit_pitch := _cue_random.randf_range(.94, 1.06)
+	match event.action:
+		"advance", "retreat":
+			_play_on(_contact, CLIPS.step if _cue_random.randi_range(0, 1) == 0 else CLIPS.step_scuff, hit_pitch)
+			return
+		"jump", "jump_back":
+			_play_on(_contact, CLIPS.land, hit_pitch)
+			return
 	if event.has("shield_absorbed"):
-		_play_on(_contact, "block", 1.25)
+		_play_on(_surface, CLIPS.ward_break, hit_pitch)
+	var landed: bool = not event.miss and (event.damage + event.armor_hit > 0 or event.get("first_blood", false))
+	if event.action == "cast":
+		_spell_impact(event, spell_id, landed, hit_pitch)
 		return
-	if event.miss or (event.damage + event.armor_hit == 0 and not event.get("first_blood", false)):
+	if event.action == "taunt":
+		if event.get("taunt_provoked", false):
+			_play_on(_contact, TAUNT_ANGRY[_cue_random.randi_range(0, TAUNT_ANGRY.size() - 1)])
+		elif landed:
+			_play_on(_contact, TAUNT_HURT[_cue_random.randi_range(0, TAUNT_HURT.size() - 1)])
 		return
-	if event.blocked or (event.armor_hit > 0 and weapon_attack):
-		_play_on(_contact, "block", .87 if event.critical else 1.0)
-	elif int(event.get("spell_art", -1)) == 5:
-		_play_on(_contact, "mace_hit", .74)
-	elif weapon_attack:
-		_play_on(_contact, "mace_hit" if weapon_art == 1 else "blade_hit", .86 if event.critical else 1.0)
+	if event.action not in Duel.WEAPON_ACTIONS or not landed:
+		return
+	var blunt := weapon_art == 1
+	var weight: float = STRIKE_PITCH.get(event.action, 1.0)
+	var cue: String
+	if event.blocked:
+		cue = "heavy_block" if blunt else "block"
+	elif event.armor_hit > 0:
+		cue = "mace_armor" if blunt else "blade_armor"
+	else:
+		cue = "mace_hit" if blunt else "blade_hit"
+	_play_on(_contact, CLIPS[cue], hit_pitch * (weight - .08 if event.critical else weight))
+
+func _spell_impact(event: Dictionary, spell_id: String, landed: bool, pitch: float) -> void:
+	var ward_hit := event.has("shield_absorbed")
+	if event.get("utility", "").is_empty() and not landed and not ward_hit:
+		return
+	var cue := _spell_cue(event, spell_id)
+	var clip: AudioStream = SPELL_IMPACTS.get(cue)
+	if clip == null and landed:
+		clip = CLIPS.blade_armor if event.armor_hit > 0 else CLIPS.blade_hit
+	_play_on(_contact, clip, pitch)
+	if event.armor_hit > 0 and not ward_hit:
+		if cue == "fireball":
+			_play_on(_surface, FIRE_ON_METAL, pitch)
+		elif event.blocked:
+			_play_on(_surface, CLIPS.block, pitch)
