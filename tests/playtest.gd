@@ -822,18 +822,22 @@ func _check_yield_bout(data: RefCounted) -> void:
 				var damage := Duel.taunt_damage(rules, stats.Charisma) if action == "taunt" else roundi(bout.action_damage(action, mage, rival))
 				var preview_damage := bout.health_damage(action, damage, rival)
 				var opening := bout.act(action)
-				_check(opening.armor_hit == 2 and opening.damage == preview_damage and opening.health[1] == 13
-					and bout.winner == -2, "Full-health rivals should survive opening %s at distance %d in either fight type" % [action, distance])
-				bout.act("guard")
-				var followup := bout.act(action)
-				_check(bout.winner == 0 and followup.get("yielded", -1) == (1 if regular else -1)
-					and (followup.health[1] > 0 if regular else followup.health[1] == 0),
-					"A follow-up %s should be able to finish the fight" % action)
+				_check(opening.armor_hit == 2 and opening.damage == preview_damage and opening.health[1] == (1 if regular else 0)
+					and bout.winner == 0 and opening.get("yielded", -1) == (1 if regular else -1),
+					"An overwhelming %s should resolve normally at distance %d in either fight type" % [action, distance])
 	mage.weapon = mage.weapon.duplicate()
 	mage.weapon.damage = 120
 	var melee := Duel.new(data, mage, rival, 42, 1, {"rules": rules})
 	_check(melee.act("attack").health[1] == 0 and melee.winner == 0,
-		"The opening protection should still allow a decisive melee hit")
+		"A tournament melee hit can still be decisive")
+	var capped_rules := rules.duplicate()
+	capped_rules.opening_spell_taunt_health_percent = 25.0
+	var capped_death_match := Duel.new(data, mage, rival, 42, 5, {"rules": capped_rules})
+	_check(capped_death_match.act("cast").health[1] == 13 and capped_death_match.winner == -2,
+		"A saved fight with a configured opening floor should retain it")
+	capped_death_match.act("guard")
+	_check(capped_death_match.act("cast").health[1] == 0 and capped_death_match.winner == 0,
+		"The old opening floor should still allow a decisive follow-up")
 	var legacy_rules := rules.duplicate()
 	legacy_rules.erase("opening_spell_taunt_health_percent")
 	var legacy_bout := Duel.new(data, mage, rival, 42, 5, {"rules": legacy_rules, "regular_bout": true})
