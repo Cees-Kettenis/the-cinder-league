@@ -929,14 +929,17 @@ func _check_prepared_magic(data: RefCounted) -> void:
 	var movement := Duel.new(data, caster, enemy, 42, 2)
 	var push := Duel.slot_action(1)
 	var pull := Duel.slot_action(2)
+	var hellfire_damage := Data.spell_damage(rules, data.items.hellfire, caster.stats.Magic)
+	_check(is_equal_approx(Duel.strike_damage(rules, caster, true, false, push), .5 * hellfire_damage),
+		"Push should deal half of Blue Hellfire's damage before resistance")
 	for side in [0, 1]:
 		var pair := [caster, enemy] if side == 0 else [enemy, caster]
 		for gap in [1, 3, int(data.items.push.reach)]:
 			var pushed_at_range := Duel.new(data, pair[0], pair[1], 42, gap)
 			pushed_at_range.active = side
 			var start := pushed_at_range.positions[side]
-			_check(pushed_at_range.act(push).valid and pushed_at_range.distance() == gap * 2
-				and pushed_at_range.positions[side] == start, "Push should double the gap on either side")
+			_check(pushed_at_range.act(push).valid and pushed_at_range.distance() == gap + maxi(gap, 5)
+				and pushed_at_range.positions[side] == start, "Push should move the rival at least five spaces on either side")
 		var pulled_at_range := Duel.new(data, pair[0], pair[1], 42, int(data.items.pull.reach))
 		pulled_at_range.active = side
 		var start := pulled_at_range.positions[side]
@@ -949,6 +952,11 @@ func _check_prepared_magic(data: RefCounted) -> void:
 		var capped := near_edge.act(push)
 		_check(capped.valid and near_edge.positions[1 - side] == (edge if side == 0 else 0)
 			and not capped.get("ring_out", false), "Push should stop at either edge without causing a ring-out")
+	var at_edge := Duel.new(data, caster, enemy, 42, 1, {"rules": rules})
+	at_edge.positions = [int(data.rules.arena_size) - 1, int(data.rules.arena_size)]
+	var edge_hit := at_edge.act(push)
+	_check(edge_hit.valid and edge_hit.damage > 0 and at_edge.distance() == 1,
+		"Push should still deal damage if the rival has no room to move")
 	movement.positions = [int(data.rules.arena_size) - 3, int(data.rules.arena_size) - 1]
 	var pushed := movement.act(push)
 	_check(pushed.get("utility") == "push" and movement.positions[1] == data.rules.arena_size,
@@ -964,9 +972,17 @@ func _check_prepared_magic(data: RefCounted) -> void:
 		"Neither movement spell should spend a turn outside its casting range")
 	var legacy_rules := rules.duplicate()
 	legacy_rules.erase("distance_based_spell_movement")
-	var legacy := Duel.new(data, caster, enemy, 42, 5, {"rules": legacy_rules})
+	var old_caster := caster.duplicate(true)
+	old_caster.prepared[1].damage = 0.0
+	old_caster.prepared[1].power = 2.0
+	old_caster.prepared[1].erase("damage_multiplier")
+	var legacy := Duel.new(data, old_caster, enemy, 42, 5, {"rules": legacy_rules})
 	_check(legacy.restore_history([push]) and legacy.distance() == 7,
 		"An unfinished bout without the new rule should replay its original two-space Push")
+	var old_push := Duel.new(data, old_caster, enemy, 42, 1, {"rules": rules})
+	var old_rng := old_push.random.state
+	_check(old_push.restore_history([push]) and old_push.distance() == 2 and old_push.history[0].damage == 0
+		and old_push.random.state == old_rng, "A saved utility Push should preserve its short shove and combat RNG")
 	var legacy_pull := Duel.new(data, caster, enemy, 42, 5, {"rules": legacy_rules})
 	_check(legacy_pull.restore_history([pull]) and legacy_pull.distance() == 3,
 		"An unfinished bout without the new rule should replay its original two-space Pull")
@@ -1026,15 +1042,18 @@ func _check_hollowroot_spells(data: RefCounted) -> void:
 	_check(cast.valid and cast.spell_art == Content.SPOREFALL_ART
 		and data.is_prepared_spell(data.items.sporefall) and Duel.spell_charges(spores.fighters[0], "cast_slot_0") == 0,
 		"Sporefall should spend a normal damage spell slot and select its own projectile art")
-	var wave := Duel.new(data, caster, rival, 42, 5)
+	var hit_rules: Dictionary = data.rules.duplicate()
+	hit_rules.minimum_hit = 1.0
+	hit_rules.maximum_hit = 1.0
+	var wave := Duel.new(data, caster, rival, 42, 1, {"rules": hit_rules})
 	var wave_action := Duel.slot_action(1)
 	var spore_damage := Duel.strike_damage(wave.rules, caster, true, false, Duel.slot_action(0))
 	var wave_damage := Duel.strike_damage(wave.rules, caster, true, false, wave_action)
-	_check(is_equal_approx(wave_damage, spore_damage * .3), "Murk Wave should do 30% of Sporefall's scaled damage")
+	_check(is_equal_approx(wave_damage, spore_damage * .5), "Murk Wave should do half of Sporefall's scaled damage")
 	cast = wave.act(wave_action)
-	_check(cast.valid and cast.spell_art == Content.MURK_WAVE_ART and wave.distance() == 5
+	_check(cast.valid and cast.spell_art == Content.MURK_WAVE_ART and cast.damage > 0 and wave.distance() == 6
 		and Duel.spell_charges(wave.fighters[0], wave_action) == 0 and wave.fighters[0].guarding,
-		"Murk Wave should spend one cast and raise Guard without moving the opponent")
+		"Murk Wave should spend one cast, damage the rival, shove them back five spaces, and raise Guard")
 	wave.act("guard")
 	_check(wave.fighters[0].guarding, "Murk Wave should protect the caster through the rival's reply")
 	wave.act("sleep")
@@ -1043,8 +1062,14 @@ func _check_hollowroot_spells(data: RefCounted) -> void:
 	miss_rules.minimum_hit = 0.0
 	miss_rules.maximum_hit = 0.0
 	var miss := Duel.new(data, caster, rival, 42, 5, {"rules": miss_rules})
-	_check(miss.act(wave_action).miss and miss.fighters[0].guarding, "Murk Wave should still grant Guard on a miss")
+	_check(miss.act(wave_action).miss and miss.distance() == 10 and miss.fighters[0].guarding,
+		"Murk Wave should still push and grant Guard if the damage misses")
 	var legacy: Dictionary = caster.duplicate(true)
+	legacy.prepared[1].effect = "damage"
+	legacy.prepared[1].damage_multiplier = .3
+	var old_wave := Duel.new(data, legacy, rival, 42, 5, {"rules": hit_rules})
+	_check(old_wave.restore_history([wave_action]) and old_wave.distance() == 5 and old_wave.fighters[0].guarding,
+		"A saved Murk Wave should replay its original damage and Guard with no shove")
 	legacy.prepared[1] = {"id": "root_snare", "name": "Root Snare", "kind": "spell", "effect": "pull",
 		"art": Content.ROOT_SNARE_ART, "energy": 5.0, "reach": 8.0, "power": 2.0, "uses": 1.0}
 	var vines := Duel.new(data, legacy, rival, 42, 5)

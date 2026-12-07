@@ -158,7 +158,8 @@ func load_profile(path: String = DEFAULT_FILE) -> String:
 		if item.kind == "armor" and (item.slot not in SLOTS or item.armor < 0):
 			return "Invalid armor slot or armor points: " + item.id
 		if item.kind in ["weapon", "spell"] and (item.energy < 0 or item.reach < 0 or item.damage < 0
-				or (item.get("effect", "damage") == "damage" and (item.reach <= 0 or item.damage <= 0))):
+				or (item.get("effect", "damage") == "damage" and item.damage <= 0)
+				or (item.damage > 0 and item.reach <= 0)):
 			return "Invalid cost, reach or damage: " + item.id
 		if item.kind == "enchant" and item.damage < 0:
 			return "Invalid enchantment damage: " + item.id
@@ -175,7 +176,7 @@ func load_profile(path: String = DEFAULT_FILE) -> String:
 		if item.kind == "spell" and item.uses < 1:
 			return "A spell needs at least one use: " + item.id
 		if item.has("damage_multiplier") or item.has("guard_on_cast"):
-			if item.kind != "spell" or item.get("effect", "damage") != "damage":
+			if item.kind != "spell" or not spell_deals_damage(item):
 				return "Spell damage and guard bonuses must belong to a damaging spell: " + item.id
 			var multiplier = item.get("damage_multiplier", 1.0)
 			if not multiplier is float or multiplier <= 0.0:
@@ -202,7 +203,7 @@ func load_profile(path: String = DEFAULT_FILE) -> String:
 		# Old overrides can omit the metadata that determines the effect and active shop roster.
 		for field in PREPARED_ITEM_FIELDS:
 			if reference_item.has(field) and not items[reference_item.id].has(field):
-				if field in ["damage_multiplier", "guard_on_cast"] and items[reference_item.id].get("effect", "damage") != "damage":
+				if field in ["damage_multiplier", "guard_on_cast"] and not spell_deals_damage(items[reference_item.id]):
 					continue
 				items[reference_item.id][field] = reference_item[field]
 		if reference_item.id == "ember_etching" and not items.ember_etching.has("energy"):
@@ -294,6 +295,9 @@ func spell_slots(magic: int) -> int:
 
 func is_prepared_spell(item: Dictionary) -> bool:
 	return item.get("kind") in ["spell", "enchant"] and not item.get("retired", false)
+
+static func spell_deals_damage(spell: Dictionary) -> bool:
+	return spell.get("effect", "damage") in ["damage", "push"] and spell.get("damage", 0) > 0
 
 static func spell_damage(rule: Dictionary, spell: Dictionary, magic: float, base_scale: float = 1.0) -> float:
 	var damage: float = spell.damage * base_scale + magic * rule.damage_per_magic

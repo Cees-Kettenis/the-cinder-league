@@ -15,11 +15,11 @@ Prepare two spell slots, plus one for every 10 points in Magic, up to eight. Eac
 | Arena | Damage spell | Utility spell |
 | --- | --- | --- |
 | Amber Ring | Fireball, a low-cost hit | Magic Shield, which absorbs part of the next hit before armor |
-| Iron Court | Blue Hellfire, a short-range burst | Push, which doubles the gap and stops at the arena edge |
+| Iron Court | Blue Hellfire, a short-range burst | Push deals half spell damage and creates at least five spaces of separation when room allows |
 | Glass Crucible | Falling Ember, a long-range strike | Pull, which brings the rival to the adjacent space on their side |
 | Suncrest Bastion | Pocket Anvil, a heavy hit at high stamina cost | Ember Etching, a ranked enchantment for the next few weapon hits |
 | Crimson Reliquary | Red Rupture, a heavy hit at close range | Holdfast, a Crimson shield spell that absorbs up to 11 damage |
-| Hollowroot Vault | Sporefall, a falling seed at medium range | Murk Wave, a muddy surge that deals reduced spell damage and raises the caster's guard |
+| Hollowroot Vault | Sporefall, a falling seed at medium range | Murk Wave combines half spell damage and a shove with one turn of guard |
 
 Each arena adds one spell in each category. Buy a spell to prepare it in a slot. Its casts refresh between bouts. Replacing or clearing it removes the spell and any purchased second cast. Show the replacement cost and which spell will be removed before the player confirms.
 

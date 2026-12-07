@@ -163,6 +163,8 @@ func _play_on(player: AudioStreamPlayer, clip: AudioStream, pitch: float = 1.0) 
 func _spell_cue(event: Dictionary, spell_id: String) -> String:
 	var utility: String = event.get("utility", "")
 	var art_index := int(event.get("spell_art", -1))
+	if art_index == Content.MURK_WAVE_ART:
+		return "murk-wave"
 	if utility == "pull" and art_index == Content.ROOT_SNARE_ART:
 		return "root-snare"
 	if utility == "shield" and spell_id == "holdfast":

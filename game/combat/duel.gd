@@ -253,7 +253,7 @@ func restore_history(actions: Array) -> bool:
 func chance(action: String) -> float:
 	var fighter: Dictionary = fighters[active]
 	var target: Dictionary = fighters[1 - active]
-	if is_spell_action(action) and spell_for_action(fighter, action).get("effect", "damage") != "damage":
+	if is_spell_action(action) and not Data.spell_deals_damage(spell_for_action(fighter, action)):
 		return 1.0
 	var accuracy := hit_chance(rules, fighter.stats, is_spell_action(action), target.exposed, threatens_cast(target))
 	match action:
@@ -316,9 +316,10 @@ func _spell_reason(action: String, fighter: Dictionary, target: Dictionary, gap:
 		"enchant": return "Weapon is already enchanted" if fighter.get("enchant_hits", 0) > 0 else ""
 		"push", "pull":
 			var side := 0 if is_same(fighter, fighters[0]) else 1
-			if spell_displacement(spell, side) > 0:
-				return ""
-			return "Rival is already next to you" if effect == "pull" else "Rival is at the arena edge"
+			if not Data.spell_deals_damage(spell):
+				if spell_displacement(spell, side, gap) > 0:
+					return ""
+				return "Rival is already next to you" if effect == "pull" else "Rival is at the arena edge"
 	if spell_armor_only(target, gap) and target.armor <= 0:
 		return "Get within the rival's weapon reach to draw first blood"
 	return ""
@@ -471,15 +472,19 @@ func act(action: String) -> Dictionary:
 	history.append(event)
 	return event
 
-func spell_displacement(spell: Dictionary, side: int) -> int:
-	var gap := distance()
-	var pull: bool = spell.effect == "pull"
-	var room := gap - 1 if pull else (int(rules.arena_size) - positions[1] if side == 0 else positions[0])
-	# An already-started bout replays with the range and displacement it originally saved.
-	var travel_limit := int(spell.power)
-	if rules.get("distance_based_spell_movement", false):
-		travel_limit = gap - 1 if pull else gap
-	return mini(room, travel_limit)
+static func spell_movement_limit(rule: Dictionary, spell: Dictionary, gap: int) -> int:
+	var power := int(spell.power)
+	if not rule.get("distance_based_spell_movement", false):
+		return power
+	if spell.effect == "pull":
+		return gap - 1
+	# Older saved Push casts have no damage and still double the gap exactly.
+	return maxi(gap, power) if Data.spell_deals_damage(spell) else gap
+
+func spell_displacement(spell: Dictionary, side: int, gap: int = -1) -> int:
+	var spacing := distance() if gap < 0 else gap
+	var room := spacing - 1 if spell.effect == "pull" else (int(rules.arena_size) - positions[1] if side == 0 else positions[0])
+	return mini(room, spell_movement_limit(rules, spell, spacing))
 
 func _cast(action: String, fighter: Dictionary, enemy: Dictionary, event: Dictionary) -> void:
 	var spell := spell_for_action(fighter, action)
@@ -490,12 +495,14 @@ func _cast(action: String, fighter: Dictionary, enemy: Dictionary, event: Dictio
 		fighter[charges] -= 1
 	event.spell_art = int(spell.get("art", 0))
 	var effect: String = spell.get("effect", "damage") if fighter.has("prepared") else "damage"
-	if effect == "damage":
+	var deals_damage := Data.spell_deals_damage(spell)
+	if effect == "damage" or deals_damage:
 		_strike(action, fighter, enemy, event, chance(action))
 		if spell.get("guard_on_cast", false):
 			fighter.guarding = true
 			event.guard_on_cast = true
 			event.message += " %s raises their guard." % fighter.name
+	if effect == "damage":
 		return
 	event.utility = effect
 	match effect:
@@ -507,11 +514,15 @@ func _cast(action: String, fighter: Dictionary, enemy: Dictionary, event: Dictio
 			fighter.enchant_damage = enchant_bonus(spell, fighter)
 			event.message = "%s enchants their weapon for three hits." % fighter.name
 		"push", "pull":
+			if deals_damage and _decisive_hit(enemy, event):
+				return
 			var shift := spell_displacement(spell, active)
 			var direction := 1 if active == 0 else -1
 			# Utility movement stops at the arena edge and never crosses the other fighter.
 			positions[1 - active] += shift * direction * (-1 if effect == "pull" else 1)
-			event.message = "%s moves %s %d spaces." % [spell.name, enemy.name, shift]
+			if shift > 0:
+				var movement := "%s moves %s %d spaces." % [spell.name, enemy.name, shift]
+				event.message = event.message + " " + movement if deals_damage else movement
 
 func _decisive_hit(enemy: Dictionary, event: Dictionary) -> bool:
 	return enemy.hp <= yield_health(enemy) or event.get("first_blood", false)
@@ -687,10 +698,13 @@ func _choose_utility(fighter: Dictionary, enemy: Dictionary, legal: Array[String
 					if not health_hit_wins(fighter, health_damage("attack", next_hit - int(spell.power), fighter)):
 						return action
 			"push":
-				if not cast.is_empty() and threatens_cast(enemy) and fighter.energy >= cost(action) + cost(cast):
-					var space := gap + spell_displacement(spell, active)
-					if space <= spell_for_action(fighter, cast).reach and not _melee_threat_at(enemy, space):
-						return action
+				var space := gap + spell_displacement(spell, active)
+				if not _melee_threat_at(enemy, gap) or _melee_threat_at(enemy, space):
+					continue
+				var follow_up: bool = (not cast.is_empty() and cast != action
+					and space <= int(spell_for_action(fighter, cast).reach) and fighter.energy >= cost(action) + cost(cast))
+				if Data.spell_deals_damage(spell) or follow_up:
+					return action
 			"pull":
 				var space := gap - spell_displacement(spell, active)
 				if gap <= fighter.weapon.reach or space > fighter.weapon.reach or fighter.energy < cost(action) + cost("attack"):
@@ -731,7 +745,7 @@ func _keepaway(fighter: Dictionary, enemy: Dictionary, legal: Array[String], cas
 		if cast.is_empty() and enemy_cast.is_empty() and "sleep" in legal:
 			var rested := mini(int(fighter.max_energy), int(fighter.energy) + recovery(rules, fighter.stats.Stamina))
 			for spell_action in spell_actions(fighter):
-				if spell_for_action(fighter, spell_action).get("effect", "damage") == "damage" and _spell_reason(spell_action, fighter, enemy).is_empty() and rested >= cost(spell_action):
+				if Data.spell_deals_damage(spell_for_action(fighter, spell_action)) and _spell_reason(spell_action, fighter, enemy).is_empty() and rested >= cost(spell_action):
 					return "sleep"
 		return ""
 	# Repeated retreats give away turns while a pursuer follows. Spend the next turn fighting.
@@ -752,7 +766,7 @@ func _keepaway(fighter: Dictionary, enemy: Dictionary, legal: Array[String], cas
 		if not enemy_cast.is_empty() and _spell_reason(enemy_cast, enemy, fighter, gap).is_empty():
 			continue
 		for spell_action in spell_actions(fighter):
-			if spell_for_action(fighter, spell_action).get("effect", "damage") == "damage" and _spell_reason(spell_action, fighter, enemy, gap).is_empty() and fighter.energy >= cost(move) + cost(spell_action):
+			if Data.spell_deals_damage(spell_for_action(fighter, spell_action)) and _spell_reason(spell_action, fighter, enemy, gap).is_empty() and fighter.energy >= cost(move) + cost(spell_action):
 				return move
 	return ""
 
@@ -781,7 +795,7 @@ func _preferred_cast(fighter: Dictionary, target: Dictionary) -> String:
 	var damage := -1.0
 	for action in spell_actions(fighter):
 		var spell := spell_for_action(fighter, action)
-		if spell.get("effect", "damage") != "damage" or not _spell_reason(action, fighter, target).is_empty() or fighter.energy < spell.energy:
+		if not Data.spell_deals_damage(spell) or not _spell_reason(action, fighter, target).is_empty() or fighter.energy < spell.energy:
 			continue
 		var expected := _expected_strike(fighter, target, action)
 		if expected > damage:
