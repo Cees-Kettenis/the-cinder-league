@@ -1,6 +1,8 @@
 extends RefCounted
 ## Animates the painted base sprite with a joint hierarchy and a weighted 2D mesh.
 
+const Appearance = preload("res://game/catalog/appearance.gd")
+
 class Pose:
 	var pelvis := 0.0
 	var spine := 0.0
@@ -31,13 +33,38 @@ const PIVOTS := [
 ]
 const PARENTS := [-1, PELVIS, SPINE, NECK, SPINE, WEAPON_SHOULDER, WEAPON_ELBOW,
 	SPINE, OFF_SHOULDER, OFF_ELBOW, PELVIS, REAR_HIP, REAR_KNEE, PELVIS, LEAD_HIP, LEAD_KNEE]
-const SKIN_TINTS := [Color.WHITE, Color(1.12, 1.09, 1.08), Color("#d2ad94"), Color("#a57862")]
-const HAIR_TINTS := [Color.WHITE, Color(1.23, .86, .65), Color(.95, 1.05, 1.25)]
 const ROW_HEIGHT := 24
 const BOOT_REPLACEMENT_LINE := 1368
 const NECK_CUT := Vector2(482, 264)
 const ARM_CUT := Vector2(665, 552)
 const ARM_END := 744
+const HAIR_BOUNDS := Rect2i(348, 0, 320, 264)
+# The head crop contains the forehead, cheek, neck, and ear inside the hair silhouette.
+const HAIR_FACE := [
+	Vector2(214, 96), Vector2(229, 115), Vector2(249, 122), Vector2(269, 134),
+	Vector2(274, 155), Vector2(304, 185), Vector2(319, 263), Vector2(42, 265),
+	Vector2(67, 251), Vector2(84, 240), Vector2(102, 223), Vector2(117, 205),
+	Vector2(133, 193), Vector2(142, 200), Vector2(154, 188), Vector2(160, 171),
+	Vector2(159, 154), Vector2(171, 143), Vector2(183, 132), Vector2(198, 117),
+]
+const HAIR_EAR := [
+	Vector2(99, 159), Vector2(107, 152), Vector2(119, 150), Vector2(128, 155),
+	Vector2(128, 165), Vector2(136, 177), Vector2(132, 191), Vector2(124, 196), Vector2(108, 187),
+]
+const NECK_SKIN := [
+	Vector2(40, 263), Vector2(202, 254), Vector2(197, 292), Vector2(224, 306),
+	Vector2(237, 317), Vector2(239, 327), Vector2(230, 335), Vector2(215, 340),
+	Vector2(214, 373), Vector2(207, 395), Vector2(196, 368), Vector2(178, 337),
+	Vector2(152, 329), Vector2(119, 316), Vector2(88, 296), Vector2(63, 280),
+]
+const EYE_WHITE := [
+	Vector2(201, 143), Vector2(207, 138), Vector2(221, 139),
+	Vector2(221, 150), Vector2(215, 150),
+]
+const TEETH := [
+	Vector2(208, 191), Vector2(220, 193), Vector2(237, 199), Vector2(248, 201),
+	Vector2(250, 213), Vector2(232, 209), Vector2(217, 205),
+]
 enum SkinPart { WHOLE, BODY, HEAD_ONLY, WITHOUT_ARM, ARM_ONLY }
 # These cuts run through the spaces between the arms and the coat.
 const OFF_ARM_CUT := [
@@ -61,7 +88,11 @@ static var _arm_indices := PackedInt32Array()
 static var _without_arm_indices := PackedInt32Array()
 static var _bindings := PackedVector3Array()
 static var _rigid_feet_bindings := PackedVector3Array()
-static var _hair_weights := PackedFloat32Array()
+static var _vertex_colors := PackedColorArray()
+static var _hair_uv := PackedVector2Array()
+static var _hair_pixels := PackedByteArray()
+static var _hair_textures: Dictionary = {}
+static var _head_skin_regions: Array[PackedVector2Array] = []
 static var _base_pixels := PackedByteArray()
 static var _skin_offsets := PackedInt32Array()
 static var _skin_weights := PackedFloat32Array()
@@ -70,7 +101,6 @@ static var _starter_shoe_vertices := PackedInt32Array()
 static var _tunic_hem_vertices := PackedInt32Array()
 static var _covered_head_vertices := PackedInt32Array()
 static var _weapon_arm_vertices := PackedInt32Array()
-static var _palettes: Dictionary = {}
 
 ## Convert a point in the base sprite's source pixels to fighter-local coordinates with the feet near the origin.
 static func local(point: Vector2) -> Vector2:
@@ -147,7 +177,7 @@ static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, 
 		SkinPart.HEAD_ONLY: indices = _head_indices
 		SkinPart.WITHOUT_ARM: indices = _without_arm_indices
 		SkinPart.ARM_ONLY: indices = _arm_indices
-	var colors := _colors(hair)
+	var colors := _vertex_colors
 	if tint != Color.WHITE or wearing_boots or wearing_pants or closed_helmet or sleeve_tint != Color.WHITE:
 		colors = colors.duplicate()
 	if sleeve_tint != Color.WHITE:
@@ -169,6 +199,10 @@ static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, 
 	var texture := _skin_texture(skin)
 	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), indices, vertices, colors, _uv,
 		PackedInt32Array(), PackedFloat32Array(), texture.get_rid())
+	if hair > 0 and not closed_helmet and part != SkinPart.BODY and part != SkinPart.ARM_ONLY:
+		var hair_texture := _hair_texture(hair)
+		RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), _head_indices, vertices,
+			colors, _hair_uv, PackedInt32Array(), PackedFloat32Array(), hair_texture.get_rid())
 
 static func bend_armor(point: Vector2, bones: Array[Transform2D], side: int, rigid_feet: bool = false) -> Vector2:
 	var source := (point - ORIGIN) / PIXEL_SCALE
@@ -213,14 +247,14 @@ static func _build_mesh() -> void:
 					_tunic_hem_vertices.append(_points.size())
 				_points.append(local(pixel))
 				_uv.append(pixel / extent)
+				_hair_uv.append((pixel - Vector2(HAIR_BOUNDS.position)) / Vector2(HAIR_BOUNDS.size))
+				_vertex_colors.append(Color.WHITE)
 				_bindings.append(binding)
 				_rigid_feet_bindings.append(_rigid_foot_binding(y, binding))
 				var color := image.get_pixel(mini(int(pixel.x), image.get_width() - 1), mini(int(pixel.y), image.get_height() - 1))
 				# Hide the head and trailing hair, preserving the neck and shirt under a closed helmet.
 				if (y <= 264 or y <= 336 and pixel.x < 450) and color.r > color.b + .03:
 					_covered_head_vertices.append(_points.size())
-				var warmth := smoothstep(.03, .18, color.r - color.b) * smoothstep(.01, .13, color.a)
-				_hair_weights.append(warmth * (1.0 - smoothstep(.27, .40, color.g)) if y < 332.0 else 0.0)
 		for row in rows - 1:
 			for column in columns - 1:
 				var corner := first_vertex + row * columns + column
@@ -284,13 +318,14 @@ static func _leg_binding(point: Vector2, side: int) -> Vector3:
 static func _skin_texture(skin: int) -> Texture2D:
 	if _sprite == null:
 		_build_mesh()
+	skin = clampi(skin, 0, Appearance.SKIN.size() - 1)
 	if skin == 0:
 		return _sprite
 	if not _skin_textures.has(skin):
 		if _base_pixels.is_empty():
 			_collect_skin_pixels()
 		var pixels := _base_pixels.duplicate()
-		var shade: Color = SKIN_TINTS[skin]
+		var shade: Color = Appearance.SKIN[skin].tint
 		for index in _skin_offsets.size():
 			var offset := _skin_offsets[index]
 			var weight := _skin_weights[index]
@@ -307,8 +342,21 @@ static func _collect_skin_pixels() -> void:
 	image.convert(Image.FORMAT_RGBA8)
 	_base_pixels = image.get_data()
 	var width := image.get_width()
-	for y in range(104, 394):
-		_collect_skin_row(width, y, 370, 654, true)
+	var eye := PackedVector2Array(EYE_WHITE)
+	var teeth := PackedVector2Array(TEETH)
+	for y in range(92, 400):
+		for x in range(38, 310):
+			var offset := 4 * (y * width + HAIR_BOUNDS.position.x + x)
+			if _base_pixels[offset + 3] == 0:
+				continue
+			var point := Vector2(x, y)
+			if not _head_skin_at(point):
+				continue
+			var warm: int = _base_pixels[offset] - _base_pixels[offset + 2]
+			if warm <= 34 and (Geometry2D.is_point_in_polygon(point, eye) or Geometry2D.is_point_in_polygon(point, teeth)):
+				continue
+			_skin_offsets.append(offset)
+			_skin_weights.append(1.0)
 	for y in range(418, 910):
 		_collect_skin_row(width, y, 110, ceili(_cut_at(OFF_ARM_CUT, y)))
 	for y in range(485, ARM_END):
@@ -318,23 +366,56 @@ static func _collect_skin_pixels() -> void:
 		_collect_skin_row(width, y, 128, 224)
 		_collect_skin_row(width, y, 638, 768)
 
-static func _collect_skin_row(width: int, y: int, left: int, right: int, face: bool = false) -> void:
+static func _collect_skin_row(width: int, y: int, left: int, right: int) -> void:
 	for x in range(left, right):
 		var offset := 4 * (y * width + x)
 		if _base_pixels[offset + 3] == 0:
 			continue
 		var warmth: int = _base_pixels[offset] - _base_pixels[offset + 2]
-		var green: int = _base_pixels[offset + 1]
-		var weight := smoothstep(9.0, 44.0, warmth)
-		weight *= smoothstep(70.0, 115.0, green) if face else smoothstep(30.0, 82.0, green)
+		var weight := smoothstep(6.0, 30.0, warmth)
 		if weight > 0.0:
 			_skin_offsets.append(offset)
 			_skin_weights.append(weight)
 
-static func _colors(hair: int) -> PackedColorArray:
-	if not _palettes.has(hair):
-		var colors := PackedColorArray()
-		for weight in _hair_weights:
-			colors.append(Color.WHITE.lerp(HAIR_TINTS[hair], weight))
-		_palettes[hair] = colors
-	return _palettes[hair]
+static func _head_skin_at(point: Vector2) -> bool:
+	if _head_skin_regions.is_empty():
+		for region in [HAIR_FACE, HAIR_EAR, NECK_SKIN]:
+			# Cover antialiased skin pixels just beyond the painted seam.
+			_head_skin_regions.append_array(Geometry2D.offset_polygon(PackedVector2Array(region), 2.0))
+	for region in _head_skin_regions:
+		if Geometry2D.is_point_in_polygon(point, region):
+			return true
+	return false
+
+static func _hair_texture(hair: int) -> Texture2D:
+	if _sprite == null:
+		_build_mesh()
+	hair = clampi(hair, 0, Appearance.HAIR.size() - 1)
+	if not _hair_textures.has(hair):
+		if _hair_pixels.is_empty():
+			var crop := _sprite.get_image().get_region(HAIR_BOUNDS)
+			crop.convert(Image.FORMAT_RGBA8)
+			_hair_pixels = crop.get_data()
+			for y in HAIR_BOUNDS.size.y:
+				for x in HAIR_BOUNDS.size.x:
+					var offset := 4 * (y * HAIR_BOUNDS.size.x + x)
+					if _hair_pixels[offset + 3] == 0:
+						continue
+					var point := Vector2(x, y)
+					if (x == 0 or y == 0 or x == HAIR_BOUNDS.size.x - 1 or y == HAIR_BOUNDS.size.y - 1
+							or _head_skin_at(point)):
+						_hair_pixels[offset + 3] = 0
+						continue
+					var warm: int = _hair_pixels[offset] - _hair_pixels[offset + 2]
+					_hair_pixels[offset + 3] = roundi(_hair_pixels[offset + 3] * smoothstep(6.0, 38.0, warm))
+		var pixels := _hair_pixels.duplicate()
+		var tint: Color = Appearance.HAIR[hair].tint
+		for offset in range(0, pixels.size(), 4):
+			if pixels[offset + 3] == 0:
+				continue
+			pixels[offset] = mini(255, roundi(pixels[offset] * tint.r))
+			pixels[offset + 1] = mini(255, roundi(pixels[offset + 1] * tint.g))
+			pixels[offset + 2] = mini(255, roundi(pixels[offset + 2] * tint.b))
+		var image := Image.create_from_data(HAIR_BOUNDS.size.x, HAIR_BOUNDS.size.y, false, Image.FORMAT_RGBA8, pixels)
+		_hair_textures[hair] = ImageTexture.create_from_image(image)
+	return _hair_textures[hair]

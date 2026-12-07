@@ -3,6 +3,7 @@ extends RefCounted
 
 const Duel = preload("res://game/combat/duel.gd")
 const SAVE_VERSION := 2
+const HARDCORE_SAVE_VERSION := 3
 const SLOT_COUNT := 3
 const FALLEN_DIR := "user://fallen"
 const RETIRED_DIR := "user://retired"
@@ -29,7 +30,8 @@ func _read_save(file: String) -> Dictionary:
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string(file))
 	if not parsed is Dictionary or not parsed.get("stats") is Dictionary:
 		return {"invalid": true}
-	if parsed.get("version") != SAVE_VERSION:
+	var hardcore: Variant = parsed.get("hardcore", false)
+	if not hardcore is bool or parsed.get("version") != (HARDCORE_SAVE_VERSION if hardcore else SAVE_VERSION):
 		return {"invalid": true, "incompatible": true}
 	if not parsed.get("loadout") is Dictionary or not parsed.loadout.get("spells") is Array:
 		return {"invalid": true}
@@ -82,7 +84,7 @@ func resume(number: int) -> bool:
 	return true
 
 func _continue_completed_campaign() -> bool:
-	if not state.complete or has_active_bout() or arena_index() + 1 >= data.arenas.size():
+	if not state.complete or is_fallen() or has_active_bout() or arena_index() + 1 >= data.arenas.size():
 		return false
 	# A champion can continue when a new arena is appended to the campaign.
 	var entry_xp: int = int(data.rules.xp_levels[int(arena().cap)])
@@ -98,7 +100,8 @@ func _continue_completed_campaign() -> bool:
 func slot_revision(number: int) -> String:
 	return FileAccess.get_sha256(path(number)) if FileAccess.file_exists(path(number)) else ""
 
-func create(number: int, name: String, skin: int, hair: int, stats: Dictionary, replace_revision: String = "") -> bool:
+func create(number: int, name: String, skin: int, hair: int, stats: Dictionary, replace_revision: String = "",
+		hardcore: bool = false) -> bool:
 	# Match the slot to the revision the player confirmed before replacing it.
 	if number >= 1 and FileAccess.file_exists(path(number)):
 		var revision := slot_revision(number)
@@ -111,7 +114,8 @@ func create(number: int, name: String, skin: int, hair: int, stats: Dictionary, 
 	var previous_state := state
 	slot = number
 	state = {
-		"version": SAVE_VERSION, "name": name, "skin": skin, "hair": hair, "stats": stats.duplicate(),
+		"version": HARDCORE_SAVE_VERSION if hardcore else SAVE_VERSION,
+		"name": name, "skin": skin, "hair": hair, "stats": stats.duplicate(), "hardcore": hardcore,
 		"career_id": Crypto.new().generate_random_bytes(16).hex_encode() if number >= 1 else "",
 		"level": 1, "xp": 0, "gold": int(data.rules.starting_gold), "arena": 0, "complete": false, "revivals": 0,
 		"pending": false, "pending_points": 0, "tournament": 0, "bouts": 0, "snapshot": {}, "outcome": {}, "active_bout": {},
@@ -153,9 +157,16 @@ func hall_of_fame() -> Array[Dictionary]:
 			if file.ends_with(".json"):
 				_add_record(directory.path_join(file), true, seen, scores)
 	scores.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
-		for field in ["crowns", "level"]:
-			if left[field] != right[field]:
-				return left[field] > right[field]
+		var left_hardcore_clear: bool = left.hardcore and left.status == "Champion"
+		var right_hardcore_clear: bool = right.hardcore and right.status == "Champion"
+		if left_hardcore_clear != right_hardcore_clear:
+			return left_hardcore_clear
+		if left.crowns != right.crowns:
+			return left.crowns > right.crowns
+		if left.crowns > 0 and left.hardcore != right.hardcore:
+			return left.hardcore
+		if left.level != right.level:
+			return left.level > right.level
 		if left.revivals != right.revivals:
 			return left.revivals < right.revivals
 		if left.xp != right.xp:
@@ -175,13 +186,13 @@ func _add_record(file: String, archived: bool, seen: Dictionary, scores: Array[D
 	seen[career] = true
 	var complete := bool(saved.get("complete", false))
 	var status := "Retired" if archived else "Active"
-	if saved.get("fallen", false):
-		status = "Fallen"
-	elif complete:
+	if complete:
 		status = "Champion"
+	elif saved.get("fallen", false):
+		status = "Fallen"
 	scores.append({"name": str(saved.get("name", "Gladiator")), "level": int(saved.get("level", 1)),
 		"xp": int(saved.get("xp", 0)), "crowns": int(saved.get("arena", 0)) + int(complete), "status": status,
-		"revivals": int(saved.get("revivals", 0))})
+		"revivals": int(saved.get("revivals", 0)), "hardcore": bool(saved.get("hardcore", false))})
 
 ## Write a temporary file beside the slot, then rename it after the write succeeds.
 ## Slot zero is in memory so campaign sims never write player saves.
@@ -214,8 +225,11 @@ func arena() -> Dictionary:
 func is_fallen() -> bool:
 	return state.get("fallen", false)
 
+func is_hardcore() -> bool:
+	return state.get("hardcore", false)
+
 static func can_revive(saved: Dictionary) -> bool:
-	return (saved.get("fallen", false) and saved.get("outcome", {}).get("fallen", false)
+	return (not saved.get("hardcore", false) and saved.get("fallen", false) and saved.get("outcome", {}).get("fallen", false)
 		and saved.get("snapshot", {}).get("tournament", false) and saved.get("active_bout", {}).is_empty())
 
 func revive(fight_seed: int) -> Dictionary:
@@ -409,9 +423,10 @@ func start_bout(tournament: bool, fight_seed: int) -> Dictionary:
 	state.snapshot = {"fighters": [left, right], "seed": offer.seed, "opponent_seed": offer.opponent_seed,
 		"arena": arena_index(), "tournament": tournament, "opponent": right.name}
 	_record_bout_conditions(state.snapshot)
-	state.snapshot.combat.regular_bout = not tournament
+	var lethal := tournament or is_hardcore()
+	state.snapshot.combat.regular_bout = not lethal
 	state.snapshot.rewards.tournament_size = offer.round_count
-	state.snapshot.rewards.lethal_defeat = tournament
+	state.snapshot.rewards.lethal_defeat = lethal
 	state.outcome = {}
 	state.active_bout = {"actions": []}
 	state[scout_key] = {}
@@ -468,10 +483,10 @@ func points_to_allocate() -> int:
 	return int(state.pending_points)
 
 func training_points() -> int:
-	return int(state.get("training_points", 0))
+	return 0 if is_hardcore() else int(state.get("training_points", 0))
 
 func grant_training(points: int, gold: int) -> bool:
-	if state.is_empty() or is_fallen() or has_active_bout() or points < 1 or gold < 0:
+	if state.is_empty() or is_hardcore() or is_fallen() or has_active_bout() or points < 1 or gold < 0:
 		return false
 	return _save_training(training_points() + points, int(state.gold) + gold, state.stats)
 
@@ -538,7 +553,7 @@ func settle(winner: int) -> Dictionary:
 	var rewards: Dictionary = snapshot.rewards
 	var winning := winner == 0
 	# Use this session's practice policy even when the bout began in another build.
-	var practice_defeat: bool = not winning and snapshot.tournament and _tournament_practice
+	var practice_defeat: bool = not winning and snapshot.tournament and _tournament_practice and not is_hardcore()
 	var earned_gold := 0
 	var earned_xp := 0
 	if winning:
@@ -557,7 +572,7 @@ func settle(winner: int) -> Dictionary:
 				else:
 					state.complete = true
 	elif not practice_defeat:
-		if rewards.get("lethal_defeat", false):
+		if is_hardcore() or rewards.get("lethal_defeat", false):
 			state.fallen = true
 			state.scouted_bout = {}
 			state.scouted_tournament = {}

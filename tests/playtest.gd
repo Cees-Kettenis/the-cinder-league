@@ -55,6 +55,7 @@ func _run() -> void:
 	_check_scouting(data)
 	_check_previous_arena_completion(data)
 	_check_defeats(data)
+	_check_hardcore(data)
 	_check_save_replacement(data)
 	_check_hall_of_fame_view()
 	_check_saved_spell_faceoff(data)
@@ -608,6 +609,22 @@ func _check_skin_tones() -> void:
 			"Deep skin should shade the face, both arms, and the weapon hand without changing opacity")
 	for spot in [Vector2i(490, 540), Vector2i(325, 1080)]:
 		_check(original.get_pixelv(spot) == deep.get_pixelv(spot), "Skin tones should leave clothing colors intact")
+	for index in range(1, Rig.Appearance.SKIN.size()):
+		var variant := Rig._skin_texture(index).get_image()
+		for spot in [Vector2i(740, 595), Vector2i(465, 170), Vector2i(517, 237), Vector2i(511, 270)]:
+			_check(variant.get_pixelv(spot) != original.get_pixelv(spot),
+				"Skin tones should cover the forearm, ear, and shaded neck")
+		for spot in [Vector2i(490, 540), Vector2i(560, 143), Vector2i(580, 202)]:
+			_check(variant.get_pixelv(spot) == original.get_pixelv(spot),
+				"Skin tones should leave the shirt, eye white, and teeth untouched")
+	var original_hair := Rig._hair_texture(0).get_image()
+	var hair_sample := Vector2i(155, 76)
+	for index in range(1, Rig.Appearance.HAIR.size()):
+		var variant := Rig._hair_texture(index).get_image()
+		_check(variant.get_pixelv(hair_sample) != original_hair.get_pixelv(hair_sample),
+			"Hair shades should produce distinct hair colors")
+		for face in [Vector2i(218, 115), Vector2i(222, 167), Vector2i(116, 173)]:
+			_check(variant.get_pixelv(face).a == 0.0, "Hair color should leave the forehead, cheek, and ear untouched")
 
 func _check_weapon_grips(data: RefCounted) -> void:
 	var stage := Stage.new()
@@ -1424,6 +1441,47 @@ func _check_defeats(data: RefCounted) -> void:
 	campaign.settle(1)
 	_check(not campaign.is_fallen() and campaign.can_scout(false),
 		"A tournament fight started before lethal rules should finish without a surprise death")
+
+func _check_hardcore(data: RefCounted) -> void:
+	var campaign := Campaign.new(data, true)
+	var slot := int(Time.get_unix_time_from_system() * 1000000)
+	var stats: Dictionary = data.build_stats("weapon", 10)
+	var title := "Hardcore fixture %d" % slot
+	for hardcore in [false, true]:
+		var name := title + (" hardcore" if hardcore else " standard")
+		if not _check(campaign.create(slot, name, 6, 7, stats, campaign.slot_revision(slot), hardcore),
+				"The Hardcore fixture should save"):
+			return
+		campaign.state.complete = true
+		campaign.state.arena = data.arenas.size() - 1
+		campaign.state.level = int(campaign.arena().cap)
+		campaign.save()
+	_check(campaign.resume(slot) and campaign.is_hardcore() and campaign.state.skin == 6 and campaign.state.hair == 7,
+		"Hardcore and the new appearance options should survive a reload")
+	_check(campaign.create(slot, title + " contender", 0, 0, stats, campaign.slot_revision(slot), true),
+		"A new Hardcore career should archive the previous one")
+	var records := campaign.hall_of_fame().filter(func(entry: Dictionary) -> bool: return entry.name.begins_with(title))
+	_check(records.size() == 2 and records[0].hardcore and records[0].status == "Champion" and not records[1].hardcore,
+		"A Hardcore champion should outrank a standard champion")
+	var gold: int = campaign.state.gold
+	_check(not campaign.grant_training(200, 10000) and campaign.state.gold == gold and campaign.training_points() == 0,
+		"Hardcore should reject bonus training and gold")
+	var bout := campaign.start_bout(false, 46)
+	_check(bout.rewards.lethal_defeat and not campaign.open_bout(bout).regular_bout,
+		"Hardcore should use lethal combat rules in regular bouts")
+	campaign.settle(1)
+	_check(campaign.resume(slot) and campaign.is_fallen() and not Campaign.can_revive(campaign.state),
+		"A Hardcore regular bout death should remain final after reopening the save")
+	campaign.create(0, "Hardcore finalist", 0, 0, stats, "", true)
+	campaign.state.level = int(campaign.arena().cap)
+	campaign.start_bout(true, 48)
+	var outcome := campaign.settle(1)
+	_check(outcome.fallen and not outcome.practice_defeat and campaign.revive(49).is_empty(),
+		"Hardcore tournament death should remain final even with debug practice enabled")
+	for archive in DirAccess.get_files_at(Campaign.RETIRED_DIR):
+		if archive.begins_with("gladiator_%d_" % slot):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(Campaign.RETIRED_DIR.path_join(archive)))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(campaign.path(slot)))
 
 func _check_save_replacement(data: RefCounted) -> void:
 	var campaign := Campaign.new(data)

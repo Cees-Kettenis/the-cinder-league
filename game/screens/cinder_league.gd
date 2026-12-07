@@ -14,6 +14,7 @@ const LanScreen = preload("res://game/multiplayer/lan_screen.gd")
 const VersusMatch = preload("res://game/multiplayer/versus_match.gd")
 const VersusArenaOverlay = preload("res://game/multiplayer/versus_arena_overlay.gd")
 const Content = preload("res://game/catalog/content_catalog.gd")
+const Appearance = preload("res://game/catalog/appearance.gd")
 const BackdropArt = preload("res://game/screens/backdrop_art.gd")
 const ShopView = preload("res://game/screens/shops/shop_view.gd")
 const CharacterView = preload("res://game/screens/character/character_view.gd")
@@ -141,6 +142,7 @@ var replace_revision := ""
 var draft: Dictionary
 var draft_skin := 0
 var draft_hair := 0
+var draft_hardcore := false
 var allocation_grid: VBoxContainer
 var points_notice: Label
 var stat_labels: Dictionary = {}
@@ -292,7 +294,7 @@ func _exit_tree() -> void:
 func _input(event: InputEvent) -> void:
 	if is_instance_valid(settings_popup):
 		return
-	if current_screen == "character" and _character_code_entered(event):
+	if current_screen == "character" and not game.is_hardcore() and _character_code_entered(event):
 		get_viewport().set_input_as_handled()
 		if game.grant_training(200, 10_000):
 			_allocate_training()
@@ -1225,7 +1227,14 @@ func _show_title(selecting_slot: bool) -> void:
 			_title(card, "Slot %d" % number, 21)
 			_button(card, "Create gladiator", _create_character.bind(number), true)
 		else:
-			_title(card, "%s · Lv. %d" % [saved.name, saved.level], 19)
+			var saved_name := _row(card, 6)
+			if saved.get("hardcore", false):
+				var skull := Symbol.make("skull", 19)
+				skull.accessibility_name = "Hardcore"
+				saved_name.add_child(skull)
+			var name_label := _title(saved_name, "%s · Lv. %d" % [saved.name, saved.level], 19)
+			name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			_fill(name_label)
 			if saved.get("fallen", false):
 				_label(card, "Fallen", 16, RED)
 				if Campaign.can_revive(saved):
@@ -1308,6 +1317,7 @@ func _create_character(number: int, revision: String = "") -> void:
 	allocation_mode = AllocationMode.CREATE
 	draft_skin = 0
 	draft_hair = 0
+	draft_hardcore = false
 	var palette := ShopView.new("amber-ring")
 	_page("create", "", palette)
 	_character_form(palette)
@@ -1347,8 +1357,8 @@ func _character_form(palette: ShopView) -> void:
 	_fill(row, true)
 	var preview := _column(row, 9)
 	_fill(preview, true)
-	preview.custom_minimum_size.x = 352
-	preview.size_flags_stretch_ratio = .43
+	preview.custom_minimum_size.x = 410 if creating else 352
+	preview.size_flags_stretch_ratio = .48 if creating else .43
 	var view := CharacterView.new(palette, serif)
 	if not creating:
 		var name := _title(preview, game.state.name, 26)
@@ -1373,8 +1383,8 @@ func _character_form(palette: ShopView) -> void:
 	var details := palette.card(row, 9)
 	var panel: PanelContainer = details.get_parent()
 	_fill(panel, true)
-	panel.custom_minimum_size.x = 420
-	panel.size_flags_stretch_ratio = .57
+	panel.custom_minimum_size.x = 390 if creating else 420
+	panel.size_flags_stretch_ratio = .52 if creating else .57
 	var top := _row(details)
 	_title(top, "Attributes", 24)
 	_space(top)
@@ -1405,8 +1415,8 @@ func _character_appearance(preview: Control, palette: ShopView) -> void:
 	skin_choice.accessibility_name = "Skin tone"
 	looks.add_child(skin_choice)
 	_fill(skin_choice)
-	for tone in ["Warm", "Light", "Brown", "Deep"]:
-		skin_choice.add_item(tone)
+	for shade in Appearance.SKIN:
+		skin_choice.add_item(shade.name)
 	skin_choice.item_selected.connect(func(index: int) -> void:
 		draft_skin = index
 		creation_stage.skin = index
@@ -1416,12 +1426,20 @@ func _character_appearance(preview: Control, palette: ShopView) -> void:
 	hair_choice.accessibility_name = "Hair tone"
 	looks.add_child(hair_choice)
 	_fill(hair_choice)
-	for tone in ["Dark", "Copper", "Ash"]:
-		hair_choice.add_item(tone)
+	for shade in Appearance.HAIR:
+		hair_choice.add_item(shade.name)
 	hair_choice.item_selected.connect(func(index: int) -> void:
 		draft_hair = index
 		creation_stage.hair = index
 		creation_stage.queue_redraw())
+	var hardcore := _row(looks, 5)
+	hardcore.add_child(Symbol.make("skull", 20))
+	var choice := CheckButton.new()
+	choice.text = "Hardcore"
+	choice.tooltip_text = "One loss ends the career."
+	choice.accessibility_description = choice.tooltip_text
+	choice.toggled.connect(func(enabled: bool) -> void: draft_hardcore = enabled)
+	hardcore.add_child(choice)
 
 func _point_limit() -> int:
 	match allocation_mode:
@@ -1580,7 +1598,7 @@ func _confirm_character() -> void:
 		var chosen := name_input.text.strip_edges()
 		if chosen.is_empty():
 			return
-		if not game.create(selected_slot, chosen, draft_skin, draft_hair, draft, replace_revision):
+		if not game.create(selected_slot, chosen, draft_skin, draft_hair, draft, replace_revision, draft_hardcore):
 			creation_error.text = game.save_error
 			creation_error.show()
 			return
@@ -2509,13 +2527,19 @@ func _show_faceoff(offer: Dictionary) -> void:
 	var view := ArenaView.new(palette, serif)
 	view.fighter_name(stage, 0, player, int(game.state.level))
 	view.fighter_name(stage, 1, rival, int(rival.level), champion.get("epithet", ""))
-	var caption := "Tournament · Round %d/%d" % [int(offer.round) + 1, int(offer.round_count)] if offer.tournament else "Regular bout"
+	var hardcore: bool = game.is_hardcore()
+	var lethal: bool = offer.tournament or hardcore
+	var caption := "Tournament · Round %d/%d" % [int(offer.round) + 1, int(offer.round_count)] if offer.tournament else (
+		"Hardcore bout" if hardcore else "Regular bout")
 	if not champion.is_empty():
 		caption = "Tournament final"
 	var actions := view.faceoff(stage, caption, player, rival, data, STAT_ICONS, _item_icon, champion)
-	var fight_caption := "Fight to the death" if offer.tournament else "Fight"
-	_arena_button(actions, palette, fight_caption, "fight_confirm", _new_bout.bind(offer.tournament), true, offer.tournament)
-	if not offer.tournament:
+	var fight_caption := "Fight to the death" if lethal else "Fight"
+	_arena_button(actions, palette, fight_caption, "fight_confirm", _new_bout.bind(offer.tournament), true, lethal)
+	if hardcore:
+		var stakes := palette.label(actions, "A loss ends this Hardcore career.", 14, RED)
+		stakes.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	elif not offer.tournament:
 		var stakes := _row(actions, 12)
 		stakes.alignment = BoxContainer.ALIGNMENT_CENTER
 		palette.label(stakes, "Yield below %d%% HP" % int(data.rules.bout_yield_health_percent), 14, ShopView.MUTED)
@@ -2698,7 +2722,7 @@ func _finish_bout(outcome: Dictionary) -> void:
 	if outcome.get("complete", false) and won:
 		detail = "League champion"
 	elif fallen:
-		detail = "%s has fallen" % game.state.name
+		detail = "Hardcore career ended" if game.is_hardcore() else "%s has fallen" % game.state.name
 	elif outcome.get("unlocked", false):
 		detail = "%s unlocked" % game.arena().name
 	elif practice_defeat:

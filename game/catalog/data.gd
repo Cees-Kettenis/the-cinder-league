@@ -5,6 +5,7 @@ const STATS: Array[String] = ["Attack", "Strength", "Defence", "Magic", "Vitalit
 const MAX_SPELL_SLOTS := 8
 const SLOTS: Array[String] = ["helmet", "chest", "pants", "shoes", "shield"]
 const Content = preload("res://game/catalog/content_catalog.gd")
+const Appearance = preload("res://game/catalog/appearance.gd")
 const PREPARED_ITEM_FIELDS := ["effect", "power", "retired", "damage_multiplier", "guard_on_cast"]
 const DEFAULT_FILE = Content.BALANCE_PATH
 const GIVEN_NAMES := ["Ari", "Bram", "Cleo", "Dara", "Ember", "Finn", "Iona", "Jory", "Lark", "Mara", "Niall", "Quinn", "Rook", "Sera", "Tess", "Wren"]
@@ -501,6 +502,8 @@ func opponent(definition: Dictionary, level: int, arena: int, random: RandomNumb
 		loadout.draught = ""
 	var rival := fighter(definition.name, stats, loadout, definition.get("tactics", definition.style))
 	rival.level = level
-	rival.skin = random.randi_range(0, 3) if random != null else clampi(int(definition.get("skin", 0)), 0, 3)
-	rival.hair = random.randi_range(0, 2) if random != null else clampi(int(definition.get("hair", 0)), 0, 2)
+	var last_skin := Appearance.SKIN.size() - 1
+	var last_hair := Appearance.HAIR.size() - 1
+	rival.skin = random.randi_range(0, last_skin) if random != null else clampi(int(definition.get("skin", 0)), 0, last_skin)
+	rival.hair = random.randi_range(0, last_hair) if random != null else clampi(int(definition.get("hair", 0)), 0, last_hair)
 	return rival
