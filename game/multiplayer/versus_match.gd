@@ -3,7 +3,12 @@ extends RefCounted
 
 const Data = preload("res://game/catalog/data.gd")
 const Duel = preload("res://game/combat/duel.gd")
-const VERSION := 4
+const VERSION := 5
+const RANDOM_ARENA := -1
+const PRESETS := {
+	"weapon": "Weapon", "guard": "Guard", "mage": "Mage", "hybrid": "Hybrid",
+	"fast_melee": "Skirmisher", "brute": "Brute", "charisma": "Taunter",
+}
 const BUILD_TIME := 120_000
 const TOSS_TIME := 30_000
 const REMATCH_TIME := 30_000
@@ -26,13 +31,15 @@ var turn_token := ""
 var first_side := -1
 var toss_winner := -1
 var arena := -1
+var _arena_preference: int
 var compatibility: String
 var _crypto := Crypto.new()
 var _loaded: Array[bool] = [false, false]
 
-func _init(catalog: Data, league_index: int = -1) -> void:
+func _init(catalog: Data, league_index: int = -1, arena_preference: int = RANDOM_ARENA) -> void:
 	data = catalog
 	league = data.arenas.size() - 1 if league_index == -1 else league_index
+	_arena_preference = arena_preference
 	compatibility = (str(VERSION) + ":" + Engine.get_version_info().string + ":" + JSON.stringify(data.profile)).sha256_text()
 
 func budget() -> int:
@@ -45,6 +52,7 @@ func preset(style: String) -> Dictionary:
 func open_lobby(host_name: String) -> void:
 	names[0] = host_name
 	builds[0] = preset("hybrid")
+	_select_arena()
 
 func admit_guest(guest_name: String) -> void:
 	names[1] = guest_name
@@ -113,7 +121,7 @@ func build_error(build: Variant) -> String:
 
 func snapshot(seat: int, now: int) -> Dictionary:
 	return {"phase": phase, "names": names.duplicate(), "ready": ready.duplicate(), "votes": votes.duplicate(),
-		"seat": seat, "match": match_id, "league": league, "build": builds[seat].duplicate(true),
+		"seat": seat, "match": match_id, "league": league, "arena": arena, "build": builds[seat].duplicate(true),
 		"seconds": ceili(maxf(0, deadline - now) / 1000.0), "winner": bout.winner if bout != null else -2,
 		"token": turn_token if phase == Phase.FIGHT and bout.active == seat else "", "first": first_side,
 		"turn": bout.turn if bout != null else 0}
@@ -130,6 +138,9 @@ func tick(now: int) -> bool:
 	return true
 
 func _begin_setup() -> void:
+	# The waiting lobby has already picked the first arena. Rematches pick before setup.
+	if arena < 0 or phase == Phase.RESULT:
+		_select_arena()
 	match_id = _crypto.generate_random_bytes(16).hex_encode()
 	bout = null
 	deadline = 0
@@ -152,16 +163,21 @@ func _open_arena(now: int) -> void:
 	var left := data.fighter(names[0], builds[0].stats, builds[0].gear)
 	var right := data.fighter(names[1], builds[1].stats, builds[1].gear)
 	bout = Duel.new(data, left, right, 0)
-	# Draw from the catalog once for both peers. Skip the last venue when there is a choice.
+	toss_winner = _crypto.generate_random_bytes(1)[0] & 1
+	deadline = now + TOSS_TIME
+	phase = Phase.TOSS
+
+func _select_arena() -> void:
+	if _arena_preference != RANDOM_ARENA:
+		arena = _arena_preference
+		return
+	# Draw from the full catalog and avoid repeating a venue on random rematches.
 	var arena_count := data.arenas.size()
 	if arena >= 0 and arena_count > 1:
 		var pick := randi_range(0, arena_count - 2)
 		arena = pick + int(pick >= arena)
 	else:
 		arena = randi_range(0, arena_count - 1)
-	toss_winner = _crypto.generate_random_bytes(1)[0] & 1
-	deadline = now + TOSS_TIME
-	phase = Phase.TOSS
 
 func _start_fight(starter: int) -> void:
 	first_side = starter

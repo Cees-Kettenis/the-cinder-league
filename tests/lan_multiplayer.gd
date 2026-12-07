@@ -45,8 +45,8 @@ func run() -> void:
 	host._show_multiplayer()
 	guest._show_multiplayer()
 	var lobby_music: AudioStreamOggVorbis = host._music_for_screen()
-	if lobby_music == null or not lobby_music.resource_path.ends_with("/multiplayer-theme.ogg") or not lobby_music.loop:
-		fail("Opening Multiplayer should play the looping lobby theme.")
+	if lobby_music != host.TITLE_THEME or not lobby_music.loop:
+		fail("Opening Multiplayer should keep the looping title theme.")
 		return
 	guest.lan.left.connect(func(message: String) -> void: _failure = message)
 	guest.lan.problem.connect(func(message: String) -> void: _rejection = message)
@@ -55,13 +55,18 @@ func run() -> void:
 	if not _start_host("TLS playtest", "friends only", 0):
 		return
 	var setup_music: AudioStreamOggVorbis = host._music_for_screen()
-	if setup_music == null or not setup_music.resource_path.ends_with("/multiplayer-setup.ogg") or not setup_music.loop:
-		fail("The waiting setup screen should play its own looping theme.")
+	var first_arena: int = host.lan.state.arena
+	if setup_music == null or setup_music.resource_path != Content.champion_music(first_arena) or not setup_music.loop:
+		fail("The waiting setup screen should play the selected arena's looping champion theme.")
 		return
 	for arena in host.lan.rules.data.arenas.size():
 		var theme := Content.champion_music(arena)
 		if not theme.ends_with("/champion/fight.ogg") or not ResourceLoader.exists(theme):
 			fail("Every arena should supply a boss track.")
+			return
+		var instrumental := load(theme) as AudioStreamOggVorbis
+		if instrumental == null or not instrumental.loop:
+			fail("Every arena's boss track should loop.")
 			return
 	var waiting_screen = host._lan_screen
 	var waiting_ready: Button = waiting_screen._ready_button
@@ -92,8 +97,8 @@ func run() -> void:
 	if not await wait_for(func() -> bool: return guest.lan.lobbies.has(ip_address), "Guest could not discover the TLS lobby."):
 		return
 	var listing: Dictionary = guest.lan.lobbies[ip_address]
-	if not listing.locked or listing.league != 0 or listing.host != "Host":
-		fail("Guest should see the lock status, league cap, and host.")
+	if not listing.locked or listing.league != 0 or listing.arena != first_arena or listing.host != "Host":
+		fail("Guest should see the lock status, league cap, arena, and host.")
 		return
 	guest.lan._trust.set_value("lan", ip_address, "old certificate fingerprint")
 	guest.lan.join(ip_address, "Guest", "friends only")
@@ -118,8 +123,8 @@ func run() -> void:
 	var socket = guest.lan._socket
 	if not await wait_for(func() -> bool: return guest.lan.state.get("seconds", 0) > 0, "Both setup screens should acknowledge loading."):
 		return
-	if guest._music_for_screen() != setup_music:
-		fail("Joining should switch the guest to the setup theme.")
+	if guest._music_for_screen() != setup_music or guest.lan.state.arena != first_arena:
+		fail("Joining should give the guest the same arena and setup theme.")
 		return
 	if (host.lan.state.phase != Match.Phase.SETUP or guest.lan.state.phase != Match.Phase.SETUP
 			or host.lan.state.seconds != guest.lan.state.seconds
@@ -140,8 +145,13 @@ func run() -> void:
 	if not _has_toast(guest, budget_error):
 		fail("Build errors should appear in a toast.")
 		return
-	var changed: Dictionary = guest.lan.rules.preset("mage")
-	guest._lan_screen._apply_preset("mage")
+	var changed: Dictionary = guest.lan.rules.preset("brute")
+	var preset_menu: MenuButton = guest._lan_screen.find_child("BuildPresets", true, false)
+	var brute_index := Match.PRESETS.keys().find("brute")
+	if preset_menu == null or preset_menu.disabled or preset_menu.get_popup().get_item_count() != Match.PRESETS.size():
+		fail("Setup should offer every build preset in its menu.")
+		return
+	preset_menu.get_popup().id_pressed.emit(brute_index)
 	guest._lan_screen._send_build("ready")
 	if not await wait_for(func() -> bool: return _has_toast(host, "Guest is ready."), "Host should see the guest's ready toast."):
 		return
@@ -153,7 +163,9 @@ func run() -> void:
 	if not _has_toast(guest, "Host is ready."):
 		fail("The last player's Ready notice should carry into the coin toss.")
 		return
-	var first_arena: int = host.fight.stage.arena
+	if host.fight.stage.arena != first_arena or host._music_for_screen() != setup_music:
+		fail("The fight should use the arena and champion track chosen before setup.")
+		return
 	if not Match.Data.STATS.all(func(stat: String) -> bool: return guest.fight.bout.fighters[1].stats[stat] == changed.stats[stat]):
 		fail("The server should use the accepted build, not an earlier invalid submission.")
 		return
@@ -199,8 +211,11 @@ func run() -> void:
 	if guest.lan._socket != socket:
 		fail("Rematch replaced the TLS connection.")
 		return
-	if host._music_for_screen() != setup_music or guest._music_for_screen() != setup_music:
-		fail("A rematch should return both players to the setup theme.")
+	var rematch_arena: int = host.lan.state.arena
+	var rematch_music: AudioStream = host._music_for_screen()
+	if (guest.lan.state.arena != rematch_arena or rematch_music != guest._music_for_screen()
+			or rematch_music.resource_path != Content.champion_music(rematch_arena)):
+		fail("A rematch should pick a shared arena and champion track before setup.")
 		return
 	if guest.lan.state.match == match_id or guest.lan.state.ready.has(true) or guest.lan.state.league != 0:
 		fail("Rematch reused the previous match ID or Ready state.")
@@ -211,8 +226,9 @@ func run() -> void:
 	host._lan_screen._send_build("ready")
 	if not await _check_toss(false):
 		return
-	if host.lan.rules.data.arenas.size() > 1 and host.fight.stage.arena == first_arena:
-		fail("The rematch should roll a different arena.")
+	if (host.lan.rules.data.arenas.size() > 1 and rematch_arena == first_arena
+			or host.fight.stage.arena != rematch_arena or host._music_for_screen() != rematch_music):
+		fail("A random rematch should use a different arena and keep that arena through the fight.")
 		return
 	active.lan.send(command)
 	await process_frame
@@ -226,7 +242,8 @@ func run() -> void:
 	if host._music_for_screen() != lobby_music or guest._music_for_screen() != lobby_music:
 		fail("Leaving the duel should restore the lobby music.")
 		return
-	if not _start_host("Open playtest", "", host.lan.rules.data.arenas.size() - 1):
+	var last_arena: int = host.lan.rules.data.arenas.size() - 1
+	if not _start_host("Open playtest", "", 0, last_arena):
 		return
 	if not test_address.is_empty():
 		guest.lan.find_lobby(ip_address)
@@ -241,6 +258,18 @@ func run() -> void:
 		return
 	_join_from_row("Open playtest")
 	if not await wait_for(func() -> bool: return guest.lan.state.has("seat"), "Guest should join the open lobby without a password."):
+		return
+	if not await wait_for(func() -> bool: return guest.lan.state.seconds > 0, "The fixed-arena lobby should enter setup."):
+		return
+	if guest.lan.state.arena != last_arena or guest.lan.state.league != 0:
+		fail("The host should be able to pair a later arena with an Amber Ring build cap.")
+		return
+	host._lan_screen._send_build("ready")
+	guest._lan_screen._send_build("ready")
+	if not await _check_toss(true):
+		return
+	if host.fight.stage.arena != last_arena or guest.fight.stage.arena != last_arena:
+		fail("Both players should fight in the venue the host selected.")
 		return
 	host.queue_free()
 	guest.queue_free()
@@ -286,9 +315,9 @@ func _check_toss(go_first: bool) -> bool:
 		return fail("Both clients should grant the opening turn to the chosen player.")
 	return true
 
-func _start_host(title: String, password: String, league: int) -> bool:
+func _start_host(title: String, password: String, league: int, arena: int = Match.RANDOM_ARENA) -> bool:
 	if ip_address == "127.0.0.1":
-		host.lan.host(title, "Host", password, ip_address, league)
+		host.lan.host(title, "Host", password, ip_address, league, arena)
 		if host.lan.host_addresses != PackedStringArray([ip_address]):
 			return fail("Host did not bind the loopback address.")
 	else:
@@ -297,6 +326,7 @@ func _start_host(title: String, password: String, league: int) -> bool:
 		screen._title_field.text = title
 		screen._host_password.text = password
 		screen._league_field.select(league)
+		screen._arena_field.select(arena + 1)
 		screen._host()
 		if host.lan.host_addresses != Session.available_host_addresses() or ip_address not in host.lan.host_addresses:
 			return fail("Host did not bind all eligible network addresses.")
@@ -333,7 +363,7 @@ func _check_build_rules() -> bool:
 	var data: Match.Data = host.lan.rules.data
 	for league in data.arenas.size():
 		var capped := Match.new(data, league)
-		for style in ["weapon", "guard", "mage", "hybrid"]:
+		for style in Match.PRESETS:
 			if not capped.build_error(capped.preset(style)).is_empty():
 				return fail("Every preset should be legal in every league.")
 	var amber := Match.new(data, 0)
