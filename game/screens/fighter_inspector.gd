@@ -23,7 +23,6 @@ class Preview extends Stage:
 		var feet := size * .5 + Vector2(-.08 if subject == 0 else .08, .48) * height
 		_draw_fighter_shadow(feet, height)
 		if not walk:
-			# Use the opening stance. At melee distance the arena tucks the elbow in.
 			var gap: float = height * SPACE_PER_FIGHTER_HEIGHT * (positions[1] - positions[0])
 			_draw_fighter(feet, height, gear, subject, gap, 0, 0, 0, 0)
 			return

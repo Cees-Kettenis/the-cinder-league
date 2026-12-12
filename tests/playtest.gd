@@ -498,12 +498,23 @@ func _check_arena_view(data: RefCounted) -> void:
 	var stage := Stage.new()
 	stage.full_arena = true
 	stage.arena_width = edge
+	stage.data = data
 	for viewport in [Vector2(1200, 800), Vector2(1920, 800)]:
 		stage.size = viewport
 		stage.positions = [13, 17]
 		var gap := stage.fighter_feet(1).x - stage.fighter_feet(0).x
 		_check(is_equal_approx(gap / stage.fighter_height(), 4.0 * Stage.SPACE_PER_FIGHTER_HEIGHT),
 			"A combat space should stay the same size relative to the fighters when the viewport changes")
+		stage.positions = [14, 15]
+		var adjacent := stage.fighter_feet(1).x - stage.fighter_feet(0).x
+		_check(adjacent > .9 * stage.fighter_height() and stage.positions == [14, 15],
+			"Adjacent fighters should have room for their resting blades without moving either combat mark")
+		var last_gap := 0.0
+		for quarter in range(4, 17):
+			var marks := [14.0, 14.0 + quarter * .25]
+			var visible := stage._display_position(marks, 1) - stage._display_position(marks, 0)
+			_check(visible > last_gap, "Every part of a retreat should increase the visible distance")
+			last_gap = visible
 		stage.positions = [0, edge]
 		var view := stage._battle_view(stage.positions)
 		_check((view * Vector2(-1, 0)).x > 0 and (view * Vector2(edge + 1, 0)).x < viewport.x,
@@ -511,14 +522,24 @@ func _check_arena_view(data: RefCounted) -> void:
 		stage.positions = [0, 1]
 		view = stage._battle_view(stage.positions)
 		_check(stage.fighter_feet(0).is_equal_approx(view.origin)
-			and stage.fighter_feet(1).x - stage.fighter_feet(0).x > stage.fighter_height() * .5,
-			"At one space, keep the fighter at the edge in place and leave room for both grips")
+			and is_equal_approx(stage.fighter_feet(1).x - stage.fighter_feet(0).x, adjacent),
+			"The left pit should pin the fighter at the edge without crowding either grip")
 		_check((view * Vector2(-1, 0)).x > 0 and (view * Vector2(edge + 1, 0)).x > viewport.x,
 			"The camera should show the left pit when the fighters are near it")
 		stage.positions = [edge - 1, edge]
 		view = stage._battle_view(stage.positions)
+		_check(stage.fighter_feet(1).is_equal_approx(view * Vector2(edge, 0))
+			and is_equal_approx(stage.fighter_feet(1).x - stage.fighter_feet(0).x, adjacent),
+			"The right pit should mirror the left pit spacing")
 		_check((view * Vector2(-1, 0)).x < 0 and (view * Vector2(edge + 1, 0)).x < viewport.x,
 			"The camera should show the right pit when the fighters are near it")
+	stage.left_loadout = {"weapon": "bellringer"}
+	stage.right_loadout = {"weapon": "gatebreaker"}
+	stage.positions = [14, 15]
+	_check(stage.fighter_feet(1).x - stage.fighter_feet(0).x > stage.fighter_height(),
+		"Paired hammer heads should clear each other at rest")
+	_check(stage._display_position([-1, 1], 0) == -1 and stage._display_position([edge - 1, edge + 1], 1) == edge + 1,
+		"A ring-out should land on the pit mark")
 	stage.free()
 
 func _check_armor_sprites(data: RefCounted) -> void:
