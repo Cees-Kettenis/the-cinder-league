@@ -16,7 +16,8 @@ const PARTS := {
 		"texture": ASSETS + "chest.webp", "offset": BASE.chest.offset, "size": BASE.chest.size,
 		"weapon_arm": [
 			{"joint": BASE.chest.weapon_arm[0].joint, "under_pauldron": true, "fit": BASE.chest.weapon_arm[0].fit, "texture": ASSETS + "upper-arm.webp"},
-			{"joint": BASE.chest.weapon_arm[1].joint, "fit": BASE.chest.weapon_arm[1].fit, "texture": ASSETS + "forearm.webp"},
+			{"joint": BASE.chest.weapon_arm[1].joint, "fit": BASE.chest.weapon_arm[1].fit, "texture": ASSETS + "forearm.webp",
+				"profile": Vector2(1.32, 10)},
 			{"joint": BASE.chest.weapon_arm[2].joint, "texture": ASSETS + "gauntlet.webp", "palm": Vector3(475, 310, .44)},
 		],
 	},
