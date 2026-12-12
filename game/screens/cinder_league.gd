@@ -870,7 +870,8 @@ func _update_shortcut_label(entry: Dictionary) -> void:
 	var target: Control = entry.target
 	if is_instance_valid(entry.keycap):
 		entry.keycap.text = _key_name(entry.action)
-	target.tooltip_text = _shortcut_caption(entry.caption, entry.action)
+	else:
+		target.tooltip_text = _shortcut_caption(entry.caption, entry.action)
 
 func _navigation_shortcut(code: int) -> bool:
 	if current_screen in ["allocate", "training"] and code == key_bindings.settings:

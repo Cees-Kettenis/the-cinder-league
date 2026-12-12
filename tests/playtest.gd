@@ -1936,6 +1936,7 @@ func _check_saved_spell_faceoff(data: RefCounted) -> void:
 	_find_button(ui, offer.rival.name).pressed.emit()
 	var fight := _find_button(ui, "Fight")
 	if _check(fight != null, "A reloaded caster should be able to open a face-off against a rival without a spell"):
+		_check(fight.tooltip_text.is_empty(), "A visible Fight keycap should not repeat its shortcut on hover")
 		fight.pressed.emit()
 		_check(ui.current_screen == "battle" and Duel.spell_for_action(ui.fight.bout.fighters[0], Duel.slot_action(0)).get("id") == "fireball"
 			and ui.fight.hud.pack.visible and ui.fight.hud.charges[Duel.slot_action(0)].text == "1",
