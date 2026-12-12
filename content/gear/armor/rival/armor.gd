@@ -20,7 +20,7 @@ const PARTS := {
 	},
 	"helmet_0": {
 		"texture": "res://content/gear/armor/rival/helmet_0.webp",
-		"offset": Vector2(-117.333, -187.333),
+		"offset": Vector2(-117.333, -177.333),
 		"size": Vector2(237.333, 210.000),
 	},
 	"helmet_1": {
@@ -32,5 +32,6 @@ const PARTS := {
 		"texture": "res://content/gear/armor/rival/helmet_2.webp",
 		"offset": Vector2(-118.000, -180.667),
 		"size": Vector2(243.333, 203.333),
+		"visor": Vector4(570, 119, .10, 10),
 	},
 }

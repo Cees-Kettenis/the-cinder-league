@@ -15,8 +15,10 @@ const PARTS := {
 		"offset": Vector2(-116, -185),
 		"size": Vector2(235, 234),
 		"closed": true,
+		"visor": Vector4(570, 143, 0.07, 14),
 	},
 	"pants": {
+		"waist": [12, 19, 25, 29, 31, 29, 23, 18, 12],
 		"knee_blend": 70,
 		"texture": "res://content/gear/armor/ashmail/pants.webp",
 		# Sections map armor pixel rows onto the leg pose so the armor bends with the fighter.
@@ -56,6 +58,10 @@ const PARTS := {
 		"size": Vector2(233, 375),
 	},
 	"shoes": {
+		"openings": [
+			{"span": Vector2(22, 114), "lip": [14, 25, 32, 36, 36]},
+			{"span": Vector2(463, 584), "lip": [23, 30, 31, 27, 16]},
+		],
 		"texture": "res://content/gear/armor/ashmail/shoes.webp",
 		"mesh": [
 			{"leg": 0, "rows": [

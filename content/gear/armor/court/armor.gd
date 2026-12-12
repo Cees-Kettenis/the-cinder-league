@@ -12,6 +12,7 @@ const ITEMS := [
 
 const PARTS := {
 	"chest": {
+		"wrist": Vector4(179, 760, 0.08, 1.24),
 		"texture": "res://content/gear/armor/court/chest.webp",
 		"sleeve_tint": Color(.12, .26, .9),
 		"offset": Vector2(-213.333, -292.667),
@@ -31,8 +32,10 @@ const PARTS := {
 		"offset": Vector2(-115.333, -169.333),
 		"size": Vector2(237.333, 217.333),
 		"closed": true,
+		"visor": Vector4(571, 134, 0.09, 11),
 	},
 	"pants": {
+		"waist": [10, 18, 25, 32, 35, 29, 19, 29, 12],
 		"texture": "res://content/gear/armor/court/pants.webp",
 		# Sections map armor pixel rows onto the leg pose so the armor bends with the fighter.
 		"mesh": [
@@ -71,6 +74,10 @@ const PARTS := {
 		"size": Vector2(275, 374),
 	},
 	"shoes": {
+		"openings": [
+			{"span": Vector2(28, 110), "lip": [50, 41, 32, 25, 12]},
+			{"span": Vector2(461, 568), "lip": [27, 34, 36, 33, 22]},
+		],
 		"texture": "res://content/gear/armor/court/shoes.webp",
 		"mesh": [
 			{"leg": 0, "rows": [

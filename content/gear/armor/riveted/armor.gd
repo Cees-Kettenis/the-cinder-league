@@ -7,6 +7,7 @@ const RIVAL_ORDER := 4
 
 const PARTS := {
 	"chest": {
+		"wrist": Vector4(168, 751, 0.22, 1.15),
 		"texture": "res://content/gear/armor/riveted/chest.webp",
 		"sleeve_tint": Color(.13, .19, .23),
 		"offset": Vector2(-212.000, -291.333),
@@ -26,8 +27,10 @@ const PARTS := {
 		"offset": Vector2(-120.000, -207.000),
 		"size": Vector2(247.333, 256.333),
 		"closed": true,
+		"visor": Vector4(575, 135, 0.17, 17),
 	},
 	"pants": {
+		"waist": [10, 20, 26, 32, 32, 32, 33, 27, 12],
 		"texture": "res://content/gear/armor/riveted/pants.webp",
 		# Sections map armor pixel rows onto the leg pose so the armor bends with the fighter.
 		"mesh": [
@@ -66,6 +69,10 @@ const PARTS := {
 		"size": Vector2(263, 374),
 	},
 	"shoes": {
+		"openings": [
+			{"span": Vector2(31, 124), "lip": [13, 19, 21, 22, 16]},
+			{"span": Vector2(472, 596), "lip": [19, 23, 17, 16, 12]},
+		],
 		"texture": "res://content/gear/armor/riveted/shoes.webp",
 		"mesh": [
 			{"leg": 0, "rows": [

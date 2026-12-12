@@ -46,6 +46,7 @@ func _run() -> void:
 	_check_weapon_grips(data)
 	_check_rival_weapon_art(data)
 	_check_armor_sprites(data)
+	_check_armor_fit()
 	_check_hit_feedback()
 	_check_fatality_variants(data)
 	_check_spell_damage(data)
@@ -575,6 +576,60 @@ func _check_armor_sprites(data: RefCounted) -> void:
 	_check(stage._closed_helmet(equipment, outfit), "A closed rival helmet must hide the covered face")
 	_check(not stage._closed_helmet({"helmet": "leather_helmet"}, {}), "An open helmet must retain the visible face")
 	stage.free()
+
+func _check_armor_fit() -> void:
+	var lunge := Rig.Pose.new()
+	lunge.spine = .40
+	lunge.rear_leg = Rig.walk_leg(0, Vector2(-75, -95), .31)
+	lunge.lead_leg = Rig.walk_leg(1, Vector2(86, -50), -.20)
+	var bones := Rig.transforms(lunge)
+	var hem := Rig.local(Vector2(676, 825))
+	var shoulder := Rig.local(Rig.PIVOTS[Rig.OFF_SHOULDER])
+	_check(Rig.bend_torso(hem, bones).is_equal_approx(bones[Rig.PELVIS] * hem)
+		and Rig.bend_torso(shoulder, bones).is_equal_approx(bones[Rig.SPINE] * shoulder),
+		"The breastplate should meet the belt while its shoulders follow a lean")
+	var kneel := Rig.Pose.new()
+	kneel.rear_leg = Vector3(-.49, 1.86, -.55)
+	kneel.lead_leg = Vector3(-1.78, 1.88, -.10)
+	var leather := Armor.boot_cuffs(Armor.rival_piece("shoes", "leather"))
+	for family in DirAccess.get_directories_at(Content.ARMOR_DIR):
+		if family == "rival":
+			continue
+		var helmet := Armor.rival_piece("helmet", family)
+		if helmet.get("closed", false) and family != "quarry-watch":
+			_check(helmet.has("visor") and helmet.visor.w > 0, "%s should show the eye through its visor" % family)
+		var chest := Armor.rival_piece("chest", family)
+		for sleeve in chest.get("shield_arm", []):
+			if sleeve.joint == Rig.OFF_ELBOW:
+				_check(sleeve.has("front") and sleeve.front.size() == sleeve.uv.size(),
+					"%s should expose the hand inside its bracer" % family)
+		var boots := Armor.rival_piece("shoes", family)
+		var cuffs := Armor.boot_cuffs(boots)
+		for part in boots.mesh:
+			for sample in part.rim:
+				_check(sample.uv.y < part.rows[1][0].z, "%s boot rim must sit above its next mesh row" % family)
+			var cuff: Vector2 = cuffs[part.leg]
+			_check(cuff.y > 0 and absf(cuff.x - Rig.ANKLES[part.leg].x) < cuff.y * .5,
+				"%s opening should surround its ankle" % family)
+		var pants := Armor.rival_piece("pants", family)
+		for pose in [lunge, kneel]:
+			var legs := []
+			for part in pants.mesh:
+				var vertices := Armor.leg_vertices(part, Rig.transforms(pose), true,
+					cuffs if pose == lunge else leather, pants.get("knee_blend", 46), part.leg)
+				legs.append(vertices)
+				var indices: PackedInt32Array = part.indices
+				for i in range(0, indices.size(), 3):
+					var a := vertices[indices[i]]
+					var b := vertices[indices[i + 1]]
+					var c := vertices[indices[i + 2]]
+					if (b - a).cross(c - a) <= 0:
+						_check(false, "%s leg %d folded over at triangle %d" % [family, part.leg, i / 3])
+						break
+			var columns: int = pants.mesh[0].rim.size()
+			for row in pants.mesh[0].joined_rows:
+				_check(legs[0][row * columns + columns - 1].is_equal_approx(legs[1][row * columns]),
+					"%s waist and crotch should stay joined when the legs move" % family)
 
 func _check_fighter_rig() -> void:
 	var pose := Rig.Pose.new()

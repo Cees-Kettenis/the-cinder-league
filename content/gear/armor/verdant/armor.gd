@@ -7,6 +7,7 @@ const RIVAL_ORDER := 5
 
 const PARTS := {
 	"chest": {
+		"wrist": Vector4(171, 755, 0.18, 1.2),
 		"texture": "res://content/gear/armor/verdant/chest.webp",
 		"sleeve_tint": Color(.14, .25, .20),
 		"offset": Vector2(-212.000, -291.333),
@@ -26,8 +27,10 @@ const PARTS := {
 		"offset": Vector2(-119, -200),
 		"size": Vector2(247, 249),
 		"closed": true,
+		"visor": Vector4(579, 117, 0.22, 16),
 	},
 	"pants": {
+		"waist": [12, 22, 34, 41, 41, 28, 26, 31, 15],
 		"texture": "res://content/gear/armor/verdant/pants.webp",
 		# Sections map armor pixel rows onto the leg pose so the armor bends with the fighter.
 		"mesh": [
@@ -66,6 +69,10 @@ const PARTS := {
 		"size": Vector2(283, 374),
 	},
 	"shoes": {
+		"openings": [
+			{"span": Vector2(24, 112), "lip": [14, 25, 31, 40, 35]},
+			{"span": Vector2(466, 594), "lip": [14, 19, 26, 35, 20]},
+		],
 		"texture": "res://content/gear/armor/verdant/shoes.webp",
 		"mesh": [
 			{"leg": 0, "rows": [

@@ -13,6 +13,7 @@ const PARTS := {
 		"closed": true,
 	},
 	"chest": {
+		"wrist": Vector4(156, 754, 0.41, 1.62),
 		"texture": SANDHIDE.chest.texture,
 		"offset": SANDHIDE.chest.offset,
 		"size": SANDHIDE.chest.size,

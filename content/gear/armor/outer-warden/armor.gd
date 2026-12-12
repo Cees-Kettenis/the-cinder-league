@@ -5,8 +5,10 @@ const ASSETS := "res://content/gear/armor/outer-warden/"
 
 # Each set uses the same rig attachment points. The fit follows the articulated sleeve.
 const PARTS := {
-	"helmet": {"texture": ASSETS + "helmet.webp", "offset": BASE.helmet.offset, "size": BASE.helmet.size, "closed": true},
+	"helmet": {"texture": ASSETS + "helmet.webp", "offset": BASE.helmet.offset, "size": BASE.helmet.size, "closed": true,
+		"visor": Vector4(567, 122, 0.15, 11)},
 	"chest": {
+		"wrist": Vector4(197, 751, -0.34, 1.24),
 		"texture": ASSETS + "chest.webp", "offset": BASE.chest.offset, "size": BASE.chest.size,
 		"sleeve_tint": Color(.20, .18, .19),
 		"weapon_arm": [
@@ -15,7 +17,7 @@ const PARTS := {
 			{"joint": BASE.chest.weapon_arm[2].joint, "fit": BASE.chest.weapon_arm[2].fit, "texture": ASSETS + "gauntlet.webp"},
 		],
 	},
-	"pants": {"texture": ASSETS + "pants.webp", "mesh": BASE.pants.mesh},
-	"shoes": {"texture": ASSETS + "shoes.webp", "mesh": BASE.shoes.mesh},
+	"pants": {"texture": ASSETS + "pants.webp", "waist": BASE.pants.waist, "mesh": BASE.pants.mesh},
+	"shoes": {"texture": ASSETS + "shoes.webp", "openings": BASE.shoes.openings, "mesh": BASE.shoes.mesh},
 	"shield": {"texture": ASSETS + "shield.webp", "size": BASE.shield.size},
 }
