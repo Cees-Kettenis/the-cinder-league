@@ -26,7 +26,7 @@ const PARTS := {
 			{"joint": Rig.WEAPON_ELBOW, "texture": "res://content/gear/armor/court/forearm.webp",
 				"fit": Transform2D(Vector2(0.187365, -0.045244), Vector2(-0.045867, 0.257596), Vector2(79.674000, -679.568667))},
 			{"joint": Rig.WEAPON_WRIST, "texture": "res://content/gear/armor/court/gauntlet.webp",
-				"palm": Vector3(471, 242, -.085)},
+				"palm": Vector3(494, 256, .20), "size": Vector2(112, 118)},
 		],
 	},
 	"helmet": {

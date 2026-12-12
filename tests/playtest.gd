@@ -661,25 +661,31 @@ func _check_arm_fit(chest: Dictionary, family: String) -> void:
 	_check(not edge.is_empty(), "%s should have a painted wrist edge" % family)
 	if edge.is_empty():
 		return
-	# Keep the middle of the forearm broad while fitting the elbow cap
-	# close to the hinge. A pinched wrist can still pass an overlap test.
+	# Measure the painted outline on each side of the elbow-to-wrist axis.
+	# A sleeve can meet both joints and still sit behind the bare forearm.
 	var elbow := Rig.local(Rig.PIVOTS[Rig.WEAPON_ELBOW])
-	var axis := elbow.direction_to(bracer.fit * bracer.socket)
+	var arm: Vector2 = bracer.fit * bracer.socket - elbow
+	var axis := arm.normalized()
 	var cap := Vector2(INF, -INF)
+	var middle := Vector2(INF, -INF)
 	for i in bracer.vertices.size():
 		var source: Vector2 = bracer.uv[i] * Vector2(plate.get_size())
 		if source.y >= plate.get_height() or source.x > bracer.socket.x * .75 or plate.get_pixelv(source).a < .5:
 			continue
 		var original: Vector2 = bracer.fit * source
 		var fitted: Vector2 = bracer.fit * bracer.vertices[i]
-		var along := axis.dot(original - elbow) / Rig.PIXEL_SCALE
-		if absf(along) < 20:
-			var across := axis.cross(fitted - elbow) / Rig.PIXEL_SCALE
+		var along := axis.dot(original - elbow)
+		var across := axis.cross(fitted - elbow) / Rig.PIXEL_SCALE
+		if absf(along) < 20 * Rig.PIXEL_SCALE:
 			cap.x = minf(cap.x, across)
 			cap.y = maxf(cap.y, across)
-		elif along >= 50:
-			_check(original.distance_to(fitted) < 6, "%s bracer should keep its width before the cuff" % family)
+		elif absf(along / arm.length() - .48) < .12:
+			middle.x = minf(middle.x, across)
+			middle.y = maxf(middle.y, across)
+			_check(axis.dot(fitted - original) > 0, "%s bracer should extend toward the hand" % family)
 	_check(cap.y - cap.x > 55 and cap.y - cap.x < 120, "%s elbow cap should follow the arm width" % family)
+	_check(middle.x < -35 and middle.y > 50 and middle.y - middle.x < 140,
+		"%s plate should span the bare forearm on both sides of the joint line" % family)
 	var palm: Vector3 = glove.get("palm", Armor.DEFAULT_PALM)
 	var anchor: Vector2 = glove.fit * Vector2(palm.x, palm.y)
 	_check(anchor.distance_to(Rig.local(Rig.GRIP)) < .01 and is_equal_approx(glove.fit.get_rotation(), palm.z),

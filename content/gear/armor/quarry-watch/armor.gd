@@ -22,7 +22,7 @@ const PARTS := {
 		"weapon_arm": [
 			{"joint": Rig.WEAPON_SHOULDER, "under_pauldron": true, "texture": ASSETS + "upper-arm.webp",
 				"fit": Transform2D(Vector2(.157, -.0046), Vector2(.0197, .1052), Vector2(59, -711))},
-			{"joint": Rig.WEAPON_ELBOW, "texture": ASSETS + "forearm.webp",
+			{"joint": Rig.WEAPON_ELBOW, "texture": ASSETS + "forearm.webp", "profile": Vector2(1.30, 4),
 				"fit": Transform2D(Vector2(.178, -.0442), Vector2(-.0489, .244), Vector2(80, -664))},
 			{"joint": Rig.WEAPON_WRIST, "texture": ASSETS + "gauntlet.webp", "size": Vector2(87, 99)},
 		],

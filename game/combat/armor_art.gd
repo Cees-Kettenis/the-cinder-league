@@ -13,7 +13,7 @@ const ANCHORS := {
 const LEGACY_SETS := ["leather", "studded", "mail"]
 const DEFAULT_PALM := Vector3(422, 290, .035)
 # The bracer ends just inside the glove, in the cuff's local frame.
-const GLOVE_CUFF := Rig.PIVOTS[Rig.WEAPON_WRIST] + Vector2(-25, 43)
+const GLOVE_CUFF := Rig.PIVOTS[Rig.WEAPON_WRIST] + Vector2(-25, 36)
 const BRACER_END := GLOVE_CUFF + Vector2(30, -15)
 const SHIELD_CENTER := Rig.ORIGIN + Vector2(196, 658) * Rig.PIXEL_SCALE
 
@@ -63,10 +63,12 @@ static func load_piece(definition: Dictionary) -> Dictionary:
 	for section in piece.get("weapon_arm", []):
 		match section.joint:
 			Rig.WEAPON_SHOULDER:
-				# Extend into the shoulder cap, keeping the elbow end in place.
-				var extra := Vector2(10, 37)
-				section.fit.origin -= extra
-				section.fit.y += extra / section.texture.get_height()
+				# Fill the shoulder cap and carry the sleeve down to the bend.
+				var shoulder_overlap := Vector2(22, 37)
+				section.fit.origin -= shoulder_overlap
+				section.fit.y += (shoulder_overlap + Vector2(18, 6)) / section.texture.get_height()
+				section.fit.origin -= section.fit.x * section.texture.get_width() * .085
+				section.fit.x *= 1.25
 			Rig.WEAPON_ELBOW:
 				_fit_forearm(section, piece.bracer_lip)
 			Rig.WEAPON_WRIST:
@@ -102,8 +104,8 @@ static func _fit_upper_arm(section: Dictionary) -> void:
 			section.uv.append(uv)
 	_index_sleeve(section, 5)
 
-# Shape the cap around the elbow hinge and taper the other end into
-# the glove. Preserve the width of the plate between the two joints.
+# Measure along the arm, since the painted plates sit at different angles.
+# Keep the cap on the hinge and bring the fullest part forward like the bare arm.
 static func _fit_forearm(section: Dictionary, lip: Array) -> void:
 	var size: Vector2 = section.texture.get_size()
 	var start := Vector2(lip[0], lip[1])
@@ -111,12 +113,18 @@ static func _fit_forearm(section: Dictionary, lip: Array) -> void:
 	var fit: Transform2D = section.fit
 	section.socket = start.lerp(end, .5) - Vector2(lip[4], 0)
 	var elbow := Rig.local(Rig.PIVOTS[Rig.WEAPON_ELBOW])
-	var axis: Vector2 = (fit * section.socket - elbow).normalized()
+	var arm: Vector2 = fit * section.socket - elbow
+	var length := arm.length()
+	var axis := arm / length
+	var inverse := fit.affine_inverse()
+	var forward := inverse.basis_xform(axis)
+	# Width multiplier and offset across the forearm in rig units.
+	var profile: Vector2 = section.get("profile", Vector2(1.14, -4))
 	var normal := Vector2(-axis.y, axis.x)
-	var across := fit.affine_inverse().basis_xform(normal)
+	var across := inverse.basis_xform(normal)
 	section.vertices = PackedVector2Array()
 	section.uv = PackedVector2Array()
-	const COLUMNS := 11
+	const COLUMNS := 15
 	for row in 25:
 		var y := size.y * row / 24.0
 		var t := clampf(inverse_lerp(start.y, end.y, y), 0, 1)
@@ -124,13 +132,17 @@ static func _fit_forearm(section: Dictionary, lip: Array) -> void:
 		for col in COLUMNS:
 			var u := float(col) / (COLUMNS - 1)
 			var texel := Vector2(edge * u, y)
-			var distance := normal.dot(fit.basis_xform(texel - section.socket))
-			var along := axis.dot(fit * texel - elbow) / Rig.PIXEL_SCALE
-			var cap := 1.0 - smoothstep(7, 50, along)
-			var taper := .52 * smoothstep(.60, 1.0, u)
-			var offset := across * ((.36 * cap + taper) * distance - cap * 6)
+			var point := fit * texel - elbow
+			var distance := normal.dot(point)
+			var along := axis.dot(point) / length
+			var cap := 1.0 - smoothstep(.04, .36, along)
+			var cuff := smoothstep(.62, .96, along)
+			var middle := 1.0 - cap - cuff
+			var width_change := (profile.x - 1.0) * (1.0 - cuff) - .50 * cap - .55 * cuff
+			var center := (12 + .5 * profile.y) * cap + profile.y * middle
+			var offset := forward * (8 * middle) + across * (width_change * distance + center)
 			section.uv.append(texel / size)
-			section.vertices.append(texel - offset)
+			section.vertices.append(texel + offset)
 	_index_sleeve(section, COLUMNS)
 
 static func _index_sleeve(section: Dictionary, columns: int) -> void:
@@ -150,7 +162,9 @@ static func _fit_glove(section: Dictionary, cuff: Vector2, lip: Array) -> void:
 	var center := Vector2(palm.x, palm.y)
 	var hand := Transform2D(palm.z, grip).scaled_local(extent / size)
 	section.fit = hand.translated_local(-center)
-	var delta: Vector2 = Rig.local(GLOVE_CUFF) - section.fit * cuff
+	var rim: Vector2 = section.fit * cuff
+	var delta := Rig.local(GLOVE_CUFF) - rim
+	var normal := (Rig.local(GLOVE_CUFF) - grip).orthogonal().normalized()
 	var toward := Vector2(-1, .36)
 	toward /= (cuff - center).dot(toward)
 	var top: float = section.get("trim_top", 0.0)
@@ -173,7 +187,8 @@ static func _fit_glove(section: Dictionary, cuff: Vector2, lip: Array) -> void:
 			var texel := Vector2(lerpf(edge.x, size.x, i / 16.0), edge.y)
 			var point: Vector2 = section.fit * texel
 			var depth := clampf((texel - center).dot(toward), 0.0, 1.0)
-			section.vertices.append(point + delta * depth)
+			var spread := normal * normal.dot(point - rim) * .24
+			section.vertices.append(point + (delta + spread) * depth)
 			section.weights.append(depth)
 			section.uv.append(texel / size)
 	_index_sleeve(section, 17)
