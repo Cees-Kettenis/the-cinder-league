@@ -1,8 +1,8 @@
 extends RefCounted
 ## Cloth and fire overlays shared by the town and the arenas.
 
-const MESH_COLUMNS := 3
-const MESH_ROWS := 5
+const MESH_COLUMNS := 10
+const MESH_ROWS := 12
 
 var glow: GradientTexture2D
 
@@ -18,29 +18,48 @@ func _init() -> void:
 	glow.width = 64
 	glow.height = 64
 
-func draw_banner(canvas: CanvasItem, painting: Texture2D, design_size: Vector2,
-		box: Rect2, time: float, strength: float = 1.0) -> void:
+# A gust crosses the scene before the lighter fabric settles. Use the same
+# clock for adjoining flags, smoke and foliage.
+static func wind(time: float, x: float) -> float:
+	var t := time - x * .002
+	return (.53 + .28 * sin(t * .67) + .19 * sin(t * 1.09)) * (.72 * sin(t * 1.68) + .28 * sin(t * 2.73))
+
+# The banner is painted into the wall. Carry a narrow strip of background
+# with the hem so it can move without exposing a second, stationary edge.
+# A positive notch cuts a swallowtail. A negative one forms a pointed pennant.
+func draw_banner(canvas: CanvasItem, painting: Texture2D, design: Vector2,
+		box: Rect2, time: float, notch: float, strength: float) -> void:
 	var points := PackedVector2Array()
 	var uv := PackedVector2Array()
 	var colors := PackedColorArray()
-	var stride := MESH_COLUMNS + 1
-	# Only the interior moves. Stationary outer vertices avoid seams in the baked painting.
-	for row in MESH_ROWS + 1:
-		var v := float(row) / MESH_ROWS
+	var pad := clampf(box.size.x * .16, 2.5, 10)
+	var t := time - box.position.x * .002
+	var stride := MESH_COLUMNS + 3
+	for row in MESH_ROWS + 2:
+		var v := minf(1, float(row) / MESH_ROWS)
+		var sway := wind(time - v * .68, box.position.x)
+		var gust := .56 + .28 * sin(t * .9) + .16 * cos(t * .53)
 		for col in stride:
-			var u := float(col) / MESH_COLUMNS
-			var base := box.position + box.size * Vector2(u, v)
-			var weight := sin(u * PI) * sin(v * PI)
-			var wind := sin(time * 2.0 - v * 7.0 + u * 1.9)
-			var shift := Vector2(wind * minf(6.0, box.size.x * .12), sin(time * 1.8 + u * 3.7) * 1.8) * weight
-			var shade := 1.0 - (1.0 + wind) * .085 * weight
-			points.append(base + shift * strength)
-			uv.append(base / design_size)
+			var u := clampf(float(col - 1) / MESH_COLUMNS, 0, 1)
+			var tip := 1.0 - absf(2.0 * u - 1.0)
+			var length := box.size.y - (notch * tip if notch > 0 else -notch * (1.0 - tip))
+			var base := box.position + Vector2(u * box.size.x, v * length)
+			var rim := col == 0 or col == stride - 1 or row == MESH_ROWS + 1
+			if col == 0 or col == stride - 1:
+				base.x += -pad if col == 0 else pad
+			if row == MESH_ROWS + 1:
+				base.y += pad
+			var fold := u * TAU * 1.42 - v * 2.4 + t * 1.52 + sway * .75
+			var free := 0.0 if rim else strength * v * (1.3 - .3 * v)
+			var offset := Vector2(sway + .28 * gust * sin(fold), -.26 * absf(sway) + .19 * gust * cos(fold))
+			var shade := 1.0 + free * gust * (.094 * cos(fold) - .027 * sin(fold * 2.0))
+			points.append(base + offset * pad * .38 * free)
+			uv.append(base / design)
 			colors.append(Color(shade, shade, shade))
 	_draw_cloth_mesh(canvas, painting, points, uv, colors, stride)
 
 func draw_drape(canvas: CanvasItem, painting: Texture2D, design_size: Vector2,
-		folds: PackedVector3Array, time: float) -> void:
+		folds: PackedVector3Array, time: float, strength: float) -> void:
 	var points := PackedVector2Array()
 	var uv := PackedVector2Array()
 	var colors := PackedColorArray()
@@ -51,26 +70,49 @@ func draw_drape(canvas: CanvasItem, painting: Texture2D, design_size: Vector2,
 		for fold in folds:
 			var u := (fold.x - left) / width
 			var base := Vector2(fold.x, lerpf(fold.y, fold.z, v))
-			# The pinned ends and the contour stay fixed while the folds inside rise and settle.
-			var weight := pow(sin(u * PI) * sin(v * PI), 2.0)
-			var wind := sin(time * 2.1 - u * 4.7 - v * 1.2)
-			var shade := 1.0 - (1.0 + wind) * .022 * weight
-			points.append(base + Vector2(.45, 1.8) * wind * weight)
+			var weight := sin(u * PI) * sin(v * PI) * strength
+			var wave := wind(time - u * .6 - v * .3, left)
+			var shade := 1.0 + (.045 * sin(time * 1.7 - u * 5.0 - v) + wave * .04) * weight
+			points.append(base + Vector2(.36, 1.0) * minf(2.6, (fold.z - fold.y) * .09) * wave * weight)
 			uv.append(base / design_size)
 			colors.append(Color(shade, shade, shade))
 	_draw_cloth_mesh(canvas, painting, points, uv, colors, folds.size())
 
+var _grids := {}
+
 func _draw_cloth_mesh(canvas: CanvasItem, painting: Texture2D, points: PackedVector2Array,
 		uv: PackedVector2Array, colors: PackedColorArray, stride: int) -> void:
-	for row in MESH_ROWS:
-		for col in stride - 1:
-			var a := row * stride + col
-			var b := a + 1
-			var c := a + stride
-			var d := c + 1
-			canvas.draw_primitive(PackedVector2Array([points[a], points[b], points[d], points[c]]),
-				PackedColorArray([colors[a], colors[b], colors[d], colors[c]]),
-				PackedVector2Array([uv[a], uv[b], uv[d], uv[c]]), painting)
+	var key := Vector2i(stride, points.size())
+	if not _grids.has(key):
+		var indices := PackedInt32Array()
+		for row in points.size() / stride - 1:
+			for col in stride - 1:
+				var a := row * stride + col
+				indices.append_array(PackedInt32Array([a, a + 1, a + stride, a + 1, a + stride + 1, a + stride]))
+		_grids[key] = indices
+	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), _grids[key], points, colors,
+		uv, PackedInt32Array(), PackedFloat32Array(), painting.get_rid())
+
+func light(canvas: CanvasItem, center: Vector2, extent: Vector2, color: Color) -> void:
+	canvas.draw_texture_rect(glow, Rect2(center - extent * .5, extent), false, color)
+
+func motes(canvas: CanvasItem, area: Rect2, time: float, color: Color, count: int, drift: Vector2, radius: float) -> void:
+	for i in count:
+		var age := fposmod(i * .38196 + time * (.072 + .011 * (i % 5)), 1)
+		var at := Vector2(fposmod(i * .718 + age * drift.x, 1), fposmod(i * .429 + age * drift.y, 1))
+		at.x += .025 * sin(time * .88 + i)
+		var fade := sin(age * PI) * smoothstep(0, .13, minf(at.x, 1 - at.x)) * smoothstep(0, .13, minf(at.y, 1 - at.y))
+		var size := radius * (1.0 + .33 * sin(i * 3.1 + time))
+		var point := area.position + at * area.size
+		light(canvas, point, Vector2.ONE * size * 6, Color(color, color.a * fade * .38))
+		canvas.draw_circle(point, size, Color(color, color.a * fade), true, -1, true)
+
+func shaft(canvas: CanvasItem, source: Vector2, end: Vector2, width: float, color: Color) -> void:
+	var clear := Color(color, 0)
+	var edge := Vector2(width, 0)
+	for sign_x in [-1, 1]:
+		canvas.draw_primitive(PackedVector2Array([source, source + edge * .35 * sign_x, end + edge * sign_x, end]),
+			PackedColorArray([color, clear, clear, Color(color, color.a * .14)]), PackedVector2Array())
 
 func draw_fire(canvas: CanvasItem, box: Rect2, time: float, forge: bool = false,
 		intensity: float = 1.0) -> void:

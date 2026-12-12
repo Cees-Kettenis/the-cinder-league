@@ -2,8 +2,10 @@ extends RefCounted
 
 const DESIGN_SIZE := Vector2(1000, 563)
 const BANNERS := [
-	Rect2(351, 179, 42, 75), Rect2(608, 180, 42, 74),
-	Rect2(117, 164, 21, 43), Rect2(862, 163, 21, 45),
+	[Rect2(346, 169, 52, 137), 31],
+	[Rect2(604, 169, 52, 137), 31],
+	[Rect2(116, 160, 23, 71), 14],
+	[Rect2(861, 160, 23, 71), 14],
 ]
 # Each column marks the top and bottom of the cloth at a given x, inside the painted edge.
 const DRAPES := [

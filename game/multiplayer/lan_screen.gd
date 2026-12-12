@@ -17,6 +17,7 @@ const TOAST_DURATION := 3.5
 const TOAST_BG := Color("#15110e")
 const TOAST_TEXT := Color("#fff6e8")
 
+var ambient_level := Stage.Ambience.FULL
 var session: Session
 var player_name := ""
 var serif: Font
@@ -451,6 +452,7 @@ func _setup_portrait(grid: Control, gladiator: String, arena: int) -> void:
 	artwork.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_portrait = Stage.new()
 	_portrait.kind = "avatar"
+	_portrait.ambience = ambient_level
 	_portrait.open_preview = true
 	_portrait.data = session.rules.data
 	_portrait.size_flags_vertical = SIZE_EXPAND_FILL

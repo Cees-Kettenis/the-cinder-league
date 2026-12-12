@@ -19,7 +19,9 @@ content/arenas/your-arena/
 
 The content catalog discovers the folder by convention. The arena file holds its own enemies and progression values. Build each league with the existing gear, spell effects, and fighter rig. Shared move rules live in [the balance file](../../content/balance.json).
 
-For background movement, add an optional `ambience.gd` beside the backdrops. The [Glass Crucible layout](../../content/arenas/glass-crucible/ambience.gd) shows how to place cloth, flames, lamp glows, and spectator routes using coordinates measured on the painting at 1,000 pixels wide. Keep cloth rectangles inside the fabric and set walkway endpoints along the top of a railing. Check the anchors in the arena lobby and with the fight camera panned to each side.
+For background movement, add an optional `ambience.gd` beside the backdrops. The [Glass Crucible layout](../../content/arenas/glass-crucible/ambience.gd) shows how to place cloth, flames, lamp glows, and spectator routes using coordinates measured on the painting at 1,000 pixels wide. Set walkway endpoints along the top of a railing. Check the anchors in the arena lobby and with the fight camera panned to each side.
+
+For hanging cloth, add a pair to `BANNERS`, such as `[Rect2(397, 67, 36, 89), 23]`. The rectangle runs from the hanging rod to the lowest point of the hem. The second number sets the depth of the V cut in pixels. Use a negative depth for a pennant with a point in the middle, or zero for a straight edge. Leave space around the outline for the moving hem.
 
 For curved fabric, trace the top and bottom of each drape using the `DRAPES` columns in the [Suncrest Bastion layout](../../content/arenas/suncrest-bastion/ambience.gd).
 

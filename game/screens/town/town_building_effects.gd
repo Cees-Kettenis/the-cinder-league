@@ -3,6 +3,7 @@ extends RefCounted
 
 signal sound_requested(cue: String)
 
+const Effects = preload("res://game/screens/backdrop_effects.gd")
 const Armor = preload("res://game/combat/armor_art.gd")
 const LANTERN := Vector2(1147, 422)
 const CHIMNEY := Vector2(866, 292)
@@ -96,7 +97,7 @@ func _draw_smoke(canvas: CanvasItem, now: float) -> void:
 		var phase := fposmod(now / 3.8 + index / 7.0, 1.0)
 		var seed := index * 2.399
 		var opacity := smoothstep(0.0, .10, phase) * (1.0 - smoothstep(.35, 1.0, phase))
-		var wind := sin(phase * 5.0 + seed) * 11.0 * phase
+		var wind := (sin(phase * 5.0 + seed) * 8.0 + Effects.wind(now - phase, CHIMNEY.x) * 16) * phase
 		var center := CHIMNEY + Vector2((index % 3 - 1) * 3.0 + 66.0 * phase * phase + wind, -85.0 * phase)
 		var width := lerpf(17.0, 61.0, phase)
 		var puff := Vector2(width, width * .82)

@@ -40,6 +40,7 @@ func _run() -> void:
 	_check_arena_view(data)
 	_check_fighter_rig()
 	_check_presentation(data)
+	_check_ambience(data)
 	_check_skin_tones()
 	_check_weapon_grips(data)
 	_check_rival_weapon_art(data)
@@ -647,6 +648,46 @@ func _check_presentation(data: RefCounted) -> void:
 	change.spell_id = "magic_shield"
 	stage.animate(change)
 	_check(not stage.crimson_wards[0], "Magic Shield should replace the Holdfast effect")
+	stage.free()
+
+func _check_ambience(data: RefCounted) -> void:
+	var town := Stage.TownAmbience.new(data, 1729)
+	var smith_beats := [0]
+	town.sound_requested.connect(func(cue: String) -> void:
+		if cue == "smith":
+			smith_beats[0] += 1)
+	for tick in 118:
+		town.advance(tick * .1)
+	_check(smith_beats[0] == Stage.TownAmbience.SMITH_BEATS.size(),
+		"The smith should sound once per strike even when the frame crosses a beat")
+	town.daylight = 3
+	town.advance(13.2)
+	_check(smith_beats[0] == Stage.TownAmbience.SMITH_BEATS.size(), "The smith should be quiet after dark")
+	var scenes := {}
+	for tick in range(54, 1800):
+		var time := tick * .25
+		town.advance(time)
+		for walker in town.pedestrians(time):
+			scenes[walker.scene] = true
+			_check(walker.mean_depth > 0 and walker.feet.is_finite() and walker.pace >= 0 and walker.pace <= 1,
+				"A pedestrian should stay inside the street perspective and ease to a stop")
+	_check(scenes.size() >= 3, "Long visits should include encounters beyond ordinary foot traffic")
+	var stage := Stage.new()
+	stage.data = data
+	stage.kind = "battle"
+	stage.full_arena = true
+	stage.ambience = Stage.Ambience.OFF
+	var impacts := [0]
+	stage.impact_reached.connect(func() -> void: impacts[0] += 1)
+	stage.animate({"action": "advance", "side": 0, "positions": [4, 7], "damage": 0, "armor_hit": 0})
+	stage._process(1)
+	_check(impacts[0] == 1 and stage.elapsed == stage.action_time and stage._scuffs.is_empty(),
+		"Turning off ambience should keep turn cues and skip footprints")
+	stage.ambience = Stage.Ambience.FULL
+	for i in 20:
+		stage.animate({"action": "advance", "side": 0, "positions": [3 + i % 2, 7], "damage": 0, "armor_hit": 0})
+		stage._process(1)
+	_check(stage._scuffs.size() == 32, "Long fights should retain only the most recent footprints")
 	stage.free()
 
 func _check_skin_tones() -> void:
@@ -1634,10 +1675,15 @@ func _check_equipped_shop_selection() -> void:
 	root.add_child(ui)
 	ui.sound.enabled = false
 	ui.game.create(0, "Gladiator", 0, 0, ui.data.build_stats("weapon", 10))
+	for i in 5:
+		ui.game.state.bouts = i
+		_check(ui._time_of_day() == i % 4, "Each completed regular bout should advance the town clock")
+	ui.game.state.bouts = 0
 	for id in ["sword", "leather_chest", "leather_pants"]:
 		ui.game.purchase(ui.data.items[id])
 
 	ui._enter_shop("weapon")
+	_check(ui.shop_stage.room.kind == "weapon", "The Weaponsmith should use the forge")
 	var sword: Button = ui.shop_entries.sword
 	var highlight: StyleBoxFlat = sword.get_theme_stylebox("normal")
 	_check(ui.selected_item == "sword" and highlight.border_color == ui.shop_view.GOLD and ui.shop_buy.disabled,
@@ -1659,6 +1705,7 @@ func _check_equipped_shop_selection() -> void:
 		"Equipping another weapon should move the equipped marker")
 
 	ui._enter_shop("armor")
+	_check(ui.shop_stage.room.kind == "armor", "The Armory should use the fitting room")
 	_check(ui.selected_item == "leather_chest" and ui.shop_entries.leather_chest.accessibility_description == "Equipped",
 		"The Armory should open with the equipped chest plate selected and marked")
 	ui._select_armor("pants")
@@ -2187,6 +2234,11 @@ func _check_display_settings() -> void:
 		root.add_child(ui)
 		ui._show_settings()
 		var display := _find_button(ui.settings_popup, "Display") as OptionButton
+		var effects := _find_button(ui.settings_popup, "Ambient effects") as OptionButton
+		if _check(effects != null and effects.item_count == 3 and effects.selected == Stage.Ambience.FULL,
+				"Existing settings should default to full ambience"):
+			effects.select(Stage.Ambience.REDUCED)
+			effects.item_selected.emit(Stage.Ambience.REDUCED)
 		var scale_choice := _find_button(ui.settings_popup, "UI scale") as OptionButton
 		if _check(scale_choice != null and scale_choice.item_count == 5 and scale_choice.get_selected_id() == 0,
 				"Older settings should default to automatic UI scaling and offer four manual sizes"):
@@ -2205,6 +2257,7 @@ func _check_display_settings() -> void:
 			var saved := ConfigFile.new()
 			_check(saved.load(path) == OK and saved.get_value("display", "mode", -1) == display.get_item_id(next_index)
 				and saved.get_value("display", "scale", -1) == 125
+				and saved.get_value("display", "ambience", -1) == Stage.Ambience.REDUCED
 				and not saved.has_section_key("display", "fullscreen_bouts"),
 				"Changing the display setting should save the selected mode and remove the legacy key")
 		ui.free()

@@ -176,6 +176,9 @@ var shop_buy: Button
 var shop_entries: Dictionary = {}
 var fight: Control
 var ui_scale := 0
+var ambient_level := Stage.Ambience.FULL
+var _known_stock := {}
+var _just_available := {}
 var display_mode: int = DisplayMode.WINDOWED
 var window_mode_before_fullscreen := Window.MODE_WINDOWED
 var settings_popup: PopupPanel
@@ -212,6 +215,7 @@ func _ready() -> void:
 	var settings := ConfigFile.new()
 	if settings.load(USER_SETTINGS) == OK:
 		sound.enabled = bool(settings.get_value("audio", "enabled", true))
+		ambient_level = clampi(int(settings.get_value("display", "ambience", Stage.Ambience.FULL)), 0, 2)
 		var saved_scale := int(settings.get_value("display", "scale", 0))
 		if saved_scale in UI_SCALES:
 			ui_scale = saved_scale
@@ -987,7 +991,22 @@ func _display_settings(menu: VBoxContainer) -> void:
 		scale_options.add_item("UI scale  ·  " + caption, percent)
 	scale_options.select(scale_options.get_item_index(ui_scale))
 	menu.add_child(scale_options)
+	var effects := OptionButton.new()
+	effects.accessibility_name = "Ambient effects"
+	for mode in ["Off", "Reduced", "Full"]:
+		effects.add_item("Ambient effects  ·  " + mode)
+	effects.select(ambient_level)
+	menu.add_child(effects)
 	var save_notice := _settings_notice(menu)
+	effects.item_selected.connect(func(index: int) -> void:
+		ambient_level = index
+		if is_instance_valid(_lan_screen):
+			_lan_screen.ambient_level = ambient_level
+		for stage in get_tree().get_nodes_in_group("ambient_stages"):
+			if is_ancestor_of(stage):
+				stage.ambience = index
+		_sync_audio()
+		save_notice.visible = not _save_settings())
 	scale_options.item_selected.connect(func(index: int) -> void:
 		ui_scale = scale_options.get_item_id(index)
 		save_notice.visible = not _save_settings()
@@ -1075,7 +1094,8 @@ func _sync_audio() -> void:
 	var wanted := _music_for_screen()
 	var title_to_town := music_player.stream == TITLE_THEME and wanted == TOWN_THEME
 	var crowd_audible := current_screen == "battle" and bool(Content.arena(fight.stage.arena).get("crowd", true))
-	sound.set_ambience(crowd_audible, current_screen == "town", 3.1 if title_to_town else .42)
+	sound.set_ambience(crowd_audible, current_screen == "town", 3.1 if title_to_town else .42,
+		current_screen == "shop" and shop_type == "weapon" and ambient_level != Stage.Ambience.OFF)
 	if wanted != TITLE_THEME and _title_announcer.playing:
 		_title_announcer.stop()
 	var multiplayer := current_screen == "multiplayer" or _lan_battle
@@ -1167,6 +1187,7 @@ func _save_settings() -> bool:
 		settings.erase_section_key("display", "fullscreen_bouts")
 	settings.set_value("display", "mode", display_mode)
 	settings.set_value("display", "scale", ui_scale)
+	settings.set_value("display", "ambience", ambient_level)
 	if settings.has_section_key("controls", "magic_preview"):
 		settings.erase_section_key("controls", "magic_preview")
 	for legacy_keys in LEGACY_SHOP_TAB_BINDINGS.values():
@@ -1196,6 +1217,10 @@ func _xp_bar(parent: Node, palette: ShopView) -> void:
 func _stage(parent: Node, kind: String, height: int = 205, arena: int = 0) -> Stage:
 	var stage := Stage.new()
 	stage.kind = kind
+	stage.ambience = ambient_level
+	if kind == "town":
+		stage.daylight = _time_of_day()
+		stage.tired = game.state.outcome.get("winner", 0) == 1
 	stage.arena = arena
 	stage.data = data
 	stage.custom_minimum_size.y = height
@@ -1214,6 +1239,8 @@ func show_menu() -> void:
 	_show_title(false)
 
 func _show_title(selecting_slot: bool) -> void:
+	_known_stock.clear()
+	_just_available.clear()
 	_page("slots" if selecting_slot else "menu", "")
 	var hero := Control.new()
 	hero.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1659,6 +1686,28 @@ func _confirm_character() -> void:
 			return
 	show_town()
 
+func _time_of_day() -> int:
+	var bouts := int(game.state.bouts) + int(game.state.tournament)
+	for index in game.arena_index():
+		bouts += data.arenas[index].tournament.size()
+	return bouts % 4
+
+func _check_stock() -> void:
+	for item in data.items.values():
+		if item.get("retired", false):
+			continue
+		var available: bool = item.price <= game.state.gold and data.lock_reason(game.state, item).is_empty()
+		if available and not _known_stock.get(item.id, true) and item.id not in game.state.owned:
+			_just_available[item.id] = true
+		if not available:
+			_just_available.erase(item.id)
+		_known_stock[item.id] = available
+
+func _fade_in(node: Control) -> void:
+	if ambient_level == Stage.Ambience.FULL:
+		node.modulate.a = .48
+		node.create_tween().tween_property(node, "modulate:a", 1.0, .18)
+
 func show_town() -> void:
 	if game.is_fallen():
 		show_menu()
@@ -1671,7 +1720,9 @@ func show_town() -> void:
 		return
 	var palette := _arena_palette()
 	_page("town", "", palette)
+	_check_stock()
 	var map := _stage(content, "town", 350)
+	_fade_in(map)
 	map.town_sound_requested.connect(sound.play)
 	_town_destination(map, palette, Rect2(44, 375, 345, 414), "attack", "Weaponsmith", _enter_shop.bind("weapon"), "weaponsmith")
 	_town_destination(map, palette, Rect2(397, 383, 309, 301), "helmet", "Armory", _enter_shop.bind("armor"), "armory")
@@ -1774,6 +1825,8 @@ func _enter_shop(kind: String) -> void:
 	shop_type = kind
 	selected_item = ""
 	show_shop()
+	if current_screen == "shop":
+		_fade_in(shop_stage)
 	if from_town and current_screen == "shop":
 		sound.play("shop_bell")
 
@@ -1784,6 +1837,7 @@ func show_shop() -> void:
 	if game.state.pending:
 		_allocate_level()
 		return
+	_check_stock()
 	shop_view = _arena_palette()
 	_page("shop", "", shop_view)
 	var doors := _row(content, 6)
@@ -1819,6 +1873,9 @@ func show_shop() -> void:
 			equipped_id = item.id
 	shop_stage = _stage(shop_view.preview, "avatar", 180)
 	shop_stage.open_preview = true
+	shop_stage.room = Stage.ShopAmbience.new(shop_type)
+	shop_stage.clip_contents = true
+	shop_stage.town_sound_requested.connect(sound.play)
 	if shop_type == "weapon":
 		var swing := _button(shop_view.preview, "Preview swing", shop_stage.preview_swing)
 		shop_view.style_button(swing)
@@ -1891,6 +1948,9 @@ func _stock_price_width() -> int:
 func _add_stock_row(item: Dictionary, columns: Array) -> void:
 	var button := _button(shop_view.stock, "", _select_stock_item.bind(item.id))
 	button.accessibility_name = item.name
+	if _just_available.erase(item.id) and ambient_level == Stage.Ambience.FULL:
+		button.self_modulate = Color(1.85, 1.53, 1.15)
+		button.create_tween().tween_property(button, "self_modulate", Color.WHITE, 1.45)
 	var locked: String = data.lock_reason(game.state, item)
 	button.tooltip_text = locked
 	button.custom_minimum_size.y = 54
@@ -2020,6 +2080,7 @@ func _magic_loadout_tile(item: Dictionary, active: bool, action: Callable, numbe
 	var tile := _button(shop_view.kit, "", action)
 	shop_view.style_button(tile, active)
 	tile.custom_minimum_size.y = 58 if item.is_empty() else 98
+	tile.set_meta("item_id", item.get("id", ""))
 	var caption := "Slot %d" % number if number > 0 else "Potion pouch"
 	var title: String = item.get("name", "Empty" if number > 0 else "Empty potion pouch")
 	tile.accessibility_name = "%s, %s" % [caption, title]
@@ -2088,6 +2149,7 @@ func _show_spell_checkout_actions() -> void:
 
 func _show_equipped_weapon(weapon: Dictionary) -> void:
 	var art := shop_view.icon(shop_view.kit, _item_icon(weapon))
+	art.set_meta("item_id", weapon.id)
 	art.custom_minimum_size = Vector2(0, 120)
 	art.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var inspect := _button(shop_view.kit, weapon.name, _select_stock_item.bind(weapon.id))
@@ -2114,6 +2176,7 @@ func _kit_row(caption: String, item: Dictionary, value: String = "", active: boo
 		shop_view.style_button(tile, active)
 		tile.custom_minimum_size.y = 72
 		tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		tile.set_meta("item_id", item.get("id", ""))
 		tile.accessibility_name = caption + (", empty" if item.is_empty() else ", " + item.name)
 		line = shop_view.inset_row(tile)
 	else:
@@ -2278,7 +2341,7 @@ func _refresh_equipment_detail(item: Dictionary) -> void:
 func _reveal_shop_item(id: String, scroll: ScrollContainer) -> void:
 	# A new shop or a change in the checkout height can resize the viewport after selection.
 	await get_tree().process_frame
-	if is_instance_valid(scroll) and scroll.is_inside_tree() and selected_item == id:
+	if is_instance_valid(scroll) and scroll.is_inside_tree() and selected_item == id and shop_entries.has(id):
 		scroll.ensure_control_visible(shop_entries[id])
 
 func _set_shop_buy_caption(item: Dictionary) -> void:
@@ -2457,6 +2520,20 @@ func _purchase_shop_item(item: Dictionary, index: int) -> void:
 	else:
 		page_notice = err
 	show_shop()
+	if err.is_empty() and ambient_level == Stage.Ambience.FULL:
+		for tile: Control in shop_view.kit.get_children():
+			if tile.get_meta("item_id", "") == item.id:
+				_settle_item.call_deferred(tile)
+
+func _settle_item(tile: Control) -> void:
+	if not is_instance_valid(tile) or not tile.is_inside_tree():
+		return
+	tile.pivot_offset = tile.size * .5
+	tile.scale = Vector2.ONE * .88
+	tile.modulate = Color(1.55, 1.29, .95)
+	var tween := tile.create_tween().set_parallel()
+	tween.tween_property(tile, "scale", Vector2.ONE, .31).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(tile, "modulate", Color.WHITE, .48)
 
 func _clear_spell() -> void:
 	var index: int = game.state.loadout.spells.find(selected_item)
@@ -2646,6 +2723,7 @@ func _show_multiplayer() -> void:
 	_lan_outcome_ready = false
 	_page("multiplayer", "Multiplayer")
 	_lan_screen = LanScreen.new()
+	_lan_screen.ambient_level = ambient_level
 	_lan_screen.serif = serif
 	_lan_screen.item_icon = _item_icon
 	_lan_screen.player_name = _lan_player_name
@@ -2703,6 +2781,7 @@ func _open_lan_bout(opening: Dictionary) -> void:
 	fight.versus_error.connect(lan.leave_lobby)
 	fight.finished.connect(_finish_lan_bout)
 	add_child(fight)
+	fight.stage.ambience = ambient_level
 	fight.start(serif, is_instance_valid(settings_popup), _item_icon)
 	fight.set_shortcuts(key_bindings, _key_name)
 	var row := _row(fight, 8)
@@ -2780,6 +2859,7 @@ func _open_bout(snapshot: Dictionary) -> void:
 	fight.finished.connect(_finish_bout)
 	add_child(fight)
 	_sync_audio.call_deferred()
+	fight.stage.ambience = ambient_level
 	fight.start(serif, is_instance_valid(settings_popup), _item_icon)
 	fight.set_shortcuts(key_bindings, _key_name)
 
@@ -2914,6 +2994,11 @@ func _announce_bout_result(won: bool, detail: String, draw: bool = false) -> Con
 		subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		subtitle.add_theme_color_override("font_outline_color", Color("#22161a"))
 		subtitle.add_theme_constant_override("outline_size", 4)
+		if won and detail.ends_with(" unlocked") and ambient_level == Stage.Ambience.FULL:
+			var palette := _arena_palette()
+			subtitle.add_theme_stylebox_override("normal", palette.frame(palette.base, ShopView.GOLD, 7))
+			subtitle.scale.y = .05
+			subtitle.create_tween().tween_property(subtitle, "scale:y", 1.0, .44).set_delay(.26).set_trans(Tween.TRANS_SINE)
 	var center_pivot := func() -> void: overlay.pivot_offset = overlay.size * .5
 	overlay.resized.connect(center_pivot)
 	center_pivot.call()

@@ -1,7 +1,10 @@
 extends RefCounted
 
 const DESIGN_SIZE := Vector2(1000, 563)
-const BANNERS := [Rect2(194, 100, 71, 259), Rect2(739, 100, 72, 258)]
+const BANNERS := [
+	[Rect2(195, 104, 71, 257), -90],
+	[Rect2(738, 104, 71, 257), -90],
+]
 const FLAMES := [Rect2(112, 233, 64, 64), Rect2(821, 233, 68, 64)]
 const LIGHTS := [
 	[Vector2(500, 164), Vector2(176, 124), Color("#c63a3a")],

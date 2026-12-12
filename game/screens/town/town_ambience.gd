@@ -9,8 +9,13 @@ const Appearance = preload("res://game/catalog/appearance.gd")
 const BuildingEffects = preload("res://game/screens/town/town_building_effects.gd")
 const DESIGN_SIZE := Vector2(1536, 1024)
 const BANNERS := [
-	Rect2(800, 224, 25, 57), Rect2(977, 206, 28, 67),
-	Rect2(1205, 253, 57, 184), Rect2(1465, 195, 65, 218), Rect2(1064, 119, 67, 44),
+	[Rect2(807, 227, 17, 52), -10], [Rect2(981, 207, 18, 63), -13],
+	[Rect2(1207, 269, 46, 181), -47], [Rect2(1471, 209, 57, 222), -55],
+]
+const AWNINGS := [
+	[Vector3(145, 359, 397), Vector3(191, 377, 438), Vector3(256, 398, 458), Vector3(321, 427, 474), Vector3(411, 467, 475)],
+	[Vector3(462, 399, 460), Vector3(501, 407, 449), Vector3(577, 421, 482), Vector3(643, 429, 462), Vector3(668, 433, 485)],
+	[Vector3(965, 435, 440), Vector3(1027, 451, 486), Vector3(1100, 466, 499), Vector3(1165, 495, 508)],
 ]
 const FLAMES := [Rect2(117, 551, 134, 92), Rect2(1209, 488, 30, 39), Rect2(1491, 470, 31, 40)]
 const GUARD_HELMET_BOUNDS := Rect2(1262, 539, 21, 25)
@@ -23,17 +28,28 @@ const GUARD_HELMET := [
 	Vector2(1266, 555.5), Vector2(1265, 555.5), Vector2(1265, 557.5),
 ]
 const BRIDGE_PERCHES := [Vector2(855, 221.5), Vector2(925, 214.7), Vector2(1019, 204.1)]
+const HORIZON := 540.0
 const WALK_BACK_Y := 690.0
 const WALK_FRONT_Y := 836.0
+# Feet enter at the alley, shop thresholds or arena gate. A bend in
+# each route takes them out onto the square rather than through the stalls.
 const WALK_ROUTES := [
-	[Vector2(446, 768), Vector2(1040, WALK_FRONT_Y)],
-	[Vector2(1195, 748), Vector2(470, 823)],
-	[Vector2(753, 693), Vector2(1121, 752)],
+	[Vector2(741, 647), Vector2(1390, 634), 120.0],
+	[Vector2(1390, 634), Vector2(612, 674), 176.0],
+	[Vector2(743, 647), Vector2(1061, 660), 78.0],
+	[Vector2(615, 674), Vector2(1061, 660), 132.0],
 ]
 const CLOTHING := [Color("#c2b1a1"), Color("#b5b0ca"), Color("#bac7bb"), Color("#d7c09d")]
 const BIRD_ARRIVAL := 2.1
 const BIRD_DEPARTURE := 1.7
 
+const CAT = preload("res://game/screens/town/cat.webp")
+const SMITH_BEATS := [1.2, 2.12, 3.04, 6.77, 7.69]
+const SMITH_PERIOD := 11.8
+var daylight := 0
+var _last_time := 0.0
+var _next_scene := 24.0
+var _meeting := 0.0
 var _rng := RandomNumberGenerator.new()
 var _effects := BackdropEffects.new()
 var _buildings: BuildingEffects
@@ -66,7 +82,16 @@ func _init(data: RefCounted, seed_value: int = 0) -> void:
 	_buildings = BuildingEffects.new(data, _player_armor, _rng, _effects.glow)
 	_buildings.sound_requested.connect(sound_requested.emit)
 
+static func crossed_beat(before: float, now: float) -> bool:
+	for beat in SMITH_BEATS:
+		if floorf((before - beat) / SMITH_PERIOD) < floorf((now - beat) / SMITH_PERIOD):
+			return true
+	return false
+
 func advance(now: float) -> void:
+	if daylight != 3 and crossed_beat(_last_time, now):
+		sound_requested.emit("smith")
+	_last_time = now
 	_buildings.advance(now)
 	if now > _bird_start + BIRD_ARRIVAL + _bird_hold + BIRD_DEPARTURE:
 		_schedule_bird(now + _rng.randf_range(6.0, 14.0))
@@ -74,7 +99,8 @@ func advance(now: float) -> void:
 		var walk := _walks[index]
 		if now >= walk.start + walk.duration:
 			var other_route: int = _walks[1 - index].route
-			_walks[index] = _schedule_walk(now + _rng.randf_range(3.5, 9.5), other_route)
+			var wait := _rng.randf_range(3.5, 9.5) + (14.0 if daylight == 3 else 0.0)
+			_walks[index] = _schedule_walk(now + wait, other_route)
 
 func _schedule_bird(start: float) -> void:
 	_bird_start = start
@@ -92,14 +118,31 @@ func _schedule_walk(start: float, occupied_route: int, fully_armed: bool = false
 	var reverse := _rng.randf() > .5
 	var from: Vector2 = ends[1] if reverse else ends[0]
 	var to: Vector2 = ends[0] if reverse else ends[1]
-	var duration := from.distance_to(to) / _rng.randf_range(48.0, 65.0)
+	var scene := "walk"
+	if start >= _next_scene:
+		scene = ["stumble", "chase", "carry"][_rng.randi_range(0, 2)]
+		_next_scene = start + _rng.randf_range(39, 70)
+		route = 0
+		from = WALK_ROUTES[0][1]
+		to = WALK_ROUTES[0][0]
+	var duration := from.distance_to(to) / (94.0 if scene == "chase" else _rng.randf_range(39.0, 51.0))
 	var stature := _rng.randf_range(.92, 1.07)
 	var outfit := _walker_outfit(fully_armed)
+	if scene in ["carry", "chase"]:
+		outfit = {"loadout": {}, "look": {"build": 98}}
 	# A short pause near a storefront. Ease into and out of the stop.
-	var pause := _rng.randf_range(1.0, 2.3) if not fully_armed and _rng.randf() < .44 else 0.0
-	var stop := duration * _rng.randf_range(.31, .66)
+	var pause := _rng.randf_range(1.0, 2.3) if scene == "walk" and not fully_armed and _rng.randf() < .6 else 0.0
+	var stop := duration * (.87 if to.x > 1200 else .83)
+	if scene == "walk" and not fully_armed and route == 3 and start >= _meeting:
+		# Two neighbours walk out from opposite shops and chat before passing.
+		scene = "chat"
+		stop = duration * .39
+		pause = 2.9
+		_meeting = start + 42
+		outfit = {"loadout": {}, "look": {"build": 100}}
 	return {
-		"route": route, "start": start, "duration": duration + pause, "pause": pause, "stop": stop, "speed": absf(to.x - from.x) / duration,
+		"scene": scene, "route": route, "start": start, "duration": duration + pause,
+		"pause": pause, "stop": stop, "speed": absf(to.x - from.x) / duration,
 		"from": from, "to": to, "stature": stature,
 		"skin": _rng.randi_range(0, Appearance.SKIN.size() - 1), "hair": _rng.randi_range(0, Appearance.HAIR.size() - 1),
 		"loadout": outfit.loadout, "look": outfit.look,
@@ -151,33 +194,78 @@ func pedestrians(now: float, nearest_y: float = WALK_FRONT_Y) -> Array[Dictionar
 			pace -= clampf(since / .48, 0, 1) - clampf((since - walk.pause) / .48, 0, 1)
 		var progress: float = travel_time / (walk.duration - walk.pause)
 		var feet: Vector2 = walk.from.lerp(walk.to, progress)
-		feet.y = lerpf(WALK_BACK_Y, feet.y, lane_depth)
-		var starting_y := lerpf(WALK_BACK_Y, walk.from.y, lane_depth)
-		var fade := smoothstep(0.0, .85, age) * (1.0 - smoothstep(walk.duration - .95, walk.duration, age))
+		feet.y += WALK_ROUTES[walk.route][2] * sin(progress * PI) * lane_depth
+		# Integrate inverse depth along the curved route. Using just the
+		# endpoints makes the planted foot slide as the walker turns back.
+		var inverse_depth := 0.0
+		for sample in 12:
+			var u := progress * (sample + .5) / 12
+			var y: float = lerpf(walk.from.y, walk.to.y, u) + WALK_ROUTES[walk.route][2] * sin(PI * u) * lane_depth
+			inverse_depth += 1.0 / (y - HORIZON)
+		var fade := smoothstep(0.0, .36, age) * (1.0 - smoothstep(walk.duration - .36, walk.duration, age))
+		if walk.scene == "stumble":
+			feet.y += 5 * sin(3.4 * age)
 		visible.append({
-			"feet": feet, "start_y": starting_y, "stature": walk.stature, "speed": walk.speed, "age": travel_time, "pace": pace,
+			"scene": walk.scene, "feet": feet, "mean_depth": 12 / inverse_depth,
+			"stature": walk.stature, "speed": walk.speed, "age": travel_time, "pace": pace,
 			"facing_left": walk.to.x < walk.from.x,
 			"skin": walk.skin, "hair": walk.hair, "tint": Color(walk.tint, fade), "loadout": walk.loadout, "look": walk.look,
 		})
+		if walk.scene in ["chase", "carry", "chat"]:
+			var extra: Dictionary = visible.back().duplicate()
+			if walk.scene == "chat":
+				extra.feet.x = walk.from.x + walk.to.x - feet.x
+				extra.feet.y -= 21
+				extra.facing_left = not extra.facing_left
+				extra.scene = "chat"
+			else:
+				extra.feet += Vector2(84 if walk.scene == "carry" else 76 + 23 * sin(age * 1.4), 5)
+				extra.scene = "porter" if walk.scene == "carry" else "helper"
+				if walk.scene == "chase":
+					extra.loadout = {"armor": {"chest":"leather_chest", "helmet":"mail_helmet"}}
+			extra.skin = (walk.skin + 2) % Appearance.SKIN.size()
+			extra.hair = (walk.hair + 2) % Appearance.HAIR.size()
+			extra.tint = Color(CLOTHING[3], fade)
+			visible.append(extra)
+	if visible.size() == 2 and visible[0].scene == "walk" and visible[1].scene == "walk":
+		var distance: float = visible[0].feet.distance_to(visible[1].feet)
+		if distance < 128:
+			for walker in visible:
+				walker.greeting = 1.0 - smoothstep(64, 128, distance)
 	visible.sort_custom(func(left: Dictionary, right: Dictionary) -> bool: return left.feet.y < right.feet.y)
 	return visible
 
-func draw_details(canvas: CanvasItem, painting: Texture2D, art: Rect2, view: Rect2, now: float) -> void:
+func draw_details(canvas: CanvasItem, painting: Texture2D, art: Rect2, view: Rect2, now: float, level: int) -> void:
 	var scale := art.size.x / DESIGN_SIZE.x
 	var visible := Rect2((view.position - art.position) / scale, view.size / scale)
 	canvas.draw_set_transform(art.position, 0.0, Vector2.ONE * scale)
+	var strength := 1.0 if level == 2 else .32
+	for awning in AWNINGS:
+		_effects.draw_drape(canvas, painting, DESIGN_SIZE, PackedVector3Array(awning), now, strength)
 	for index in BANNERS.size():
-		var box: Rect2 = BANNERS[index]
+		var box: Rect2 = BANNERS[index][0]
 		if visible.intersects(box):
-			_effects.draw_banner(canvas, painting, DESIGN_SIZE, box, now + index * 1.18)
-	if visible.intersects(GUARD_HELMET_BOUNDS):
+			_effects.draw_banner(canvas, painting, DESIGN_SIZE, box, now, BANNERS[index][1], strength)
+	if level == 2 and visible.intersects(GUARD_HELMET_BOUNDS):
 		_draw_guard(canvas, painting, now)
 	for index in FLAMES.size():
 		var box: Rect2 = FLAMES[index]
 		if visible.grow(35).intersects(box):
-			_effects.draw_fire(canvas, box, now + index * 3.23, index == 0)
-	_buildings.draw(canvas, painting, DESIGN_SIZE, visible, now)
-	_draw_bird(canvas, now)
+			_effects.draw_fire(canvas, box, now + index * 3.23, index == 0, strength)
+	if level == 2:
+		_buildings.draw(canvas, painting, DESIGN_SIZE, visible, now)
+		if daylight != 3:
+			_draw_bird(canvas, now)
+		_effects.draw_drape(canvas, painting, DESIGN_SIZE, PackedVector3Array([
+			Vector3(0, 107, 384), Vector3(26, 89, 359), Vector3(65, 110, 284)]), now, 1.25)
+		var scale_y := 44.0 + .72 * sin(now * 2.12)
+		_effects.light(canvas, Vector2(463, 751), Vector2(85, 18), Color("#170c0e", .85))
+		canvas.draw_texture_rect(CAT, Rect2(429, 754 - scale_y, 68, scale_y), false, Color("#d2aaa2"))
+		if daylight == 3:
+			_effects.motes(canvas, Rect2(350, 474, 920, 273), now, Color("#ffdb75", .89), 32, Vector2(.15, -.43), 1.6)
+		else:
+			_effects.light(canvas, Vector2(fposmod(now * 50, 2900) - 630, 743), Vector2(1340, 501), Color("#241b43", .24))
+			_effects.motes(canvas, Rect2(50, 354, 1286, 417), now, Color("#ffe5a1", .59), 39, Vector2(.33, -.16), 1.3)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 func _draw_guard(canvas: CanvasItem, painting: Texture2D, now: float) -> void:
@@ -234,3 +322,24 @@ func _draw_bird(canvas: CanvasItem, now: float) -> void:
 	var color := PackedColorArray([plumage])
 	canvas.draw_primitive(PackedVector2Array([beak, near, tail]), color, PackedVector2Array())
 	canvas.draw_primitive(PackedVector2Array([beak, tail, far]), color, PackedVector2Array())
+
+# Set the hour using campaign progress. This layer covers the scene,
+# including the people, before Godot draws the destination buttons.
+func lighting(canvas: CanvasItem, art: Rect2, now: float) -> void:
+	var shade: Color = [Color("#ffd188", .05), Color.TRANSPARENT, Color("#cc542e", .18), Color("#101737", .61)][daylight]
+	canvas.draw_set_transform(art.position, 0, art.size / DESIGN_SIZE)
+	canvas.draw_rect(Rect2(Vector2.ZERO, DESIGN_SIZE), shade)
+	if daylight == 0:
+		_effects.light(canvas, Vector2(807 + 41 * sin(now * .25), 564), Vector2(1038, 308), Color("#f6d5a6", .18))
+	elif daylight >= 2:
+		var intensity := .52 if daylight == 3 else .24
+		_effects.light(canvas, Vector2(186, 590), Vector2(521, 429), Color("#ff821b", intensity))
+		_effects.light(canvas, Vector2(1036, 527), Vector2(371, 326), Color("#ad50ef", intensity))
+		for point: Vector2 in [Vector2(1227, 510), Vector2(1507, 498), Vector2(595, 549), Vector2(493, 315)]:
+			_effects.light(canvas, point, Vector2(161, 211), Color("#ffac46", intensity * (.8 + .12 * sin(now * 4 + point.x))))
+		for lamp: Vector2 in [Vector2(1227, 515), Vector2(1507, 501), Vector2(190, 596)]:
+			_effects.light(canvas, lamp, Vector2(53, 82), Color("#ffdf65", intensity * 1.22))
+		_effects.light(canvas, Vector2(1147, 422), Vector2(64, 83), Color("#ff9cff", intensity * 1.44))
+		if daylight == 3:
+			_effects.light(canvas, Vector2(869, 146), Vector2(866, 542), Color("#82aaff", .15))
+	canvas.draw_set_transform(Vector2.ZERO)

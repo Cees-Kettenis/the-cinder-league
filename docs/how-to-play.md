@@ -6,7 +6,7 @@ Choose **Play**, select a save slot, and give your gladiator a name. Spend all t
 
 ## Find your way around town
 
-Click a building to visit it. The signs show the shortcut for each destination. Open **Character** to review your attributes, combat stats, and equipped gear.
+Town cycles through morning, afternoon, evening and night as you complete bouts. The lighting has no effect on shop prices or combat. Click a building to visit it. The signs show the shortcut for each destination. Open **Character** to review your attributes, combat stats, and equipped gear.
 
 ![The Amber Ring town square with key shortcuts for the Weaponsmith, Armory, Magic shop, and Arena.](assets/town-square.webp)
 
@@ -65,6 +65,8 @@ Beat Sera Fenward in the Hollowroot final to become League Champion and complete
 ## Keep playing
 
 In **Settings**, **UI scale** defaults to **Automatic** and adapts to your window. Choose **85%**, **100%**, **115%**, or **125%** for a fixed scale. Larger percentages give you bigger text and controls.
+
+**Ambient effects** defaults to **Full**. Select **Reduced** to keep gentle lighting and cloth movement without the passing crowds, or **Off** for still backgrounds. Combat actions and spell previews keep playing in every mode.
 
 Each of the three slots saves separately and records resolved turns, so **Continue** returns you to an unfinished bout or the next tournament round. **Replace save** starts a new gladiator and archives the prior career after you finish creating the replacement. The **Hall of Fame** shows each gladiator's tournament wins and revivals. At the same tournament count and level, fewer revivals rank higher.
 

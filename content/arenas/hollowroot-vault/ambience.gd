@@ -2,7 +2,7 @@ extends RefCounted
 
 const DESIGN_SIZE := Vector2(1000, 563)
 # The small texture bends stay within fronds painted above the pools.
-const BANNERS := [Rect2(130, 323, 22, 28), Rect2(814, 329, 26, 27)]
+const FRONDS := [Rect2(130, 323, 22, 28), Rect2(814, 329, 26, 27)]
 const LIGHTS := [
 	[Vector2(47, 326), Vector2(32, 43), Color("#5fdab6")],
 	[Vector2(163, 331), Vector2(52, 50), Color("#71ffd1")],

@@ -84,6 +84,8 @@ const TAUNT_HURT := [
 const SPELLS: Array[String] = ["fireball", "lightning", "meteor", "hellfire", "prism-pop", "pocket-anvil", "royal-tantrum",
 	"dawnbolt", "sunseal", "red-rupture", "sporefall", "root-snare", "murk-wave"]
 const CROWD_LOOP = preload("res://game/audio/ambience/arena-crowd.ogg")
+const SMITH = preload("res://game/audio/sfx/town/smith.wav")
+const FORGE_LOOP = preload("res://game/audio/ambience/forge.ogg")
 const TOWN_LOOP = preload("res://game/audio/ambience/town-avenue.ogg")
 var enabled := true
 var _effects: AudioStreamPlayer
@@ -91,6 +93,8 @@ var _contact: AudioStreamPlayer
 var _surface: AudioStreamPlayer
 var _crowd: AudioStreamPlayer
 var _town: AudioStreamPlayer
+var _forge: AudioStreamPlayer
+var _smith: AudioStreamPlayer
 var _ambience_requested: AudioStreamPlayer
 var _ambience_fade: Tween
 var _cheer: Tween
@@ -105,6 +109,9 @@ func _ready() -> void:
 	_crowd.stream = CROWD_LOOP
 	_town = _player(-80.0)
 	_town.stream = TOWN_LOOP
+	_forge = _player(-80.0)
+	_forge.stream = FORGE_LOOP
+	_smith = _player(-18.0)
 
 func _player(volume: float) -> AudioStreamPlayer:
 	var player := AudioStreamPlayer.new()
@@ -116,12 +123,13 @@ func stop() -> void:
 	_effects.stop()
 	_contact.stop()
 	_surface.stop()
+	_smith.stop()
 	if _cheer != null:
 		_cheer.kill()
 	if _ambience_fade != null:
 		_ambience_fade.kill()
 	_ambience_requested = null
-	for player: AudioStreamPlayer in [_crowd, _town]:
+	for player: AudioStreamPlayer in [_crowd, _town, _forge]:
 		player.stop()
 		player.volume_linear = 0.0
 
@@ -143,13 +151,17 @@ func _crowd_reaction(event: Dictionary) -> void:
 	_cheer.tween_interval(.52 if win else .18)
 	_cheer.tween_property(_crowd, "volume_db", -16.0, .8)
 
-func set_ambience(in_bout: bool, in_town: bool, town_fade_in: float = .42) -> void:
+func set_ambience(in_bout: bool, in_town: bool, town_fade_in: float = .42, forge: bool = false) -> void:
 	var wanted: AudioStreamPlayer
 	if enabled:
 		if in_bout:
 			wanted = _crowd
 		elif in_town:
 			wanted = _town
+		elif forge:
+			wanted = _forge
+	if not in_town and not forge:
+		_smith.stop()
 	if wanted == _ambience_requested:
 		return
 	# A street animation cue should end when its source leaves the screen.
@@ -162,11 +174,11 @@ func set_ambience(in_bout: bool, in_town: bool, town_fade_in: float = .42) -> vo
 		_ambience_fade.kill()
 	_ambience_fade = create_tween().set_parallel()
 	# Cancel any pending stop when a screen starts fading its ambience back in.
-	for player: AudioStreamPlayer in [_crowd, _town]:
+	for player: AudioStreamPlayer in [_crowd, _town, _forge]:
 		if player == wanted:
 			if not player.playing:
 				player.play()
-			var volume := -16.0 if player == _crowd else -12.0
+			var volume := -12.0 if player == _town else -16.0
 			var duration := town_fade_in if player == _town else .42
 			_ambience_fade.tween_property(player, "volume_linear", db_to_linear(volume), duration)
 		elif player.playing:
@@ -174,6 +186,9 @@ func set_ambience(in_bout: bool, in_town: bool, town_fade_in: float = .42) -> vo
 			_ambience_fade.finished.connect(player.stop)
 
 func play(cue: String) -> void:
+	if cue == "smith":
+		_play_on(_smith, SMITH, _cue_random.randf_range(.93, 1.04))
+		return
 	_play_on(_effects, CLIPS.get(cue))
 
 func _play_on(player: AudioStreamPlayer, clip: AudioStream, pitch: float = 1.0) -> void:

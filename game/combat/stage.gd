@@ -16,10 +16,12 @@ const Data = preload("res://game/catalog/data.gd")
 const Content = preload("res://game/catalog/content_catalog.gd")
 const BackdropArt = preload("res://game/screens/backdrop_art.gd")
 const ArenaAmbience = preload("res://game/screens/arena/arena_ambience.gd")
+const TownActors = preload("res://game/screens/town/town_actors.gd")
+const ShopAmbience = preload("res://game/screens/shops/shop_ambience.gd")
 const TownAmbience = preload("res://game/screens/town/town_ambience.gd")
 const SPELLS = preload("res://content/spells/shared/projectiles.png")
 const TOWN_DESIGN_SIZE := TownAmbience.DESIGN_SIZE
-const TOWN_GROUND_HORIZON := 540.0
+const TOWN_GROUND_HORIZON := TownAmbience.HORIZON
 const TOWN_BACKGROUND_GAP := 27.0
 const TOWN_WALK_STEP := 324.0
 const MAX_WALK_STEP := 490.0
@@ -67,6 +69,16 @@ class FighterPoints:
 	var has_shield := false
 	var neck := Vector2.ZERO
 	var elbow := Vector2.ZERO
+enum Ambience {OFF, REDUCED, FULL}
+var ambience := Ambience.FULL:
+	set(value):
+		ambience = value
+		queue_redraw()
+var room: ShopAmbience
+var daylight := 0
+var tired := false
+var _scuffs: Array[Vector2] = []
+var _ambient_time := 0.0
 var kind := "town"
 var data: RefCounted
 var bout_items: Dictionary = {}
@@ -127,11 +139,13 @@ var _weapon_textures: Dictionary = {}
 var _weapon_halos: Dictionary = {}
 
 func _ready() -> void:
+	add_to_group("ambient_stages")
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clip_contents = kind in ["town", "arena_preview"]
 	if kind == "town":
 		if data != null:
 			_town_ambience = TownAmbience.new(data)
+			_town_ambience.daylight = daylight
 			_town_ambience.sound_requested.connect(town_sound_requested.emit)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	resized.connect(queue_redraw)
@@ -180,6 +194,13 @@ func _movement_spell_preview() -> bool:
 	return preview_spell_effect in ["push", "pull"]
 
 func _process(delta: float) -> void:
+	if ambience != Ambience.OFF:
+		var before := _ambient_time
+		_ambient_time += delta
+		if room != null:
+			queue_redraw()
+			if room.kind == "weapon" and ambience == Ambience.FULL and TownAmbience.crossed_beat(before, _ambient_time):
+				town_sound_requested.emit("smith")
 	if open_preview and kind == "spell":
 		var was_casting := _spell_preview_casting()
 		elapsed = fposmod(elapsed + delta, SPELL_PREVIEW_INTERVAL)
@@ -188,9 +209,12 @@ func _process(delta: float) -> void:
 		if was_casting or _spell_preview_casting() or resetting:
 			queue_redraw()
 	elif kind == "town":
-		elapsed += delta
-		if _town_ambience != null:
-			_town_ambience.advance(elapsed)
+		if ambience == Ambience.OFF:
+			return
+		if ambience == Ambience.FULL:
+			elapsed += delta
+			if _town_ambience != null:
+				_town_ambience.advance(elapsed)
 		queue_redraw()
 	elif kind in ["arena_preview", "avatar"]:
 		if kind == "avatar" and not event.is_empty():
@@ -217,11 +241,18 @@ func _process(delta: float) -> void:
 						var cue: float = (step + plant) * action_time / steps
 						if previous_elapsed < cue and elapsed >= cue:
 							var kit := left_loadout if event.side == 0 else right_loadout
+							if ambience == Ambience.FULL:
+								var mark := lerpf(previous_positions[event.side], positions[event.side], (step + plant) / steps)
+								_scuffs.append(Vector2(mark, -.018 if plant < .5 else .015))
+								if _scuffs.size() > 32:
+									_scuffs.pop_front()
 							foot_planted.emit(not str(kit.get("armor", {}).get("shoes", "")).is_empty())
 			if event.action in Duel.WEAPON_ACTIONS and previous_elapsed < swing_time and elapsed >= swing_time:
 				swing_released.emit()
 			if not impact_played and elapsed >= impact_time:
 				impact_played = true
+				if _arena_ambience != null and ambience == Ambience.FULL:
+					_arena_ambience.react(event, _ambient_time)
 				if _landed_strike():
 					elapsed = impact_time
 					contact_hold_left = .095 if event.action == "power" and not event.blocked else (.065 if event.blocked or event.critical else .040)
@@ -365,6 +396,12 @@ func _draw_portrait() -> void:
 		center = lerpf(center, .35, focus)
 		height = lerpf(height, minf(height, size.x * .82), focus)
 	var at := Vector2(size.x * center, (size.y + height) * .5)
+	if room != null:
+		at.y = size.y * .795
+		if room.kind == "armor":
+			at.x = size.x * .455
+			height = minf(height, size.x * 1.09)
+		height = minf(height, size.y * .72)
 	if open_preview:
 		_draw_fighter_shadow(at, height)
 	if not event.is_empty():
@@ -373,6 +410,8 @@ func _draw_portrait() -> void:
 		_avatar(at, height, left_loadout, false, skin, hair, _idle_pose(left_loadout, {}, idle_time))
 
 func _draw() -> void:
+	if room != null:
+		room.draw(self, _ambient_time, ambience)
 	if not open_preview and kind != "town":
 		draw_rect(Rect2(Vector2.ZERO, size), Color("#1a2024"))
 	match kind:
@@ -384,8 +423,10 @@ func _draw() -> void:
 			var to_source := _backdrop.get_size() / art.size
 			var crop := Rect2((view.position - art.position) * to_source, view.size * to_source)
 			draw_texture_rect_region(_backdrop, view, crop)
-			if _town_ambience != null:
-				_town_ambience.draw_details(self, _backdrop, art, view, elapsed)
+			if _town_ambience != null and ambience != Ambience.OFF:
+				_town_ambience.draw_details(self, _backdrop, art, view, elapsed if ambience == Ambience.FULL else _ambient_time, ambience)
+				if ambience == Ambience.FULL:
+					TownActors.draw(self, _backdrop, art, elapsed, daylight)
 			_draw_town_figures(art, view)
 		"avatar":
 			_draw_portrait()
@@ -402,6 +443,8 @@ func _draw() -> void:
 			var caster_x := size.x * (.31 if open_preview else .24)
 			var feet_y := size.y * (.80 if open_preview else .9)
 			var caster_height := minf(size.y * .64, size.x * .79) if open_preview else size.y * .63
+			if room != null and ambience == Ambience.FULL:
+				room.circle(self, Vector2(caster_x, feet_y), caster_height * .32, _ambient_time)
 			var etching := 0.0
 			var ward := 0.0
 			if preview_spell_effect == "enchant":
@@ -459,7 +502,9 @@ func _draw_movement_spell_preview() -> void:
 		return
 	var distance := height * SPACE_PER_FIGHTER_HEIGHT
 	var displacement := moved * distance
-	var caster_feet := Vector2((size.x - span * height) * .5, size.y * .66)
+	var caster_feet := Vector2((size.x - span * height) * .5, size.y * (.79 if room != null else .66))
+	if room != null and ambience == Ambience.FULL:
+		room.circle(self, caster_feet, height * .30, _ambient_time)
 	var rival_feet := caster_feet + Vector2(gap * distance + displacement * (-1.0 if pulling else 1.0), 0.0)
 	_draw_fighter_shadow(caster_feet, height)
 	_draw_fighter_shadow(rival_feet, height)
@@ -513,18 +558,24 @@ func _draw_town_figures(art: Rect2, view: Rect2) -> void:
 	var player_height := view.size.y * .39
 	var player_floor := (player_feet.y - art.position.y) / scale
 	var player_depth := player_floor - TOWN_GROUND_HORIZON
-	if _town_ambience != null:
+	if _town_ambience != null and ambience == Ambience.FULL:
 		for passerby in _town_ambience.pedestrians(elapsed, player_floor - TOWN_BACKGROUND_GAP):
 			var feet: Vector2 = art.position + passerby.feet * scale
 			_draw_passerby(passerby, feet, scale, player_height, player_depth)
+	if _town_ambience != null:
+		_town_ambience.lighting(self, art, _ambient_time)
 	_draw_town_player(player_feet, player_height)
 
 func _draw_town_player(feet: Vector2, height: float) -> void:
 	_draw_fighter_shadow(feet, height)
-	_avatar(feet, height, left_loadout, false, skin, hair, _idle_pose(left_loadout, {}, elapsed))
+	var light: Color = [Color.WHITE, Color.WHITE, Color("#ffdbc7"), Color("#bab5de")][daylight]
+	_avatar(feet, height, left_loadout, false, skin, hair, _idle_pose(left_loadout, {}, _ambient_time), {},
+		0, false, Rig.SkinPart.WHOLE, light)
 
 func _idle_pose(gear: Dictionary, look: Dictionary, time: float) -> Rig.Pose:
 	var pose := _rest_pose(gear, look)
+	if ambience == Ambience.OFF:
+		return pose
 	var breath := sin(time * 2.25)
 	var shift := sin(time * .82)
 	pose.spine += .015 * breath + .012 * shift
@@ -532,6 +583,33 @@ func _idle_pose(gear: Dictionary, look: Dictionary, time: float) -> Rig.Pose:
 	pose.head += .025 * sin(time * 1.33) - .012 * shift
 	pose.off_arm.x -= .025 * breath
 	pose.weapon_arm.y += .035 * breath + .018 * shift
+	if ambience == Ambience.FULL and gear == left_loadout and look.is_empty():
+		# Vary the spacing of gestures. Ease back to the same rest pose before the next.
+		var clock := fposmod(time, 37.0)
+		var beat := int(clock / 9.25)
+		var age := fposmod(clock, 9.25) - sin(beat * 4.1)
+		var lift := smoothstep(2.0, 2.86, age) * (1 - smoothstep(3.46, 4.42, age))
+		match beat:
+			0:
+				pose.head += lift * .21
+				pose.weapon_arm += Vector3(-.09, -.22, .36) * lift
+			1:
+				pose.off_arm.x += .18 * lift
+				pose.spine -= lift * .055
+				pose.head -= lift * .09
+			2:
+				pose.weapon_arm.z += sin(age * 4) * lift * .14
+				pose.neck += .12 * lift
+			3:
+				pose.spine += lift * .058
+				pose.off_arm += Vector3(.08, -.19, .12) * lift
+		if tired and kind == "town" and time < 4.0:
+			var wipe := smoothstep(.28, 1.14, time) * (1 - smoothstep(1.65, 2.66, time))
+			pose.spine += .09 * wipe
+			pose.head += .18 * wipe
+			var worn: Dictionary = gear.get("armor", {})
+			if worn.get("shield", "").is_empty() and not _closed_helmet(worn, look):
+				pose.off_arm += Vector3(2.37, 1.84, .16) * wipe
 	return pose
 
 ## Each foot travels backwards at ground speed during its support half.
@@ -560,21 +638,44 @@ func _street_step(pose: Rig.Pose, phase: float, stride: float, pace: float, arme
 
 func _draw_passerby(passerby: Dictionary, feet: Vector2, scale: float, player_height: float, player_depth: float) -> void:
 	var depth: float = passerby.feet.y - TOWN_GROUND_HORIZON
-	var starting_depth: float = passerby.start_y - TOWN_GROUND_HORIZON
 	var height: float = player_height * passerby.stature * depth / player_depth
-	var average_depth := depth
-	# Match travel to the changing perspective without resetting the gait as the person grows.
-	if not is_equal_approx(depth, starting_depth):
-		average_depth = (depth - starting_depth) / log(depth / starting_depth)
+	var average_depth: float = passerby.mean_depth
 	var width := float(passerby.look.get("build", 100)) / 100.0
 	var stride := height * average_depth / depth * width * TOWN_WALK_STEP / 1536.0
 	var phase := fposmod(passerby.age * passerby.speed * scale / stride, 1.0)
 	var pose := _idle_pose(passerby.loadout, passerby.look, elapsed)
 	var crouch := _street_step(pose, phase, TOWN_WALK_STEP, passerby.pace, passerby.loadout.has("weapon"))
+	var greeting := maxf(1.0 - passerby.pace, passerby.get("greeting", 0.0))
+	pose.head += .19 * greeting
+	pose.off_arm.x += .37 * greeting
+	if passerby.scene == "chat":
+		var talking := sin(elapsed * 4.0 + float(passerby.facing_left) * PI)
+		pose.head += .14 * talking * greeting
+		pose.weapon_arm += Vector3(-.38, -.42, .05) * maxf(0, talking) * greeting
+	if passerby.scene == "stumble":
+		pose.spine += .22 * sin(passerby.age * 3.4)
+		pose.head -= .17 * sin(passerby.age * 3.4)
+		pose.off_arm.x += .63
+	elif passerby.scene == "chase":
+		pose.spine += .16
+		pose.head -= .17
+		draw_circle(feet + Vector2(-.17, -.44) * height, height * .058, Color("#b3712c", passerby.tint.a))
 	_draw_fighter_shadow(feet, height, passerby.tint.a)
 	feet.y += height * crouch
 	_avatar(feet, height, passerby.loadout, passerby.facing_left, passerby.skin, passerby.hair, pose, passerby.look,
 		0.0, false, Rig.SkinPart.WHOLE, passerby.tint)
+	if passerby.scene == "porter":
+		var stretcher := feet - Vector2(101 * scale, height * .44)
+		var length := 122 * scale
+		draw_line(stretcher, stretcher + Vector2.RIGHT * length, Color("#75432a", passerby.tint.a), 6 * scale, true)
+		var prone := Rig.Pose.new()
+		prone.rear_leg = Rig.street_leg(0, Vector2(135, -13), 0)
+		prone.lead_leg = Rig.street_leg(1, Vector2(-122, -13), 0)
+		prone.weapon_arm = Vector3(.51, .46, .05)
+		prone.off_arm.x = -.36
+		prone.head = -.28
+		_avatar(stretcher - Vector2(0, length * .14), length, {"armor":{"chest":"mail_chest", "pants":"mail_pants"}},
+			false, 1, 2, prone, {}, PI * .5, false, Rig.SkinPart.WHOLE, Color("#cfbbb1", passerby.tint.a))
 
 func town_art_rect() -> Rect2:
 	# Keep all four storefronts inside the visible band even on ultrawide screens.
@@ -617,7 +718,7 @@ func _draw_arena_backdrop(pan: float, vertical: float = .50, close: float = 0.0)
 	var crop := Rect2(region.position + (region.size - extent) * Vector2(pan, vertical), extent)
 	draw_texture_rect_region(_backdrop, Rect2(Vector2.ZERO, size), crop)
 	if _arena_ambience != null:
-		_arena_ambience.draw(self, _backdrop, crop, size, idle_time)
+		_arena_ambience.draw(self, _backdrop, crop, size, _ambient_time, ambience)
 
 # Live previews use the catalog. A saved bout uses the equipment recorded when it began.
 func _item(id: String) -> Dictionary:
@@ -720,7 +821,7 @@ func _avatar(feet: Vector2, height: float, gear: Dictionary, facing_left: bool, 
 	var clock := elapsed if kind == "town" else idle_time
 	if not _closed_helmet(armor, look) and skin_part == Rig.SkinPart.WHOLE:
 		var blink := fposmod(clock + 1.7 * skin_index + (.85 if facing_left else 0.0), 4.73)
-		if blink > 4.59:
+		if ambience != Ambience.OFF and blink > 4.59:
 			draw_set_transform_matrix(body * bones[Rig.HEAD])
 			var eye := Rig.local(Vector2(560, 144))
 			var closure := sin((blink - 4.59) * PI / .14)
@@ -947,6 +1048,12 @@ func _draw_battle() -> void:
 		var strike_age := elapsed - impact_time + contact_hold_elapsed
 		var focus := smoothstep(.36, .73, approach) * (1.0 - smoothstep(.06, .25, strike_age))
 		draw_rect(Rect2(Vector2.ZERO, size), Color("#24182f", .38 * focus))
+	if full_arena and ambience == Ambience.FULL:
+		for scuff in _scuffs:
+			var at := view * Vector2(scuff.x, scuff.y * height)
+			draw_set_transform(at, scuff.y * 6, Vector2(1, .26))
+			draw_circle(Vector2.ZERO, height * .047, Color("#29181d", .16), true, -1, true)
+		draw_set_transform(Vector2.ZERO)
 	if full_arena and has_pits:
 		var flooded: bool = venue.get("flooded_pits", false)
 		_draw_pit(view * Vector2(-1, 0), height, flooded)
@@ -1001,6 +1108,12 @@ func _draw_battle() -> void:
 		var defender := points[1 - side]
 		var spell_phase := clampf(elapsed * SPELL_CONTACT / impact_time, 0.0, 1.0)
 		var caster := points[side]
+		if ambience == Ambience.FULL and _arena_ambience != null:
+			var tone: Color = SPELL_COLORS[attack_art]
+			var light := sin(PI * approach) * .16
+			_arena_ambience.flash(self, caster.hand, height, tone, light)
+			if utility.is_empty() and not event.miss and approach >= 1.0:
+				_arena_ambience.flash(self, target - Vector2(0, height * .47), height, tone, .36 * (1 - smoothstep(0, .52, recovery)))
 		if utility.is_empty():
 			if attack_art in PROJECTILE_ART or attack_art == MURK_WAVE_ART:
 				# Projectiles and hit sparks meet at the same point on the defender.
@@ -1023,6 +1136,8 @@ func _draw_battle() -> void:
 			var anchor := feet[1 - side] if cast_art == Content.ROOT_SNARE_ART else defender.chest
 			MagicEffects.cast(self, utility, caster.hand, anchor, height, approach, recovery, direction, etching_ranks[side], cast_art)
 	if animating and elapsed >= impact_time:
+		if event.get("ring_out", false) and venue.get("flooded_pits", false) and recovery > .55 and ambience != Ambience.OFF:
+			_splash(feet[1 - side], height * .47, (recovery - .55) / .45)
 		var contact_offset := 0.0
 		if pushed:
 			contact_offset = (_display_position(previous_positions, 1 - side) - _display_position(visible_positions, 1 - side)) * view.x.x
@@ -1421,7 +1536,25 @@ func _hit_recoil(recovery: float) -> float:
 		weight *= 1.22
 	return weight * smoothstep(.0, .09, recovery) * (1.0 - smoothstep(.22, .91, recovery))
 
+func _splash(at: Vector2, radius: float, progress: float) -> void:
+	draw_set_transform(at, 0, Vector2(1, .27))
+	draw_arc(Vector2.ZERO, radius * (.36 + progress), 0, TAU, 40, Color("#c2fdf2", .84 * (1 - progress)), 3, true)
+	draw_set_transform(Vector2.ZERO)
+	for i in 19:
+		var motion := Vector2(sin(i * 4.3) * 1.2, -(1.4 + sin(i * 1.7) * .66) + progress * 2.1)
+		var drop := at + motion * radius * progress
+		if drop.y < at.y:
+			draw_circle(drop, radius * .038, Color("#baefe2", .85 * (1.0 - progress)), true, -1, true)
+
 func _draw_dust(at: Vector2, height: float, progress: float) -> void:
+	if ambience == Ambience.OFF:
+		return
+	var venue: String = Content.arena(arena).get("id", "")
+	if venue == "hollowroot-vault":
+		_splash(at, height * .18, progress)
+		return
+	var dust: Color = {"iron-court": Color("#acb4bf"), "glass-crucible": Color("#cbaff0"),
+		"suncrest-bastion": Color("#ffdc86"), "crimson-reliquary": Color("#be8985")}.get(venue, Color("#ffddab"))
 	for index in 6:
 		var spread := float(index) - 2.5
 		var x := spread * height * (.04 + progress * .08)
@@ -1429,8 +1562,8 @@ func _draw_dust(at: Vector2, height: float, progress: float) -> void:
 		var alpha := .86 * sin(progress * PI) * (1.0 - progress)
 		var point := at + Vector2(x, y)
 		var radius := height * (.022 + progress * .042)
-		draw_circle(point, radius * 1.10, Color("#69432f", alpha * .76), true, -1, true)
-		draw_circle(point - Vector2(0, radius * .13), radius, Color("#ffddab", alpha), true, -1, true)
+		draw_circle(point, radius * 1.10, Color(dust.darkened(.54), alpha * .76), true, -1, true)
+		draw_circle(point - Vector2(0, radius * .13), radius, Color(dust, alpha), true, -1, true)
 
 func _draw_pit(at: Vector2, height: float, flooded: bool = false) -> void:
 	var radius := height * .23
@@ -1439,7 +1572,7 @@ func _draw_pit(at: Vector2, height: float, flooded: bool = false) -> void:
 	draw_circle(Vector2(0, -radius * .06), radius * .88, Color("#1c4435") if flooded else Color("#321f2b"), true, -1, true)
 	draw_circle(Vector2(0, radius * .02), radius * .67, Color("#122d28") if flooded else Color("#17151f"), true, -1, true)
 	draw_arc(Vector2.ZERO, radius * .94, .1, PI - .1, 29, Color("#9eab89") if flooded else Color("#e3aa68"), height * .020, true)
-	if flooded:
+	if flooded and ambience != Ambience.OFF:
 		for index in 2:
 			var phase := fposmod(idle_time * .44 + index * .5, 1.0)
 			draw_arc(Vector2.ZERO, radius * lerpf(.22, .83, phase), .1, TAU - .1, 24,
