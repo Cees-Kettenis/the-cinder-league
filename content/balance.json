@@ -61,7 +61,7 @@
 	"taunt_per_charisma": 1.12,
 	"taunt_provoke": 0.26,
 	"arena_size": 30,
-	"starting_distance": 6,
+	"starting_distance": 0,
 	"turn_limit": 80,
 	"gold_per_charisma": 1.75,
 	"loss_gold": 8,

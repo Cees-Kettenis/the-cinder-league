@@ -5,8 +5,9 @@ const Stage = preload("res://game/combat/stage.gd")
 const Data = preload("res://game/catalog/data.gd")
 const Content = preload("res://game/catalog/content_catalog.gd")
 const Duel = preload("res://game/combat/duel.gd")
-const MOTIONS := ["Idle", "Town walk", "Close range", "Advance", "Retreat", "Jump", "Jump back", "Quick",
-	"Attack", "Power", "Lunge", "Guard", "Taunt", "Sleep", "Potion", "Block", "Dodge", "Hit", "Yield", "Defeat", "Victory"]
+const MOTIONS := ["Idle", "Town walk", "Opening", "Fast opening", "Close range", "Advance", "Retreat",
+	"Jump", "Jump back", "Quick", "Attack", "Power", "Lunge", "Guard", "Taunt", "Sleep", "Potion",
+	"Block", "Dodge", "Hit", "Yield", "Defeat", "Victory"]
 
 class Preview extends Stage:
 	var solo := true
@@ -225,8 +226,10 @@ func _restart(time: float = 0.0) -> void:
 	var attacker := stage.left_loadout if side == 0 else stage.right_loadout
 	var reach := int(data.items.get(attacker.get("weapon", ""), {}).get("reach", 1))
 	var gap := reach if spell.is_empty() else 3
-	if solo:
-		gap = int(data.rules.starting_distance)
+	var opening := action in ["opening", "fast_opening"]
+	if solo or opening:
+		var stamina := int(data.rules.stamina_per_extra_leap_space) if action == "fast_opening" else 0
+		gap = Duel.opening_gap(data.rules, data.distances, stamina, stamina)
 	elif action == "close_range":
 		gap = 1
 	var left := floori((stage.arena_width - gap) * .5)
@@ -234,7 +237,7 @@ func _restart(time: float = 0.0) -> void:
 	stage.action_time = 1.15 if stage.walk else 4.8
 	if action == "victory":
 		stage.celebrate(subject)
-	elif not solo and action != "close_range":
+	elif not solo and not opening and action != "close_range":
 		var change := {"side": side, "action": "attack" if reacting else action, "positions": stage.positions.duplicate(),
 			"critical": false, "blocked": action == "block", "miss": action == "dodge",
 			"health": [80, 80], "armor": [30, 30], "damage": 0, "armor_hit": 0}

@@ -4,7 +4,9 @@ See [How to play](how-to-play.md) for your first bout. The numbers below describ
 
 ## Distance and stamina
 
-New bouts start six spaces apart in a 30-space arena. Fireball and Push can reach immediately. A standard leap leaves three spaces between fighters. Every move uses one turn. Each Stamina point increases your stamina pool and sleep recovery.
+New bouts leave room for one full leap from each fighter. In the 30-space arena, fighters start seven spaces apart if both leap three spaces, eight if one leaps four, or nine if both leap four. If both leap forward, they land one space apart.
+
+Fireball and Push reach six spaces, so someone has to close the gap first. Every move uses one turn. Each Stamina point increases your stamina pool and sleep recovery.
 
 | Move | Stamina | Distance or effect |
 | --- | --- | --- |

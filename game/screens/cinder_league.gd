@@ -1631,9 +1631,8 @@ func _update_point_total() -> void:
 		projected.max_hp, Duel.regeneration(rule, values.Vitality)]
 	var stamina := int(values.Stamina)
 	var move_bonus := Duel.stamina_move_bonus(rule, stamina)
-	var leap_bonus := Duel.stamina_move_bonus(rule, stamina, true)
 	var step := int(data.distances.advance) + move_bonus
-	var leap := int(data.distances.jump) + leap_bonus
+	var leap := Duel.leap_range(rule, data.distances, stamina)
 	var lunge := Duel.lunge_range(rule, stamina)
 	stat_labels.Stamina.tooltip_text = "%d max stamina · Sleep restores %d\nStep %d · Retreat %d · Leap %d spaces\nLunge up to %d spaces" % [
 		projected.max_energy, Duel.recovery(rule, stamina), step, int(data.distances.retreat) + move_bonus, leap, lunge]

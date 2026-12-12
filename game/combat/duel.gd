@@ -45,7 +45,10 @@ func _init(rules_data: RefCounted, left: Dictionary, right: Dictionary, fight_se
 	seed_value = fight_seed
 	random.seed = seed_value
 	var size := int(rules.arena_size)
-	opening_distance = clampi(int(rules.starting_distance) if opening < 0 else opening, 1, size)
+	var gap := opening
+	if gap < 0:
+		gap = opening_gap(rules, distances, int(left.stats.Stamina), int(right.stats.Stamina))
+	opening_distance = clampi(gap, 1, size)
 	var edge := int((size - opening_distance) * .5)
 	positions = [edge, edge + opening_distance]
 
@@ -55,6 +58,16 @@ func distance() -> int:
 static func stamina_move_bonus(rule: Dictionary, stamina: int, leap: bool = false) -> int:
 	var threshold := "stamina_per_extra_leap_space" if leap else "stamina_per_extra_space"
 	return mini(int(rule.get("max_stamina_move_bonus", 0)), floori(stamina / float(rule.get(threshold, 1))))
+
+static func leap_range(rule: Dictionary, movement: Dictionary, stamina: int) -> int:
+	return int(movement.jump) + stamina_move_bonus(rule, stamina, true)
+
+static func opening_gap(rule: Dictionary, movement: Dictionary, left_stamina: int, right_stamina: int) -> int:
+	# Positive distances preserve fixed balance profiles and recorded bouts.
+	if rule.starting_distance > 0:
+		return int(rule.starting_distance)
+	# One space is already occupied by the adjacent fighting stance.
+	return 1 + leap_range(rule, movement, left_stamina) + leap_range(rule, movement, right_stamina)
 
 static func lunge_range(rule: Dictionary, stamina: int) -> int:
 	return int(rule.get("lunge_max_spaces", 2)) + stamina_move_bonus(rule, stamina)
@@ -67,8 +80,10 @@ func travel(action: String) -> int:
 	return mini(steps, distance() - 1)
 
 func _movement_range(action: String, side: int) -> int:
-	var move := "jump" if action == "jump_back" else action
-	return int(distances[move]) + stamina_move_bonus(rules, int(fighters[side].stats.Stamina), move == "jump")
+	var stamina := int(fighters[side].stats.Stamina)
+	if action in ["jump", "jump_back"]:
+		return leap_range(rules, distances, stamina)
+	return int(distances[action]) + stamina_move_bonus(rules, stamina)
 
 static func hit_chance(rule: Dictionary, stats: Dictionary, spell: bool, exposed: bool = false, threatened: bool = false) -> float:
 	var hit := float(rule.base_hit + stats.Attack * rule.hit_per_attack)

@@ -38,6 +38,7 @@ func _run() -> void:
 	_check_vitality_health(data)
 	_check_attack_styles(data)
 	_check_first_blood(data)
+	_check_opening_leaps(data)
 	_check_arena_view(data)
 	_check_battle_footwork()
 	_check_two_space_strikes(data)
@@ -142,18 +143,19 @@ func _check_movement(data: RefCounted) -> void:
 	var fighter: Dictionary = data.fighter("Gladiator", data.stats_empty(), {"weapon": "dagger"})
 	var duel := Duel.new(data, fighter, fighter, 42)
 	var opening := duel.positions.duplicate()
-	_check(duel.distance() == 6 and opening == [12, 18], "New bouts should start six spaces apart at arena center")
+	_check(duel.distance() == 7 and opening == [11, 18], "Two standard leaps should separate new fighters")
 	for action in ["attack", "quick", "power", "lunge", "rush"]:
 		_check(not duel.act(action).valid and duel.turn == 0 and duel.positions == opening,
 			"A melee attack from the opening distance must spend no turn and move neither fighter")
 	var jump := duel.act("jump")
-	_check(jump.valid and duel.distance() == 3 and duel.active == 1 and jump.damage == 0
+	_check(jump.valid and duel.distance() == 4 and duel.active == 1 and jump.damage == 0
 		and duel.fighters[0].energy == fighter.energy - duel.cost("jump"),
 		"A jump should spend stamina and a turn on movement alone")
 	var retreat := duel.act("retreat")
-	_check(retreat.valid and duel.distance() == 4, "A retreat should reopen the gap on the defender's turn")
-	duel.fighters[0].energy = duel.cost("lunge") - 1
-	_check(duel.choose("weapon") == "advance", "The AI should step when a jump would land in melee reach")
+	_check(retreat.valid and duel.distance() == 5, "A retreat should reopen the gap on the defender's turn")
+	var near := Duel.new(data, fighter, fighter, 42, 4)
+	near.fighters[0].energy = near.cost("lunge") - 1
+	_check(near.choose("weapon") == "advance", "The AI should step when a jump would land in melee reach")
 	var approach := Duel.new(data, fighter, fighter, 42)
 	_check(approach.choose("weapon") == "jump", "The AI should leap across safe open ground")
 	approach.act("guard")
@@ -204,7 +206,7 @@ func _check_lunge(data: RefCounted) -> void:
 	nearer_opening.act("advance")
 	_check(nearer_opening.in_weapon_reach(), "Moving all the way into weapon reach should also allow an attack")
 
-	var rival_lunge := Duel.new(data, fighter, fighter, 42)
+	var rival_lunge := Duel.new(data, fighter, fighter, 42, 6)
 	rival_lunge.act("jump")
 	_check(rival_lunge.choose("weapon") == "lunge" and rival_lunge.act("lunge").valid and rival_lunge.distance() == 1,
 		"A rival can take a short lunge after the gap closes")
@@ -301,10 +303,10 @@ func _check_fast_melee_rival(data: RefCounted) -> void:
 		var duel := Duel.new(data, caster, rival, seed_value, -1, {"regular_bout": true})
 		duel.act("guard")
 		var action := duel.choose(rival.style)
-		_check(action == "jump" and duel.act(action).valid and duel.distance() == 2,
-			"Fast melee rivals should close four of the six opening spaces against casters")
-		_check(duel.threatens_cast(duel.fighters[1]) == (rival.weapon.reach >= 2),
-			"Only a two-space weapon should threaten a cast after one fast leap")
+		_check(action == "jump" and duel.act(action).valid and duel.distance() == 5,
+			"A fast pursuer should leave a fast caster one full leap away")
+		_check(not duel.threatens_cast(duel.fighters[1]) and duel.reason("cast").is_empty(),
+			"The caster should have a ranged response after the first leap")
 	_check(found_fast and found_other, "The seeded Amber Ring pool should mix fast pursuers with the other builds")
 
 func _check_legacy_lunge(data: RefCounted) -> void:
@@ -496,6 +498,35 @@ func _check_first_blood(data: RefCounted) -> void:
 	var wound := lethal.act("attack")
 	_check(wound.damage > 0 and wound.health[1] > 0 and not wound.has("yielded") and lethal.winner == -2,
 		"A death match should continue after a non-fatal hit")
+
+func _check_opening_leaps(data: RefCounted) -> void:
+	var stage := Stage.new()
+	stage.full_arena = true
+	stage.data = data
+	stage.arena_width = int(data.rules.arena_size)
+	stage.left_loadout = {"weapon": "fenblade"}
+	stage.right_loadout = {"weapon": "rampart_blade"}
+	var slow: Dictionary = data.fighter("Starter", data.stats_empty(), stage.left_loadout)
+	var fast := slow.duplicate(true)
+	fast.stats.Stamina = 10
+	for pair in [[slow, slow], [slow, fast], [fast, slow], [fast, fast]]:
+		var duel := Duel.new(data, pair[0], pair[1], 42)
+		var start := duel.positions.duplicate()
+		var first := 4 if pair[0] == fast else 3
+		var second := 4 if pair[1] == fast else 3
+		_check(duel.act("jump").valid and duel.distance() == second + 1 and duel.positions[0] == start[0] + first,
+			"The first leap should leave room for the rival's full leap")
+		_check(duel.act("jump").valid and duel.distance() == 1 and duel.positions[1] == start[1] - second,
+			"Neither opening leap should be cut short")
+		for viewport in [Vector2(1066, 800), Vector2(1200, 800), Vector2(1920, 1080), Vector2(1920, 800)]:
+			stage.size = viewport
+			stage.positions = start
+			var gap := (stage.fighter_feet(1).x - stage.fighter_feet(0).x) / stage.fighter_height()
+			stage.positions = duel.positions
+			var adjacent := (stage.fighter_feet(1).x - stage.fighter_feet(0).x) / stage.fighter_height()
+			_check(is_equal_approx(gap - adjacent, (first + second) * Stage.SPACE_PER_FIGHTER_HEIGHT),
+				"The opening should show two full leaps beyond the adjacent stance at %s" % viewport)
+	stage.free()
 
 func _check_arena_view(data: RefCounted) -> void:
 	var edge := int(data.rules.arena_size)
@@ -1453,8 +1484,13 @@ func _check_prepared_magic(data: RefCounted) -> void:
 	var push := Duel.slot_action(1)
 	var pull := Duel.slot_action(2)
 	var opening := Duel.new(data, caster, enemy, 42)
-	_check(opening.act(push).valid and opening.distance() == 12 and opening.positions == [12, 24],
-		"An opening Push should double the six-space gap without moving the caster")
+	_check(opening.reason(push) == "Out of spell range" and not opening.act(push).valid,
+		"Push should require the fighters to close first")
+	opening.act("guard")
+	opening.act("jump")
+	var caster_mark := opening.positions[0]
+	_check(opening.act(push).valid and opening.distance() == opening.opening_distance + 2
+		and opening.positions[0] == caster_mark, "Push should undo the rival's leap and buy two more spaces")
 	var hellfire_damage := Data.spell_damage(rules, data.items.hellfire, caster.stats.Magic)
 	_check(is_equal_approx(Duel.strike_damage(rules, caster, true, false, push), .5 * hellfire_damage),
 		"Push should deal half of Blue Hellfire's damage before resistance")
@@ -1767,7 +1803,8 @@ func _check_scouting(data: RefCounted) -> void:
 		var snapshot_glass := campaign.start_bout(true, 120 + round_index)
 		_check(not snapshot_glass.is_empty(), "Every Glass Crucible round should open in order")
 		var duel := campaign.open_bout(snapshot_glass) as Duel
-		_check(duel.distance() == data.rules.starting_distance, "The Glass Crucible should use the shared opening distance")
+		_check(duel.distance() == 1 + duel.travel("jump") + duel._movement_range("jump", 1),
+			"The Glass Crucible should leave one leap per fighter")
 		campaign.settle(0)
 		_check(campaign.arena_index() == (2 if round_index < glass_rounds - 1 else 3) and not campaign.state.complete,
 			"Only the Crucible champion should open the Bastion")
@@ -2239,7 +2276,7 @@ func _check_game_buttons() -> void:
 		var inspector = ui.content.get_child(0)
 		if _check(inspector is FighterInspector, "The menu should open the inspector"):
 			var preview = inspector.stage
-			_check(preview.solo and not preview.walk and preview.positions[1] - preview.positions[0] == ui.data.rules.starting_distance,
+			_check(preview.solo and not preview.walk and preview.positions[1] - preview.positions[0] == 7,
 				"Idle should show the selected fighter in the normal opening stance")
 			_find_button(inspector, "Next").pressed.emit()
 			var paused_at: float = preview.elapsed
@@ -2247,6 +2284,13 @@ func _check_game_buttons() -> void:
 			_check(not preview.left_loadout.armor.has("chest") and not inspector.playing and preview.elapsed == paused_at,
 				"Removing armour should preserve the paused frame")
 			inspector.visible_parts.chest.button_pressed = true
+			for label in ["Opening", "Fast opening"]:
+				var start := FighterInspector.MOTIONS.find(label)
+				inspector.motion.select(start)
+				inspector.motion.item_selected.emit(start)
+				_check(not preview.solo and preview.event.is_empty()
+					and preview.positions[1] - preview.positions[0] == (7 if label == "Opening" else 9),
+					"The inspector should show both opening stances without playing an attack")
 			var close := FighterInspector.MOTIONS.find("Close range")
 			inspector.motion.select(close)
 			inspector.motion.item_selected.emit(close)

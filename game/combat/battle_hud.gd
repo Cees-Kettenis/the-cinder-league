@@ -480,8 +480,10 @@ func place_actions(feet: Vector2, fighter_height: float, rival_x: float) -> void
 	var movement_width := BUTTON_SIZE.x + step
 	var clearance := maxf(80, fighter_height * .55)
 	var movement_left := feet.x - clearance - movement_width
-	# At the left wall, use the gap between fighters if it fits, or move past the rival.
-	if movement_left < 15:
+	# Use spare padding beside the shield before putting controls in the gap.
+	if feet.x - movement_width >= 15 + fighter_height * .39:
+		movement_left = maxf(15, movement_left)
+	else:
 		movement_left = feet.x + clearance
 		if movement_left + movement_width > rival_x - clearance:
 			movement_left = rival_x + clearance
