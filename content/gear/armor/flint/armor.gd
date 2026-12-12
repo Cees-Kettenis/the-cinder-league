@@ -17,6 +17,7 @@ const PARTS := {
 		"closed": true,
 	},
 	"pants": {
+		"knee_blend": 78,
 		"texture": "res://content/gear/armor/flint/pants.webp",
 		# Sections map armor pixel rows onto the leg pose so the armor bends with the fighter.
 		"mesh": [

@@ -10,25 +10,30 @@ const HALO_EDGE := 160
 const HALO_BLUR := 7
 const HALO_PADDING := 12
 
-static func ward(canvas: CanvasItem, center: Vector2, extent: float, alpha: float) -> void:
+static func ward(canvas: CanvasItem, center: Vector2, extent: float, alpha: float, crimson: bool = false) -> void:
 	# Stage has already applied the off-hand transform. The ward follows the shield through the pose.
-	var texture: Texture2D = Content.MAGIC_ICONS.magic_shield
+	var texture: Texture2D = Content.MAGIC_ICONS.holdfast if crimson else Content.MAGIC_ICONS.magic_shield
+	if crimson:
+		for index in 3:
+			var angle := index * TAU / 3.0
+			canvas.draw_arc(center, extent * .48, angle, angle + 1.84, 18,
+				Color("#ff7048", alpha * .88), extent * .017, true)
 	var size := Vector2.ONE * extent
-	canvas.draw_texture_rect(texture, Rect2(center - size * .58, size * 1.16), false, Color("#74cfff", alpha * .28))
+	canvas.draw_texture_rect(texture, Rect2(center - size * .58, size * 1.16), false, Color("#ff5c32" if crimson else "#74cfff", alpha * .28))
 	canvas.draw_texture_rect(texture, Rect2(center - size * .5, size), false, Color(Color.WHITE, alpha))
 
-static func ward_break(canvas: CanvasItem, center: Vector2, height: float, facing: float, phase: float) -> void:
+static func ward_break(canvas: CanvasItem, center: Vector2, height: float, facing: float, phase: float, crimson: bool = false) -> void:
 	var scatter := smoothstep(0.0, .70, phase)
 	var alpha := 1.0 - scatter
 	if alpha < .04:
 		return
-	ward(canvas, center, height * (.36 + scatter * .18), alpha * (1.0 - smoothstep(0.0, .18, phase)))
+	ward(canvas, center, height * (.36 + scatter * .18), alpha * (1.0 - smoothstep(0.0, .18, phase)), crimson)
 	for index in 6:
 		var lift := (index - 2.5) * .062
 		var shard := center + Vector2(facing * (.025 + .23 * scatter), lift * (1.0 + scatter)) * height
 		var extent := Vector2(.022 * facing, .025) * height * alpha
 		canvas.draw_colored_polygon(PackedVector2Array([shard - extent, shard + Vector2(extent.x, 0), shard + extent]),
-			Color("#b1f1ff", alpha))
+			Color("#ff9267" if crimson else "#b1f1ff", alpha))
 
 static func weapon_halo(texture: Texture2D, grip: Vector2, tip: Vector2) -> Dictionary:
 	var image := texture.get_image()
@@ -200,6 +205,11 @@ static func murk_wave(canvas: CanvasItem, hand: Vector2, target: Vector2, height
 		return
 	# Foam and drops climb across the rival's face as the body of the wave falls away.
 	var spray_alpha := 1.0 - smoothstep(.18, .92, wash)
+	for index in 9:
+		var t := index / 8.0
+		var foam := Vector2((t - .5) * .7 * facing, -.24 * sin(PI * t) + .34 * wash) * height
+		canvas.draw_circle(target + foam, height * (.024 + .017 * sin(index * 2.8 + wash * 12)),
+			Color("#cbe9cd", spray_alpha * .53), true, -1, true)
 	for index in 13:
 		var spread := float(index * 7 % 13) / 12.0
 		var lift := .30 + .46 * spread
@@ -216,3 +226,35 @@ static func _sprite(canvas: CanvasItem, texture: Texture2D, position: Vector2, e
 	canvas.draw_set_transform(position, 0.0, Vector2(facing, 1.0))
 	canvas.draw_texture_rect(texture, Rect2(-size * anchor, size), false, Color(Color.WHITE, alpha))
 	canvas.draw_set_transform(Vector2.ZERO)
+
+## Use the animation clock for every particle so previews, paused frames and replays agree.
+static func ember_trail(canvas: CanvasItem, center: Vector2, travel: Vector2, height: float, phase: float, alpha: float) -> void:
+	var back := -travel.normalized()
+	for i in 14:
+		var age := fposmod(i * .618 + phase * 3.2, 1.0)
+		var trail := back * minf(travel.length() * phase, height * .54) * age
+		var drift := back.orthogonal() * sin(i * 3.7 + age * 4.0) * height * age * .13
+		var at := center + trail + drift - Vector2(0, height * age * age * .11)
+		var smoke := i % 3 == 0
+		var radius := height * (.024 + age * .061 if smoke else .007)
+		canvas.draw_circle(at, radius, Color("#483844" if smoke else "#ffce60",
+			alpha * (1.0 - age) * (.32 if smoke else .96)), true, -1, true)
+
+static func warning_ring(canvas: CanvasItem, floor_at: Vector2, height: float, phase: float) -> void:
+	var glow := smoothstep(.04, .30, phase) * (1.0 - smoothstep(.56, .69, phase))
+	canvas.draw_set_transform(floor_at, 0, Vector2(1, .23))
+	canvas.draw_arc(Vector2.ZERO, height * lerpf(.32, .17, phase), 0, TAU, 40,
+		Color("#ff8f33", glow), height * .014, true)
+	canvas.draw_set_transform(Vector2.ZERO)
+
+static func rupture(canvas: CanvasItem, center: Vector2, height: float, phase: float) -> void:
+	for i in 7:
+		var direction := Vector2.from_angle(i * TAU / 7.0 + .17)
+		var line := PackedVector2Array([center])
+		for step in range(1, 6):
+			var growth := smoothstep(.0, .12 + .07 * step, phase)
+			var bend := sin(i * 2.4 + step * 4.3) * .043
+			line.append(center + direction.rotated(bend * 6) * step * growth * height * .102)
+		var fade := 1.0 - smoothstep(.26, .96, phase)
+		canvas.draw_polyline(line, Color("#be122e", fade * .82), height * .024, true)
+		canvas.draw_polyline(line, Color("#ffbd82", fade), height * .006, true)

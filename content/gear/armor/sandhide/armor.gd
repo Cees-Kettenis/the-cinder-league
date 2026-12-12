@@ -17,6 +17,7 @@ const PARTS := {
 		"closed": true,
 	},
 	"pants": {
+		"knee_blend": 94,
 		"texture": "res://content/gear/armor/sandhide/pants.webp",
 		# Sections map armor pixel rows onto the leg pose so the armor bends with the fighter.
 		"mesh": [

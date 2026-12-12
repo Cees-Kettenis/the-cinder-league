@@ -39,6 +39,7 @@ func _run() -> void:
 	_check_first_blood(data)
 	_check_arena_view(data)
 	_check_fighter_rig()
+	_check_presentation(data)
 	_check_skin_tones()
 	_check_weapon_grips(data)
 	_check_rival_weapon_art(data)
@@ -506,6 +507,9 @@ func _check_arena_view(data: RefCounted) -> void:
 			"The view should fit both fighters and their nearby pits at maximum separation")
 		stage.positions = [0, 1]
 		view = stage._battle_view(stage.positions)
+		_check(stage.fighter_feet(0).is_equal_approx(view.origin)
+			and stage.fighter_feet(1).x - stage.fighter_feet(0).x > stage.fighter_height() * .5,
+			"At one space, keep the fighter at the edge in place and leave room for both grips")
 		_check((view * Vector2(-1, 0)).x > 0 and (view * Vector2(edge + 1, 0)).x > viewport.x,
 			"The camera should show the left pit when the fighters are near it")
 		stage.positions = [edge - 1, edge]
@@ -527,11 +531,14 @@ func _check_armor_sprites(data: RefCounted) -> void:
 		_check(texture != null and texture.resource_path == path, "%s should use its own sprite" % item.name)
 		_check(sprite.has("mesh") == (item.slot in ["pants", "shoes"]),
 			"Only the lower-body pieces should use a bending mesh")
+		if item.slot == "shoes":
+			_check(Armor.boot_cuffs(sprite).size() == 2, "%s should fit both trouser legs" % item.name)
 		if item.slot == "chest":
 			var pieces: Array = sprite.get("weapon_arm", [])
 			var plated := family in ["court", "glassguard", "bastion", "crimson", "briarplate"]
 			_check(pieces.size() == (3 if plated else 0), "%s should have its intended arm coverage" % item.name)
 			if plated and pieces.size() == 3:
+				_check(sprite.get("shield_arm", []).size() >= 2, "%s should cover the off arm" % item.name)
 				_check(pieces[0].joint == Rig.WEAPON_SHOULDER and pieces[1].joint == Rig.WEAPON_ELBOW
 					and pieces[2].joint == Rig.WEAPON_WRIST, "Arm plates must follow the shoulder, elbow, and weapon grip")
 				_check(pieces[0].under_pauldron and not pieces[1].get("under_pauldron", false)
@@ -542,7 +549,10 @@ func _check_armor_sprites(data: RefCounted) -> void:
 	var rival_textures := {}
 	for family in Content.rival_armor_levels():
 		for slot in data.SLOTS:
-			var texture: Texture2D = Armor.rival_piece(slot, family).get("texture")
+			var piece := Armor.rival_piece(slot, family)
+			if slot == "shoes":
+				_check(Armor.boot_cuffs(piece).size() == 2, "%s rival boots should fit both trouser legs" % family)
+			var texture: Texture2D = piece.get("texture")
 			_check(texture != null and not rival_textures.has(texture), "Each rival set should have its own art in every slot")
 			rival_textures[texture] = true
 	var stage := Stage.new()
@@ -598,6 +608,46 @@ func _check_fighter_rig() -> void:
 	posed = Rig.transforms(pose)
 	_check(is_equal_approx((posed[Rig.REAR_ANKLE] * Rig.local(Rig.ANKLES[0])).y, Rig.local(Rig.ANKLES[0] - Vector2(0, 30)).y),
 		"A stride beyond the leg's reach should still keep the planted foot at its floor height")
+
+func _check_presentation(data: RefCounted) -> void:
+	var stage := Stage.new()
+	stage.data = data
+	for side in 2:
+		var ankle := Rig.local(Rig.ANKLES[side])
+		var planted: Array[Vector2] = []
+		for offset in [.10, .35]:
+			var phase: float = side * .5 + offset
+			var pose := Rig.Pose.new()
+			var sink := stage._street_step(pose, phase, Stage.TOWN_WALK_STEP, 1.0, false)
+			var bone := Rig.transforms(pose)[Rig.REAR_ANKLE if side == 0 else Rig.LEAD_ANKLE]
+			var travel := Vector2(phase * Stage.TOWN_WALK_STEP, sink * 1536)
+			planted.append((bone * ankle - ankle) / Rig.PIXEL_SCALE + travel)
+		_check(planted[0].distance_to(planted[1]) < 1, "The planted foot should stay still as a pedestrian moves")
+	stage.full_arena = true
+	stage.kind = "battle"
+	stage.positions = [12, 17]
+	stage.left_loadout = {"armor": {"shoes": "court_shoes"}, "weapon": "dagger"}
+	var steps: Array[bool] = []
+	stage.foot_planted.connect(func(armored: bool) -> void: steps.append(armored))
+	var change := {"action": "advance", "side": 0, "positions": [14, 17], "damage": 0, "armor_hit": 0, "critical": false}
+	stage.animate(change)
+	stage._process(1.0)
+	_check(steps == [true, true, true, true], "A two-space advance should sound four boot plants even on a long frame")
+	change.action = "attack"
+	stage.animate(change)
+	var dagger_time := stage.impact_time
+	stage.left_loadout.weapon = "bellringer"
+	stage.animate(change)
+	_check(stage.impact_time > dagger_time, "Bellringer should take longer to swing than a dagger")
+	change.action = "cast"
+	change.utility = "shield"
+	change.spell_id = "holdfast"
+	stage.animate(change)
+	_check(stage.crimson_wards == [true, false], "Holdfast should color only the caster's ward")
+	change.spell_id = "magic_shield"
+	stage.animate(change)
+	_check(not stage.crimson_wards[0], "Magic Shield should replace the Holdfast effect")
+	stage.free()
 
 func _check_skin_tones() -> void:
 	var original := Rig._skin_texture(0).get_image()
@@ -1598,7 +1648,11 @@ func _check_equipped_shop_selection() -> void:
 		"Browsing weapons should keep the equipped weapon marked")
 	_check(_find_button(ui.shop_view.kit, "Short sword") != null and ui.shop_stage.left_loadout.weapon == "mace",
 		"The Weaponsmith should keep the equipped weapon in the comparison panel when trying another weapon")
+	_find_button(ui.shop_view.preview, "Preview swing").pressed.emit()
+	_check(ui.shop_stage.event.get("action") == "attack" and ui.game.state.loadout.weapon == "sword",
+		"Previewing the highlighted mace should leave the sword equipped")
 	ui.shop_entries.dagger.pressed.emit()
+	_check(ui.shop_stage.event.is_empty(), "Changing the preview should cancel the previous swing")
 	_press_key(KEY_P)
 	_check(ui.selected_item == "dagger" and ui.shop_entries.dagger.accessibility_description == "Equipped"
 		and ui.shop_entries.sword.accessibility_description.is_empty() and _find_button(ui.shop_view.kit, "Dagger") != null,
@@ -2133,6 +2187,12 @@ func _check_display_settings() -> void:
 		root.add_child(ui)
 		ui._show_settings()
 		var display := _find_button(ui.settings_popup, "Display") as OptionButton
+		var scale_choice := _find_button(ui.settings_popup, "UI scale") as OptionButton
+		if _check(scale_choice != null and scale_choice.item_count == 5 and scale_choice.get_selected_id() == 0,
+				"Older settings should default to automatic UI scaling and offer four manual sizes"):
+			var large := scale_choice.get_item_index(125)
+			scale_choice.select(large)
+			scale_choice.item_selected.emit(large)
 		if _check(display != null and display.item_count == 2, "Settings should offer only two display modes"):
 			_check(display.get_item_text(0) == "Windowed" and display.get_item_text(1) == "Fullscreen",
 				"The display choices should read Windowed and Fullscreen")
@@ -2144,6 +2204,7 @@ func _check_display_settings() -> void:
 			display.item_selected.emit(next_index)
 			var saved := ConfigFile.new()
 			_check(saved.load(path) == OK and saved.get_value("display", "mode", -1) == display.get_item_id(next_index)
+				and saved.get_value("display", "scale", -1) == 125
 				and not saved.has_section_key("display", "fullscreen_bouts"),
 				"Changing the display setting should save the selected mode and remove the legacy key")
 		ui.free()

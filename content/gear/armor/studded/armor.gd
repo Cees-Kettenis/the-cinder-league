@@ -21,6 +21,7 @@ const PARTS := {
 		"size": Vector2(227.333, 190.000),
 	},
 	"pants": {
+		"knee_blend": 78,
 		"texture": "res://content/gear/armor/studded/pants.webp",
 		# Sections map armor pixel rows onto the leg pose so the armor bends with the fighter.
 		"mesh": [

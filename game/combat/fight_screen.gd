@@ -69,6 +69,11 @@ func _configure_stage(data: RefCounted, duel: Duel, arena: int, sound: Foley) ->
 	combat_stage.arena = arena
 	combat_stage.arena_width = int(bout.rules.arena_size)
 	combat_stage.left_loadout = bout.fighters[local_side].loadout
+	# Reconstruct the visual from the restored actions, without changing saved fighter data.
+	for turn in bout.history:
+		if turn.get("utility") == "shield":
+			var shield := Duel.spell_for_action(bout.fighters[turn.side], turn.action)
+			combat_stage.crimson_wards[_screen_side(turn.side)] = shield.get("id") == "holdfast"
 	for seat in bout.fighters.size():
 		var fighter: Dictionary = bout.fighters[seat]
 		for action in Duel.spell_actions(fighter):
@@ -79,6 +84,7 @@ func _configure_stage(data: RefCounted, duel: Duel, arena: int, sound: Foley) ->
 
 func start(font: Font, input_blocked: bool, item_icon: Callable) -> void:
 	_input_blocked = input_blocked
+	stage.foot_planted.connect(_sound.footstep)
 	hud.local_side = local_side
 	hud.build(font, Duel.spell_actions(bout.fighters[local_side]), str(Content.arena(stage.arena).get("id", "")), item_icon)
 	hud.action_selected.connect(play_action)
@@ -254,6 +260,7 @@ func _present_turn(event: Dictionary) -> void:
 		spell_id = Duel.spell_for_action(fighter, event.action).get("id", "")
 		# Slot actions share the cast animation and keep their identity in the saved history.
 		presentation.action = "cast"
+		presentation.spell_id = spell_id
 	if local_side == 1:
 		presentation.side = _screen_side(event.side)
 		presentation.positions = _screen_positions(event.positions)

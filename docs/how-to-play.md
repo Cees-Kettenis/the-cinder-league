@@ -10,13 +10,13 @@ Click a building to visit it. The signs show the shortcut for each destination. 
 
 ![The Amber Ring town square with key shortcuts for the Weaponsmith, Armory, Magic shop, and Arena.](assets/town-square.webp)
 
-Your first purchase can be as simple as a short sword. The **Weaponsmith** previews the highlighted weapon and compares its damage, reach, and stamina cost with what you carry. In the **Armory**, pick a gear slot first. The **Equipped** label marks the piece you’re wearing. Check the price and requirements before you buy.
+The **Weaponsmith** compares the highlighted weapon’s damage, reach, and stamina cost with what you carry. Choose **Preview swing** to see your gladiator try it without buying or equipping it. In the **Armory**, pick a gear slot first. The **Equipped** label marks the piece you’re wearing. Check the price and requirements before you buy.
 
 ![The Weaponsmith previews the short sword and lists the requirements, price, and changes to combat stats.](assets/weaponsmith.webp)
 
 ### Prepare spells and a potion
 
-At the **Magic shop**, browse the **Damage**, **Utility**, and **Potions** tabs. Select a spell to see its effect, stamina cost, and price. The **Prepared loadout** on the right shows your spell slots and potion pouch. Select a prepared spell to buy a second cast for half its price, rounded up.
+At the **Magic shop**, browse the **Damage**, **Utility**, and **Potions** tabs. Select a spell to preview its effect and check its range, stamina cost, and price. The **Prepared loadout** on the right shows your spell slots and potion pouch. Select a prepared spell to buy a second cast for half its price, rounded up.
 
 Buying a spell into an empty slot prepares it immediately. To replace a spell, select the new spell, select an occupied slot, and click **Choose slot**. The picker shows the cost and the spell you’ll lose before you confirm **Replace**. Clearing or replacing a spell means buying it again if you want it back. Equip a Health or Armor Potion in the separate pouch.
 
@@ -63,6 +63,8 @@ Beat Sera Fenward in the Hollowroot final to become League Champion and complete
 ![Valeria faces Sera Fenward in the flooded Hollowroot Vault. The tournament final panel shows Sera’s story and compares the fighters’ health, armor, stamina, spells, and potions.](assets/hollowroot-vault.webp)
 
 ## Keep playing
+
+In **Settings**, **UI scale** defaults to **Automatic** and adapts to your window. Choose **85%**, **100%**, **115%**, or **125%** for a fixed scale. Larger percentages give you bigger text and controls.
 
 Each of the three slots saves separately and records resolved turns, so **Continue** returns you to an unfinished bout or the next tournament round. **Replace save** starts a new gladiator and archives the prior career after you finish creating the replacement. The **Hall of Fame** shows each gladiator's tournament wins and revivals. At the same tournament count and level, fewer revivals rank higher.
 

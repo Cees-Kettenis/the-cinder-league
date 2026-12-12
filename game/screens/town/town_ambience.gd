@@ -95,8 +95,11 @@ func _schedule_walk(start: float, occupied_route: int, fully_armed: bool = false
 	var duration := from.distance_to(to) / _rng.randf_range(48.0, 65.0)
 	var stature := _rng.randf_range(.92, 1.07)
 	var outfit := _walker_outfit(fully_armed)
+	# A short pause near a storefront. Ease into and out of the stop.
+	var pause := _rng.randf_range(1.0, 2.3) if not fully_armed and _rng.randf() < .44 else 0.0
+	var stop := duration * _rng.randf_range(.31, .66)
 	return {
-		"route": route, "start": start, "duration": duration, "speed": absf(to.x - from.x) / duration,
+		"route": route, "start": start, "duration": duration + pause, "pause": pause, "stop": stop, "speed": absf(to.x - from.x) / duration,
 		"from": from, "to": to, "stature": stature,
 		"skin": _rng.randi_range(0, Appearance.SKIN.size() - 1), "hair": _rng.randi_range(0, Appearance.HAIR.size() - 1),
 		"loadout": outfit.loadout, "look": outfit.look,
@@ -105,6 +108,8 @@ func _schedule_walk(start: float, occupied_route: int, fully_armed: bool = false
 
 func _walker_outfit(fully_armed: bool = false) -> Dictionary:
 	var look := Data.rival_look(_rng.randi(), _max_level)
+	if not fully_armed and _rng.randf() < .32:
+		return {"loadout": {}, "look": {"build": look.build}}
 	var armor := {}
 	var slots := ["chest", "pants", "helmet", "shoes"]
 	if fully_armed or _rng.randf() < .55:
@@ -125,6 +130,11 @@ func _walker_outfit(fully_armed: bool = false) -> Dictionary:
 		loadout.weapon = _weapons[_rng.randi_range(0, _weapons.size() - 1)]
 	return {"loadout": loadout, "look": look}
 
+# Integral of a linear speed ramp, so the step clock stops with the walker.
+static func _ramp_distance(time: float) -> float:
+	var ramp := clampf(time, 0, .48)
+	return ramp * ramp / .96 + maxf(0, time - .48)
+
 func pedestrians(now: float, nearest_y: float = WALK_FRONT_Y) -> Array[Dictionary]:
 	var visible: Array[Dictionary] = []
 	# Fit the routes behind the player even when an ultrawide viewport crops the street.
@@ -133,13 +143,19 @@ func pedestrians(now: float, nearest_y: float = WALK_FRONT_Y) -> Array[Dictionar
 		var age: float = now - walk.start
 		if age <= 0.0 or age >= walk.duration:
 			continue
-		var progress: float = age / walk.duration
+		var travel_time := age
+		var pace := 1.0
+		if walk.pause > 0.0:
+			var since: float = age - walk.stop
+			travel_time -= _ramp_distance(since) - _ramp_distance(since - walk.pause)
+			pace -= clampf(since / .48, 0, 1) - clampf((since - walk.pause) / .48, 0, 1)
+		var progress: float = travel_time / (walk.duration - walk.pause)
 		var feet: Vector2 = walk.from.lerp(walk.to, progress)
 		feet.y = lerpf(WALK_BACK_Y, feet.y, lane_depth)
 		var starting_y := lerpf(WALK_BACK_Y, walk.from.y, lane_depth)
 		var fade := smoothstep(0.0, .85, age) * (1.0 - smoothstep(walk.duration - .95, walk.duration, age))
 		visible.append({
-			"feet": feet, "start_y": starting_y, "stature": walk.stature, "speed": walk.speed, "age": age,
+			"feet": feet, "start_y": starting_y, "stature": walk.stature, "speed": walk.speed, "age": travel_time, "pace": pace,
 			"facing_left": walk.to.x < walk.from.x,
 			"skin": walk.skin, "hair": walk.hair, "tint": Color(walk.tint, fade), "loadout": walk.loadout, "look": walk.look,
 		})

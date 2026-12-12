@@ -13,7 +13,7 @@ class Pose:
 	var off_arm := Vector3.ZERO
 	var rear_leg := Vector3.ZERO
 	var lead_leg := Vector3.ZERO
-	var rigid_feet := false
+	var rigid_feet := true
 
 enum {PELVIS, SPINE, NECK, HEAD, WEAPON_SHOULDER, WEAPON_ELBOW, WEAPON_WRIST,
 	OFF_SHOULDER, OFF_ELBOW, OFF_WRIST, REAR_HIP, REAR_KNEE, REAR_ANKLE, LEAD_HIP, LEAD_KNEE, LEAD_ANKLE}
@@ -97,10 +97,11 @@ static var _base_pixels := PackedByteArray()
 static var _skin_offsets := PackedInt32Array()
 static var _skin_weights := PackedFloat32Array()
 static var _skin_textures: Dictionary = {}
+static var _ankle_vertices := PackedInt32Array()
 static var _starter_shoe_vertices := PackedInt32Array()
 static var _tunic_hem_vertices := PackedInt32Array()
 static var _covered_head_vertices := PackedInt32Array()
-static var _weapon_arm_vertices := PackedInt32Array()
+static var _sleeve_vertices := PackedInt32Array()
 
 ## Convert a point in the base sprite's source pixels to fighter-local coordinates with the feet near the origin.
 static func local(point: Vector2) -> Vector2:
@@ -129,6 +130,14 @@ static func walk_leg(side: int, offset: Vector2, foot_angle: float) -> Vector3:
 	target.x = clampf(target.x, -horizontal_room, horizontal_room)
 	return _solve_chain(thigh, calf, target, foot_angle)
 
+# In the painted fighting stance the far knee faces outwards. Walking
+# uses a forward bend on both legs and a little less foreshortening.
+static func street_leg(side: int, offset: Vector2, pitch: float) -> Vector3:
+	var thigh: Vector2 = KNEES[side] - HIPS[side]
+	var calf: Vector2 = ANKLES[side] - KNEES[side]
+	var target: Vector2 = ANKLES[side] - HIPS[side] + offset
+	return _solve_chain(thigh, calf, target, pitch, true)
+
 static func aim_weapon_arm(wrist: Vector2, weapon_angle: float) -> Vector3:
 	var shoulder: Vector2 = PIVOTS[WEAPON_SHOULDER]
 	var elbow: Vector2 = PIVOTS[WEAPON_ELBOW]
@@ -136,11 +145,11 @@ static func aim_weapon_arm(wrist: Vector2, weapon_angle: float) -> Vector3:
 
 # Solve two joints toward the target while preserving the painted bend direction.
 # The last rotation makes the wrist or foot land at the requested angle.
-static func _solve_chain(upper: Vector2, lower: Vector2, target: Vector2, end_angle: float) -> Vector3:
+static func _solve_chain(upper: Vector2, lower: Vector2, target: Vector2, end_angle: float, forward_knee: bool = false) -> Vector3:
 	var length_a := upper.length()
 	var length_b := lower.length()
 	var reach := clampf(target.length(), absf(length_a - length_b) + 1.0, length_a + length_b - 1.0)
-	var bend := signf(upper.angle_to(lower))
+	var bend := 1.0 if forward_knee else signf(upper.angle_to(lower))
 	var first := target.angle() - bend * acos(clampf(
 		(length_a * length_a + reach * reach - length_b * length_b) / (2.0 * length_a * reach), -1.0, 1.0)) - upper.angle()
 	var second := bend * acos(clampf(
@@ -150,7 +159,7 @@ static func _solve_chain(upper: Vector2, lower: Vector2, target: Vector2, end_an
 static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, hair: int,
 		firm_weapon_arm: bool = false, part: SkinPart = SkinPart.WHOLE, tint: Color = Color.WHITE,
 		wearing_boots: bool = false, wearing_pants: bool = false, closed_helmet: bool = false,
-		sleeve_tint: Color = Color.WHITE, rigid_feet: bool = false) -> void:
+		sleeve_tint: Color = Color.WHITE, rigid_feet: bool = false, cuffs: Array = []) -> void:
 	if _points.is_empty():
 		_build_mesh()
 	var vertices := PackedVector2Array()
@@ -171,6 +180,15 @@ static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, 
 			vertices[index] = bones[int(binding.x)] * point
 		else:
 			vertices[index] = _deform(point, binding, bones)
+	if wearing_boots and cuffs.size() == 2:
+		for index in _ankle_vertices:
+			var source := (_points[index] - ORIGIN) / PIXEL_SCALE
+			var side := int(source.x >= 485)
+			var cuff: Vector2 = cuffs[side]
+			var center := 197.0 if side == 0 else 677.0
+			var tucked := cuff.x + (source.x - center) * cuff.y / 110.0
+			source.x = lerpf(source.x, tucked, smoothstep(1284, 1344, source.y))
+			vertices[index] = _deform(local(source), bindings[index], bones)
 	var indices := _indices
 	match part:
 		SkinPart.BODY: indices = _body_indices
@@ -181,7 +199,7 @@ static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, 
 	if tint != Color.WHITE or wearing_boots or wearing_pants or closed_helmet or sleeve_tint != Color.WHITE:
 		colors = colors.duplicate()
 	if sleeve_tint != Color.WHITE:
-		for index in _weapon_arm_vertices:
+		for index in _sleeve_vertices:
 			# Dark fitted padding remains visible between the articulated plates.
 			colors[index] = sleeve_tint
 	if tint != Color.WHITE:
@@ -204,9 +222,9 @@ static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, 
 		RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), _head_indices, vertices,
 			colors, _hair_uv, PackedInt32Array(), PackedFloat32Array(), hair_texture.get_rid())
 
-static func bend_armor(point: Vector2, bones: Array[Transform2D], side: int, rigid_feet: bool = false) -> Vector2:
+static func bend_armor(point: Vector2, bones: Array[Transform2D], side: int, rigid_feet: bool = false, knee_blend: float = 60.0) -> Vector2:
 	var source := (point - ORIGIN) / PIXEL_SCALE
-	var binding := _leg_binding(source, side)
+	var binding := _leg_binding(source, side, knee_blend)
 	return _deform(point, _rigid_foot_binding(source.y, binding) if rigid_feet else binding, bones)
 
 static func _rigid_foot_binding(source_y: float, binding: Vector3) -> Vector3:
@@ -237,13 +255,15 @@ static func _build_mesh() -> void:
 			for column in columns:
 				var pixel := Vector2(lerpf(edges[strip], edges[strip + 1], float(column) / (columns - 1)), y)
 				var binding := _skin_binding(pixel, strip, edges)
-				if strip == 2 and y >= 480 and y < ARM_END:
-					_weapon_arm_vertices.append(_points.size())
+				if (strip == 2 and y >= 480 and y < ARM_END) or (strip == 0 and y >= 432 and y <= 744):
+					_sleeve_vertices.append(_points.size())
+				if y >= 1296 and y < BOOT_REPLACEMENT_LINE:
+					_ankle_vertices.append(_points.size())
 				if y >= BOOT_REPLACEMENT_LINE:
 					_starter_shoe_vertices.append(_points.size())
 				# The tunic flares sooner on the weapon side. Leave the off hand intact.
 				var hem_top := 792.0 if pixel.x >= 630.0 else 840.0
-				if y >= hem_top and y <= 960 and (strip != 0 or y >= 912):
+				if y >= hem_top and y <= 960 and (strip != 0 or y > 912):
 					_tunic_hem_vertices.append(_points.size())
 				_points.append(local(pixel))
 				_uv.append(pixel / extent)
@@ -253,8 +273,8 @@ static func _build_mesh() -> void:
 				_rigid_feet_bindings.append(_rigid_foot_binding(y, binding))
 				var color := image.get_pixel(mini(int(pixel.x), image.get_width() - 1), mini(int(pixel.y), image.get_height() - 1))
 				# Hide the head and trailing hair, preserving the neck and shirt under a closed helmet.
-				if (y <= 264 or y <= 336 and pixel.x < 450) and color.r > color.b + .03:
-					_covered_head_vertices.append(_points.size())
+				if y <= 264 or (y <= 336 and pixel.x < 450 and color.r > color.b + .03):
+					_covered_head_vertices.append(_points.size() - 1)
 		for row in rows - 1:
 			for column in columns - 1:
 				var corner := first_vertex + row * columns + column
@@ -285,7 +305,9 @@ static func _skin_binding(point: Vector2, strip: int, edges: Array) -> Vector3:
 		return Vector3(HEAD, NECK, smoothstep(245.0, 298.0, y))
 	if y < 358:
 		return Vector3(NECK, SPINE, smoothstep(298.0, 352.0, y))
-	if strip == 0 and y < 912:
+	# Keep the transparent row just below the fingertips on the wrist.
+	# Otherwise the last triangles stretch all the way back to the tunic.
+	if strip == 0 and y <= 912:
 		if y < 554:
 			var shoulder := maxf(smoothstep(0.0, 68.0, edges[1] - x), smoothstep(529.0, 554.0, y))
 			var blend := smoothstep(356.0, 469.0, y) * shoulder
@@ -305,14 +327,14 @@ static func _skin_binding(point: Vector2, strip: int, edges: Array) -> Vector3:
 		return Vector3(SPINE, PELVIS, smoothstep(638.0, 789.0, y))
 	return _leg_binding(point, int(x >= 485.0))
 
-static func _leg_binding(point: Vector2, side: int) -> Vector3:
+static func _leg_binding(point: Vector2, side: int, knee_blend: float = 60.0) -> Vector3:
 	var hip_bone := REAR_HIP if side == 0 else LEAD_HIP
 	var knee: Vector2 = KNEES[side]
 	var ankle: Vector2 = ANKLES[side]
 	if point.y < 1010:
 		return Vector3(PELVIS, hip_bone, smoothstep(890.0, 1010.0, point.y))
 	if point.y < 1250:
-		return Vector3(hip_bone, hip_bone + 1, smoothstep(knee.y - 58.0, knee.y + 62.0, point.y))
+		return Vector3(hip_bone, hip_bone + 1, smoothstep(knee.y + 2.0 - knee_blend, knee.y + 2.0 + knee_blend, point.y))
 	return Vector3(hip_bone + 1, hip_bone + 2, smoothstep(ankle.y - 45.0, ankle.y + 50.0, point.y))
 
 static func _skin_texture(skin: int) -> Texture2D:
@@ -333,12 +355,14 @@ static func _skin_texture(skin: int) -> Texture2D:
 			pixels[offset + 1] = mini(255, roundi(pixels[offset + 1] * lerpf(1.0, shade.g, weight)))
 			pixels[offset + 2] = mini(255, roundi(pixels[offset + 2] * lerpf(1.0, shade.b, weight)))
 		var image := Image.create_from_data(_sprite.get_width(), _sprite.get_height(), false, Image.FORMAT_RGBA8, pixels)
+		image.generate_mipmaps()
 		_skin_textures[skin] = ImageTexture.create_from_image(image)
 	return _skin_textures[skin]
 
 static func _collect_skin_pixels() -> void:
 	# Sample the source texture itself so tint coverage follows the painted seams through every pose.
 	var image := _sprite.get_image()
+	image.clear_mipmaps()
 	image.convert(Image.FORMAT_RGBA8)
 	_base_pixels = image.get_data()
 	var width := image.get_width()
@@ -394,6 +418,7 @@ static func _hair_texture(hair: int) -> Texture2D:
 	if not _hair_textures.has(hair):
 		if _hair_pixels.is_empty():
 			var crop := _sprite.get_image().get_region(HAIR_BOUNDS)
+			crop.clear_mipmaps()
 			crop.convert(Image.FORMAT_RGBA8)
 			_hair_pixels = crop.get_data()
 			for y in HAIR_BOUNDS.size.y:
@@ -417,5 +442,6 @@ static func _hair_texture(hair: int) -> Texture2D:
 			pixels[offset + 1] = mini(255, roundi(pixels[offset + 1] * tint.g))
 			pixels[offset + 2] = mini(255, roundi(pixels[offset + 2] * tint.b))
 		var image := Image.create_from_data(HAIR_BOUNDS.size.x, HAIR_BOUNDS.size.y, false, Image.FORMAT_RGBA8, pixels)
+		image.generate_mipmaps()
 		_hair_textures[hair] = ImageTexture.create_from_image(image)
 	return _hair_textures[hair]

@@ -39,6 +39,18 @@ test_data=$(mktemp -d)
 XDG_DATA_HOME="$test_data" godot --headless --path . --script tests/lan_multiplayer.gd
 ```
 
+## Inspect a fighter
+
+Run the inspector from a source checkout with a graphical display.
+
+```bash
+godot --path . --script tools/inspect_fighter.gd
+```
+
+Choose the player, a rival, or a champion. Mix equipment on the player or rival, or hide individual pieces on any fighter. Try **Town walk** to check the cuffs and soles, then **Attack** and **Block** to check the sleeves and grips. Drag the timeline to pause, use **Previous** and **Next** to step by 1/60 second, scroll to zoom, and drag to pan.
+
+The inspector plays synthetic events without opening a save. Use a real bout to check timing with sound, turn changes, and the HUD.
+
 ## Practice tournament rounds
 
 Tournament practice is automatic when you run the game from the Godot editor or a debug export. After a defeat, **Next Match** scouts the same tournament round. Your gladiator survives and keeps their gold. Only a win advances the bracket. Release exports and campaign simulations use the standard tournament rules.

@@ -104,6 +104,8 @@ const SHOP_KIT_TITLES := {"armor": "Equipped armor", "weapon": "Equipped weapon"
 
 # Keep the stored IDs for existing windowed and fullscreen preferences. ID 1 was fullscreen for fights.
 enum DisplayMode { WINDOWED = 0, FULLSCREEN = 2 }
+const UI_SCALES := [0, 85, 100, 115, 125]
+
 enum SpellCheckout { CLOSED, PICK_SLOT, CLEAR }
 enum AllocationMode { CREATE, LEVEL_UP, TRAINING }
 
@@ -173,6 +175,7 @@ var shop_stats: Container
 var shop_buy: Button
 var shop_entries: Dictionary = {}
 var fight: Control
+var ui_scale := 0
 var display_mode: int = DisplayMode.WINDOWED
 var window_mode_before_fullscreen := Window.MODE_WINDOWED
 var settings_popup: PopupPanel
@@ -209,6 +212,9 @@ func _ready() -> void:
 	var settings := ConfigFile.new()
 	if settings.load(USER_SETTINGS) == OK:
 		sound.enabled = bool(settings.get_value("audio", "enabled", true))
+		var saved_scale := int(settings.get_value("display", "scale", 0))
+		if saved_scale in UI_SCALES:
+			ui_scale = saved_scale
 		if int(settings.get_value("display", "mode", DisplayMode.WINDOWED)) == DisplayMode.FULLSCREEN:
 			display_mode = DisplayMode.FULLSCREEN
 	elif settings.load("user://audio.cfg") == OK:
@@ -232,6 +238,8 @@ func _ready() -> void:
 	if get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]:
 		display_mode = DisplayMode.FULLSCREEN
 	_apply_display_mode()
+	get_window().size_changed.connect(_apply_ui_scale)
+	_apply_ui_scale()
 	var color := ColorRect.new()
 	color.color = BG
 	color.mouse_filter = MOUSE_FILTER_IGNORE
@@ -943,6 +951,28 @@ func _settings_notice(menu: VBoxContainer) -> Label:
 	notice.hide()
 	return notice
 
+# Keep the same logical aspect as the original canvas. Godot expands the
+# long axis, so extra width belongs to the scene instead of stretching art.
+func _apply_ui_scale() -> void:
+	var window := get_window()
+	var base := Vector2(1410, 940)
+	if ui_scale == 0:
+		base = Vector2(1200, 800).lerp(base, smoothstep(800, 1200, window.size.y))
+	else:
+		base *= 100.0 / ui_scale
+	var logical := Vector2i(base.round())
+	if window.content_scale_size == logical:
+		return
+	window.content_scale_size = logical
+	if is_instance_valid(settings_popup) and settings_popup.visible:
+		_fit_popup.call_deferred()
+
+func _fit_popup() -> void:
+	if is_instance_valid(settings_popup) and settings_popup.visible:
+		var area := Vector2i(get_viewport_rect().size)
+		settings_popup.size = settings_popup.size.min(area - Vector2i(32, 32))
+		settings_popup.position = (area - settings_popup.size) / 2
+
 func _display_settings(menu: VBoxContainer) -> void:
 	var display := OptionButton.new()
 	display.accessibility_name = "Display"
@@ -950,7 +980,18 @@ func _display_settings(menu: VBoxContainer) -> void:
 	display.add_item("Fullscreen", DisplayMode.FULLSCREEN)
 	display.select(display.get_item_index(display_mode))
 	menu.add_child(display)
+	var scale_options := OptionButton.new()
+	scale_options.accessibility_name = "UI scale"
+	for percent in UI_SCALES:
+		var caption := "Automatic" if percent == 0 else "%d%%" % percent
+		scale_options.add_item("UI scale  ·  " + caption, percent)
+	scale_options.select(scale_options.get_item_index(ui_scale))
+	menu.add_child(scale_options)
 	var save_notice := _settings_notice(menu)
+	scale_options.item_selected.connect(func(index: int) -> void:
+		ui_scale = scale_options.get_item_id(index)
+		save_notice.visible = not _save_settings()
+		_apply_ui_scale.call_deferred())
 	display.item_selected.connect(func(index: int) -> void:
 		display_mode = display.get_item_id(index)
 		save_notice.visible = not _save_settings()
@@ -1125,6 +1166,7 @@ func _save_settings() -> bool:
 	if settings.has_section_key("display", "fullscreen_bouts"):
 		settings.erase_section_key("display", "fullscreen_bouts")
 	settings.set_value("display", "mode", display_mode)
+	settings.set_value("display", "scale", ui_scale)
 	if settings.has_section_key("controls", "magic_preview"):
 		settings.erase_section_key("controls", "magic_preview")
 	for legacy_keys in LEGACY_SHOP_TAB_BINDINGS.values():
@@ -1777,6 +1819,10 @@ func show_shop() -> void:
 			equipped_id = item.id
 	shop_stage = _stage(shop_view.preview, "avatar", 180)
 	shop_stage.open_preview = true
+	if shop_type == "weapon":
+		var swing := _button(shop_view.preview, "Preview swing", shop_stage.preview_swing)
+		shop_view.style_button(swing)
+		swing.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var kit_header := _title(shop_view.kit_panel, SHOP_KIT_TITLES[shop_type], 24)
 	shop_view.kit_panel.move_child(kit_header, 0)
 	var magic_shop := shop_type == "spell"
@@ -1857,7 +1903,11 @@ func _add_stock_row(item: Dictionary, columns: Array) -> void:
 		name_parent = _column(line, 3)
 		name_parent.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_fill(name_parent)
-	var item_name := shop_view.label(name_parent, item.name, 17 if item.kind == "weapon" else 18)
+	if show_weapon_lock or item.kind == "potion":
+		button.custom_minimum_size.y = 70
+	var item_name := shop_view.label(name_parent, item.name, 16 if item.kind in ["armor", "weapon"] else 17)
+	item_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	item_name.max_lines_visible = 2
 	item_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_fill(item_name)
 	if item.kind == "potion" or show_weapon_lock:
@@ -1969,10 +2019,9 @@ func _refresh_shop_kit() -> void:
 func _magic_loadout_tile(item: Dictionary, active: bool, action: Callable, number: int = 0) -> Button:
 	var tile := _button(shop_view.kit, "", action)
 	shop_view.style_button(tile, active)
-	tile.custom_minimum_size.y = 82
-	tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tile.custom_minimum_size.y = 58 if item.is_empty() else 98
 	var caption := "Slot %d" % number if number > 0 else "Potion pouch"
-	var title: String = item.get("name", "Empty")
+	var title: String = item.get("name", "Empty" if number > 0 else "Empty potion pouch")
 	tile.accessibility_name = "%s, %s" % [caption, title]
 	var row := shop_view.inset_row(tile)
 	if number > 0:
@@ -2063,7 +2112,7 @@ func _kit_row(caption: String, item: Dictionary, value: String = "", active: boo
 	if callback.is_valid():
 		tile = _button(shop_view.kit, "", callback)
 		shop_view.style_button(tile, active)
-		tile.custom_minimum_size.y = 60
+		tile.custom_minimum_size.y = 72
 		tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		tile.accessibility_name = caption + (", empty" if item.is_empty() else ", " + item.name)
 		line = shop_view.inset_row(tile)
@@ -2078,6 +2127,8 @@ func _kit_row(caption: String, item: Dictionary, value: String = "", active: boo
 	copy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	shop_view.label(copy, caption, 14, ShopView.MUTED)
 	var name := shop_view.label(copy, item.get("name", "Empty"), 16)
+	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name.max_lines_visible = 2
 	name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	if not value.is_empty():
 		shop_view.label(line, value, 16)
@@ -2212,6 +2263,8 @@ func _refresh_equipment_detail(item: Dictionary) -> void:
 		_wrapped(metric, _magic_effect(item), 16, ShopView.TEXT)
 		if prepared:
 			_shop_stat("stamina", "Stamina", str(int(item.energy)))
+	if prepared and int(item.get("reach", 0)) > 0:
+		_shop_stat("advance", "Range", str(int(item.reach)))
 	if gear or not locked.is_empty():
 		if game.state.level < item.level or (gear and item.level > 1):
 			_shop_requirement("Level", int(game.state.level), int(item.level))
@@ -2302,6 +2355,12 @@ func _item_icon(item: Dictionary) -> Texture2D:
 		var sprite := Armor.equipped(item)
 		atlas.atlas = sprite.texture
 		atlas.region = Rect2(Vector2.ZERO, atlas.atlas.get_size())
+		if item.slot == "shoes":
+			# Show the side profile and skip the gap between the two boots.
+			var rows: Array = sprite.mesh[1].rows
+			var top: Vector3 = rows[0][0]
+			var bottom: Vector3 = rows.back()[0]
+			atlas.region = Rect2(top.x, top.z, top.y - top.x, bottom.z - top.z)
 	atlas.filter_clip = true
 	return atlas
 
@@ -2333,6 +2392,7 @@ func _preview_item(id: String) -> void:
 		preview.armor[item.slot] = id
 	elif item.kind == "weapon":
 		preview.weapon = id
+	shop_stage.event = {}
 	shop_stage.left_loadout = preview
 	shop_stage.queue_redraw()
 	_refresh_equipment_detail(item)
