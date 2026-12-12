@@ -5,6 +5,11 @@ const BackdropEffects = preload("res://game/screens/backdrop_effects.gd")
 
 var _effects := BackdropEffects.new()
 var _design_size := Vector2.ZERO
+var _venue: String
+var _fronds: Array = []
+var _cheer_start := -10.0
+var _crowd_energy := 0.0
+var _close_finish := false
 var _banners: Array = []
 var _drapes: Array[Dictionary] = []
 var _flames: Array = []
@@ -20,6 +25,8 @@ func _init(backdrop_stem: String) -> void:
 		return
 	var layout: Script = load(path)
 	var anchors := layout.get_script_constant_map()
+	_venue = backdrop_stem.get_base_dir().get_file()
+	_fronds = anchors.get("FRONDS", [])
 	_design_size = anchors.get("DESIGN_SIZE", Vector2.ZERO)
 	_banners = anchors.get("BANNERS", [])
 	_flames = anchors.get("FLAMES", [])
@@ -34,31 +41,41 @@ func _init(backdrop_stem: String) -> void:
 			bounds = bounds.expand(Vector2(fold.x, fold.y)).expand(Vector2(fold.x, fold.z))
 		_drapes.append({"folds": folds, "bounds": bounds})
 
-func draw(canvas: CanvasItem, painting: Texture2D, crop: Rect2, output: Vector2, time: float) -> void:
-	if _design_size == Vector2.ZERO:
+func react(event: Dictionary, now: float) -> void:
+	if not event.has("health"):
+		return
+	var hp := int(event.health[1 - event.side])
+	_close_finish = mini(event.health[0], event.health[1]) < 12
+	if hp <= 0 or event.get("critical", false) or event.has("yielded") or (hp < 12 and event.damage > 0):
+		_cheer_start = now
+		_crowd_energy = 1.0 if hp <= 0 or event.has("yielded") else .74
+
+func draw(canvas: CanvasItem, painting: Texture2D, crop: Rect2, output: Vector2, time: float, level: int) -> void:
+	if level == 0 or _design_size == Vector2.ZERO:
 		return
 	# Use exactly the crop the stage painted so details follow the fight camera and texture resolution.
 	var to_design := _design_size / painting.get_size()
 	var visible := Rect2(crop.position * to_design, crop.size * to_design)
 	var scale := output / visible.size
 	canvas.draw_set_transform(-visible.position * scale, 0.0, scale)
-	for index in _walkways.size():
-		_draw_walkway(canvas, _walkways[index], visible, time, index)
+	var strength := 1.0 if level == 2 else .34
+	if level == 2:
+		for index in _walkways.size():
+			_draw_walkway(canvas, _walkways[index], visible, time, index)
+			_cheer(canvas, _walkways[index], time)
 	for index in _banners.size():
-		var cloth: Rect2 = _banners[index]
+		var cloth: Rect2 = _banners[index][0]
 		if visible.intersects(cloth):
-			_effects.draw_banner(canvas, painting, _design_size, cloth, time + index * 1.18, 1.45)
+			_effects.draw_banner(canvas, painting, _design_size, cloth, time, _banners[index][1], strength)
 	for index in _drapes.size():
 		var drape := _drapes[index]
 		if visible.intersects(drape.bounds):
-			_effects.draw_drape(canvas, painting, _design_size, drape.folds, time + index * .82)
+			_effects.draw_drape(canvas, painting, _design_size, drape.folds, time, strength)
 	for index in _flames.size():
 		var fire: Rect2 = _flames[index]
 		if visible.grow(fire.size.y * .5).intersects(fire):
 			var age := time + index * 2.67
-			# Bend the painted flame above its bowl and layer a few translucent embers over it.
-			_effects.draw_banner(canvas, painting, _design_size, fire, age * 2.4, .65)
-			_effects.draw_fire(canvas, fire, age, false, .65)
+			_effects.draw_fire(canvas, fire, age, false, .65 * strength)
 	for index in _lights.size():
 		var light: Array = _lights[index]
 		var center: Vector2 = light[0]
@@ -68,6 +85,16 @@ func draw(canvas: CanvasItem, painting: Texture2D, crop: Rect2, output: Vector2,
 			var age := time + index * 1.91
 			var pulse := .18 + .09 * sin(age * 2.1) + .035 * sin(age * 4.7)
 			canvas.draw_texture_rect(_effects.glow, area, false, Color(light[2], pulse))
+	for leaves: Rect2 in _fronds:
+		var x := leaves.position.x
+		var y := leaves.position.y
+		_effects.draw_drape(canvas, painting, _design_size, PackedVector3Array([
+			Vector3(x, y, leaves.end.y), Vector3(leaves.get_center().x, y, leaves.end.y),
+			Vector3(leaves.end.x, y, leaves.end.y)]), time, strength)
+	if level < 2:
+		canvas.draw_set_transform(Vector2.ZERO)
+		return
+	_weather(canvas, time)
 	for source: Vector2 in _smoke:
 		if visible.grow(75).has_point(source):
 			_draw_smoke(canvas, source, time)
@@ -120,6 +147,11 @@ func _draw_walkway(canvas: CanvasItem, route: Array, visible: Rect2, time: float
 	# Fade at the ends of each section of stands, where columns and shadows hide the entrances.
 	var opacity := smoothstep(0.0, .16, progress) * (1.0 - smoothstep(.84, 1.0, progress))
 	var stride := sin(age * TAU * 1.8)
+	if _venue == "iron-court":
+		var helmet := at - Vector2(0, height * (.77 + absf(stride) * .05))
+		canvas.draw_circle(helmet, height * .23, Color("#667284", opacity), true, -1, true)
+		canvas.draw_line(helmet - Vector2(height * .19, 0), helmet + Vector2(height * .19, 0),
+			Color("#d2b474", opacity), height * .078, true)
 	var shoulders := at + Vector2(stride * height * .05, -height * (.61 + absf(stride) * .05))
 	var ink := Color(route[3], opacity * .94)
 	var arm := Vector2(direction * stride * height * .19, height * .35)
@@ -134,3 +166,72 @@ func _draw_walkway(canvas: CanvasItem, route: Array, visible: Rect2, time: float
 		shoulders + Vector2(height * .12 * direction, 0) + arm, ink, height * .12, true)
 	var head := shoulders + Vector2(direction * height * .05, -height * .14)
 	canvas.draw_circle(head, height * .15, ink, true, -1.0, true)
+
+func _cheer(canvas: CanvasItem, route: Array, time: float) -> void:
+	var age := time - _cheer_start
+	var restless := age > 2 and _close_finish
+	if age > 2 and not restless:
+		return
+	var height: float = route[2]
+	for i in 7:
+		var phase := age - i * .056
+		var rise := smoothstep(0, .28, phase) * (1 - smoothstep(.66, 1.5, phase)) * _crowd_energy
+		if restless:
+			rise = maxf(0, sin(time * 2.4 + i * 4.1)) * .33
+		if rise <= .01:
+			continue
+		var foot: Vector2 = route[0].lerp(route[1], (i + .5) / 7)
+		var head := foot - Vector2(0, height * (1.25 + .17 * sin(i + time * 8)) * rise)
+		var ink := Color(route[3], minf(1, rise * 2))
+		canvas.draw_line(foot, head, ink, height * .29, true)
+		canvas.draw_circle(head, height * .16, ink, true, -1, true)
+		for side in [-1, 1]:
+			canvas.draw_line(foot.lerp(head, .65), head + Vector2(side * .4, -.3) * height * rise, ink, height * .1, true)
+
+func _weather(canvas: CanvasItem, time: float) -> void:
+	match _venue:
+		"amber-ring":
+			var x := fposmod(time * 24, 1640) - 320
+			_effects.light(canvas, Vector2(x, 237), Vector2(660, 198), Color("#533d64", .19))
+			_effects.motes(canvas, Rect2(0, 181, 1000, 131), time, Color("#ffebac", .6), 43, Vector2(.66, -.16), .59)
+			for i in 4:
+				var bird := Vector2(fposmod(time * 21 - i * 9, 1360) - 230, 35 + 7 * sin(i * 2.5 + time * .6))
+				if bird.x > 470 and bird.x < 596:
+					var flap := 1.4 * sin(time * 7 + i)
+					canvas.draw_polyline(PackedVector2Array([bird + Vector2(-3, flap), bird, bird + Vector2(3, flap)]), Color("#503948", .75), .7, true)
+		"iron-court":
+			for at in [Vector2(379, 155), Vector2(652, 155)]:
+				_effects.motes(canvas, Rect2(at - Vector2(15, 45), Vector2(36, 58)), time * 3.5,
+					Color("#ffb549", .94), 9, Vector2(.36,-1), .57)
+		"glass-crucible":
+			for i in 3:
+				var tint: Color = [Color("#66cfee"), Color("#cf9bfb"), Color("#ffd27a")][i]
+				var point := Vector2(490 + 95 * sin(time * .48) + i * 13, 425 + i * 3)
+				_effects.light(canvas, point, Vector2(210, 48), Color(tint, .18))
+				_effects.shaft(canvas, Vector2(260, 136), point, 37, Color(tint, .08))
+			_effects.motes(canvas, Rect2(50, 184, 902, 280), time, Color("#f2baff", .88), 54, Vector2(.11,-.84), 1.1)
+		"suncrest-bastion":
+			for i in 4:
+				_effects.shaft(canvas, Vector2(817, 48), Vector2(244 + i * 109 + 27 * sin(time * .3), 513),
+					88, Color("#ffdf85", .14))
+			_effects.motes(canvas, Rect2(0, 89, 1000, 394), time, Color("#ffe289", .86), 68, Vector2(.48,.74), .96)
+		"crimson-reliquary":
+			_effects.light(canvas, Vector2(502, 272), Vector2(489, 372), Color("#cd1637", .11 + .07 * sin(time * 1.6)))
+			_effects.motes(canvas, Rect2(0, 60, 1000, 411), time, Color("#dfb6ad", .65), 62, Vector2(.2,.92), 1.1)
+			for x in [142, 858]:
+				_effects.motes(canvas, Rect2(x - 43, 143, 99, 149), time * 2, Color("#ff8337", .92), 13, Vector2(.24,-1), 1.2)
+		"hollowroot-vault":
+			for i in 7:
+				var mist := Vector2(125 + i * 128 + 87 * sin(time * .27 + i), 364 + 9 * cos(i * 2.2 + time * .58))
+				_effects.light(canvas, mist, Vector2(390, 66), Color("#b8ece2", .12))
+			for i in 23:
+				var at := Vector2(60 + i * 41 + 14 * sin(time * .72 + i), 298 + 48 * sin(i * 4.1 + time * .45))
+				var pulse := .5 + .46 * sin(time * 2.2 + i * 7.8)
+				_effects.light(canvas, at, Vector2(23, 23), Color("#8dffbe", pulse * .56))
+				canvas.draw_circle(at, 1.3, Color("#ebff99", pulse), true, -1, true)
+				_effects.light(canvas, Vector2(at.x, 373 + 6 * sin(i + time)), Vector2(17, 4), Color("#a1fff3", pulse * .48))
+			_effects.motes(canvas, Rect2(0, 158, 1000, 243), time, Color("#cce7ae", .73), 40, Vector2(.12,.56), .8)
+
+func flash(canvas: CanvasItem, center: Vector2, height: float, tint: Color, alpha: float) -> void:
+	if alpha > .001:
+		_effects.light(canvas, center, Vector2.ONE * height * 2.7, Color(tint, alpha))

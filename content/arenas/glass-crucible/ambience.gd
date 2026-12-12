@@ -2,9 +2,10 @@ extends RefCounted
 
 const DESIGN_SIZE := Vector2(1000, 563)
 const BANNERS := [
-	Rect2(356, 183, 37, 80), Rect2(606, 182, 38, 81),
-	Rect2(120, 166, 12, 46), Rect2(867, 166, 12, 46),
-	Rect2(112, 263, 79, 12), Rect2(811, 263, 78, 12),
+	[Rect2(351, 173, 47, 122), 30],
+	[Rect2(602, 173, 47, 122), 30],
+	[Rect2(118, 160, 15, 65), 11],
+	[Rect2(866, 160, 15, 65), 11],
 ]
 const FLAMES := [Rect2(307, 259, 41, 57), Rect2(651, 258, 46, 58)]
 # Center, size, and color of each painted lantern's glow.
