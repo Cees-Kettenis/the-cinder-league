@@ -268,7 +268,7 @@ func _restart(time: float = 0.0) -> void:
 				change.positions[1] += distance
 			stage.positions[side] -= distance if forward == (side == 0) else -distance
 		stage.animate(change)
-	stage.damage_splash.show_hit(stage.event, stage.impact_time)
+	stage.show_damage(stage.impact_time)
 	timeline.max_value = stage.action_time
 	_seek(time)
 

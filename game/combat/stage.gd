@@ -259,7 +259,7 @@ func _process(delta: float) -> void:
 				if _landed_strike():
 					elapsed = impact_time
 					contact_hold_left = .095 if event.action == "power" and not event.blocked else (.065 if event.blocked or event.critical else .040)
-				damage_splash.show_hit(event, idle_time)
+				show_damage(idle_time)
 				# The controller updates the HUD and plays contact audio at this animation cue.
 				impact_reached.emit()
 			if elapsed >= action_time:
@@ -374,6 +374,9 @@ func celebrate(winner: int) -> void:
 func _knockout() -> bool:
 	return (not event.is_empty() and not event.get("ring_out", false)
 		and not event.has("yielded") and event.damage > 0 and event.health[1 - int(event.side)] <= 0)
+
+func show_damage(time: float) -> void:
+	damage_splash.show_hit(event, time, not event.is_empty() and _bloodied_hit())
 
 func _bloodied_hit() -> bool:
 	return ((event.damage > 0 or event.get("first_blood", false)) and not event.get("ring_out", false)
