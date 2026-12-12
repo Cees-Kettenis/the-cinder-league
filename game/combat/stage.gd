@@ -125,7 +125,7 @@ var has_pits := false
 var impact_played := false
 var contact_hold_left := 0.0
 var contact_hold_elapsed := 0.0
-var damage_splash := DamageSplash.new()
+var damage_splashes: Array[DamageSplash] = [DamageSplash.new(), DamageSplash.new()]
 var impact_anchor_set := false
 var impact_anchor := Vector2.ZERO
 var wound_anchor := Vector2.ZERO
@@ -376,7 +376,8 @@ func _knockout() -> bool:
 		and not event.has("yielded") and event.damage > 0 and event.health[1 - int(event.side)] <= 0)
 
 func show_damage(time: float) -> void:
-	damage_splash.show_hit(event, time, not event.is_empty() and _bloodied_hit())
+	if not event.is_empty():
+		damage_splashes[1 - event.side].show_hit(event, time, _bloodied_hit())
 
 func _bloodied_hit() -> bool:
 	return ((event.damage > 0 or event.get("first_blood", false)) and not event.get("ring_out", false)
@@ -1199,7 +1200,8 @@ func _draw_battle() -> void:
 			MagicEffects.burst(self, points[1 - side].chest, height * (.55 + rank * .13), recovery, MagicEffects.ETCHING_COLORS[rank - 1])
 	if not finisher.is_empty() and recovery >= .024:
 		_draw_finisher(feet[1 - side], height, 1 - side, recovery, view)
-	damage_splash.draw(self, feet, height, idle_time)
+	for splash in damage_splashes:
+		splash.draw(self, feet, height, idle_time)
 
 func _draw_fighter(feet: Vector2, height: float, loadout: Dictionary, index: int, gap: float, approach: float, recovery: float,
 		phase: float, recoil: float) -> FighterPoints:

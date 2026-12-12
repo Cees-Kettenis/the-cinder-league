@@ -501,6 +501,13 @@ func place_actions(feet: Vector2, fighter_height: float, rival_x: float) -> void
 	_place("taunt", Vector2(center + step, below))
 	_update_action_preview()
 
+# Reserve space even during the hit, before the next turn shows the buttons.
+func damage_bounds(side: int) -> Rect2:
+	var panel: Control = fighter_cards[side].name.get_parent().get_parent()
+	var left := panel.get_rect().end.x + 6 if side == 0 else size.x * .5
+	var right := size.x * .5 if side == 0 else panel.position.x - 6
+	return Rect2(left, 0, right - left, action_buttons.attack.position.y - 6)
+
 func _place(action: String, center: Vector2) -> void:
 	var button: Button = action_buttons[action]
 	button.size = button.custom_minimum_size

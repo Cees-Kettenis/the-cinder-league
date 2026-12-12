@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="272" viewBox="0 0 128 136">
+  <defs>
+    <linearGradient id="rim" x2="0.25" y2="1">
+      <stop stop-color="#fff1bb"/>
+      <stop offset=".34" stop-color="#c08a49"/>
+      <stop offset=".57" stop-color="#ffda84"/>
+      <stop offset="1" stop-color="#965c30"/>
+    </linearGradient>
+    <linearGradient id="steel" x2="0" y2="1">
+      <stop stop-color="#416688"/>
+      <stop offset=".48" stop-color="#233749"/>
+      <stop offset="1" stop-color="#101928"/>
+    </linearGradient>
+  </defs>
+  <path d="M64 3 Q95 15 124 14 L121 59 Q119 103 64 133 Q9 103 7 59 L4 14 Q33 15 64 3Z" fill="url(#rim)" stroke="#231922" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M64 11 Q89 21 116 21 L113 59 Q111 98 64 124 Q17 98 15 59 L12 21 Q39 21 64 11Z" fill="url(#steel)" stroke="#39262a" stroke-width="2"/>
+  <path d="M64 13 L64 122 Q18 96 16 59 L13 22 Q39 22 64 13" fill="#b2dbff" opacity=".12"/>
+  <path d="M21 74 Q31 99 64 111 Q97 99 107 74 Q98 103 64 122 Q30 103 21 74Z" fill="#87bce4" opacity=".3"/>
+  <path d="M64 98 L69 106 L64 114 L59 106Z" fill="url(#rim)"/>
+  <g fill="#f2ce89" stroke="#382431" stroke-width="1.5">
+    <circle cx="20" cy="29" r="3"/><circle cx="108" cy="29" r="3"/>
+  </g>
+</svg>

@@ -84,7 +84,8 @@ func _configure_stage(data: RefCounted, duel: Duel, arena: int, sound: Foley) ->
 
 func start(font: Font, input_blocked: bool, item_icon: Callable) -> void:
 	_input_blocked = input_blocked
-	stage.damage_splash.font.base_font = font
+	for splash in stage.damage_splashes:
+		splash.font.base_font = font
 	stage.foot_planted.connect(_sound.footstep)
 	hud.local_side = local_side
 	hud.build(font, Duel.spell_actions(bout.fighters[local_side]), str(Content.arena(stage.arena).get("id", "")), item_icon)
@@ -157,6 +158,8 @@ func celebrate() -> void:
 
 func _place_actions() -> void:
 	hud.place_actions(stage.fighter_feet(0), stage.fighter_height(), stage.fighter_feet(1).x)
+	for side in 2:
+		stage.damage_splashes[side].bounds = hud.damage_bounds(side)
 
 # Network seats keep their original order. The stage and HUD put the local fighter on the left.
 func _screen_side(seat: int) -> int:

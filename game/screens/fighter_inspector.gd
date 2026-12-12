@@ -129,7 +129,7 @@ func _ready() -> void:
 			button.text = "Previous" if frames < 0 else "Next"
 			button.pressed.connect(func() -> void:
 				_set_playing(false)
-				_seek(clampf(stage.elapsed + frames / 60.0, 0, stage.action_time)))
+				_seek(clampf(stage.elapsed + frames / 60.0, 0, timeline.max_value)))
 	var reset := Button.new()
 	reset.text = "Reset view"
 	reset.pressed.connect(_reset_view)
@@ -268,8 +268,13 @@ func _restart(time: float = 0.0) -> void:
 				change.positions[1] += distance
 			stage.positions[side] -= distance if forward == (side == 0) else -distance
 		stage.animate(change)
+	for splash in stage.damage_splashes:
+		splash.amount = 0
 	stage.show_damage(stage.impact_time)
 	timeline.max_value = stage.action_time
+	for splash in stage.damage_splashes:
+		if splash.amount > 0:
+			timeline.max_value = maxf(stage.action_time, stage.impact_time + splash.duration())
 	_seek(time)
 
 func _set_playing(active: bool) -> void:
@@ -278,7 +283,7 @@ func _set_playing(active: bool) -> void:
 
 func _process(delta: float) -> void:
 	if playing:
-		_seek(fposmod(stage.elapsed + delta, stage.action_time))
+		_seek(fposmod(stage.elapsed + delta, timeline.max_value))
 
 func _seek(time: float) -> void:
 	if time < stage.elapsed or not playing:

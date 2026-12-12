@@ -1064,16 +1064,27 @@ func _check_damage_splash(data: RefCounted) -> void:
 	stage.full_arena = true
 	stage.animate(hit)
 	stage._process(stage.impact_time * .5)
-	_check(stage.damage_splash.amount == 0, "Damage should stay hidden during windup")
+	_check(stage.damage_splashes[1].amount == 0, "Damage should stay hidden during windup")
 	stage._process(stage.impact_time * .5)
-	_check(hit.critical and stage.damage_splash.amount == 300 and hit.damage == 200 and hit.health[1] == 0
+	_check(hit.critical and stage.damage_splashes[1].amount == 300 and hit.damage == 200 and hit.health[1] == 0
 		and bout.winner == 0, "A lethal critical should show the full 300 while removing only the remaining 200 HP")
-	_check(stage.damage_splash.bloodied, "A critical hit to health should draw the blood splat")
+	_check(stage.damage_splashes[1].bloodied, "A critical hit to health should draw the blood splat")
+	var first := stage.damage_splashes[1]
+	_check(first.opacity_at(stage.idle_time + 1.5) == 1 and first.opacity_at(stage.idle_time + 2.1) == 0,
+		"Critical damage should hold at full opacity before fading")
+	var reply := hit.duplicate()
+	reply.merge({"side": 1, "blocked": true, "critical": false, "hit_damage": 26}, true)
+	stage.animate(reply)
+	stage._process(stage.impact_time)
+	var guard := stage.damage_splashes[0]
+	_check(guard.guarded and not guard.bloodied and guard.amount == 26 and first.amount == 300
+		and first.opacity_at(stage.idle_time) == 1 and guard.opacity_at(stage.idle_time + 1.2) == 1,
+		"A guarded reply should show a shield while the opposing critical remains visible")
 	target.armor = 350
 	var protected := Duel.new(data, attacker, target, 42, 1, {"rules": rules})
 	stage.animate(protected.act("attack"))
 	stage._process(stage.impact_time)
-	_check(stage.damage_splash.amount == 300 and not stage.damage_splash.bloodied,
+	_check(stage.damage_splashes[1].amount == 300 and not stage.damage_splashes[1].bloodied,
 		"A critical absorbed by armor should clear the previous splat and still show its damage")
 	stage.free()
 	target.armor = 30
@@ -1119,8 +1130,8 @@ func _check_hit_feedback() -> void:
 	miss.damage = 0
 	stage.animate(miss)
 	stage._process(stage.impact_time + .01)
-	_check(impacts[0] == 2 and stage.damage_splash.amount == 0 and stage.contact_hold_left == 0.0 and stage.elapsed > stage.impact_time,
-		"A missed swing should keep moving through its follow-through")
+	_check(impacts[0] == 2 and stage.damage_splashes[1].amount == 5 and stage.contact_hold_left == 0.0 and stage.elapsed > stage.impact_time,
+		"A missed swing should follow through without erasing the previous hit")
 	strike.health = [44, 0]
 	strike.action = "quick"
 	stage.animate(strike)
