@@ -66,7 +66,7 @@ const PIT_SPACE := .525 / SPACE_PER_FIGHTER_HEIGHT
 const EDGE_ROOM := .945
 const ARENA_MARGIN := EDGE_ROOM / SPACE_PER_FIGHTER_HEIGHT
 const CLOSE_CONTACT := .50
-const MAX_REACH_STEP := .19
+const MAX_REACH_STEP := .45
 const PREVIEW_SPACE := .37
 const SHIELD_CENTER := Armor.SHIELD_CENTER
 
@@ -108,7 +108,7 @@ var arena := 0:
 var positions: Array = [3, 7]
 var previous_positions: Array = []
 var arena_width := 10
-var opening_distance := 7
+var opening_distance := 5
 var mirrored_arena := false
 var walk_cycles := 1
 var event: Dictionary = {}
@@ -337,8 +337,8 @@ func animate(change: Dictionary) -> void:
 			action_time = .37 if walk_cycles == 1 else .55 + .15 * (walk_cycles - 2)
 			impact_time = action_time * .49
 		"jump", "jump_back":
-			impact_time = .51
-			action_time = .67
+			impact_time = .62
+			action_time = .93
 		"sleep":
 			impact_time = .22
 			action_time = .74
@@ -358,6 +358,10 @@ func animate(change: Dictionary) -> void:
 			"sabre": tempo = .94
 		action_time *= tempo
 		impact_time *= tempo
+		# Give a longer stride time to land before the swing connects.
+		if _uses_high_guard(kit) and previous_positions[1] - previous_positions[0] > 1:
+			impact_time += .14
+			action_time += .24
 	if _landed_strike():
 		action_time = maxf(action_time, impact_time + .35)
 	if event.get("ring_out", false):
@@ -871,7 +875,7 @@ func _avatar(feet: Vector2, height: float, gear: Dictionary, facing_left: bool, 
 			var contact := body * bones[joint] * sole
 			var rise := sole.y - (bones[joint] * sole).y
 			var opacity := .29 * (1.0 - smoothstep(16, 70, rise)) * tint.a
-			if not (event.get("action", "") in ["jump", "jump_back"] and event.side == int(facing_left) and elapsed < impact_time):
+			if not (event.get("action", "") in ["jump", "jump_back"] and event.side == int(facing_left) and elapsed > .5 * impact_time and elapsed < impact_time):
 				draw_set_transform(contact, 0, Vector2(1, .19))
 				draw_circle(Vector2.ZERO, height * (.064 if side == 0 else .091), Color("#1c1013", opacity), true, -1, true)
 	var hand := body * bones[Rig.WEAPON_WRIST]
@@ -1085,42 +1089,40 @@ func _stance_space() -> float:
 	# the grips without adding the hammer's entire horizontal reach.
 	if _uses_high_guard(left_loadout) or _uses_high_guard(right_loadout):
 		adjacent = minf(adjacent, .41 * (1.0 + _build_scale(rival_look)))
-	return adjacent / SPACE_PER_FIGHTER_HEIGHT - 1.0
+	return adjacent / SPACE_PER_FIGHTER_HEIGHT
 
 func _close_height() -> float:
 	# Reserve both side margins even in a narrow window.
 	return minf(size.y * .387, size.x * (1.0 - OPENING_WIDTH) / (2.0 * EDGE_ROOM))
 
-func _extra_stride() -> float:
-	# Only open ground stretches. Base its scale on the opening distance
-	# so moving in or out does not change the length of each stride.
+func _floor_stride() -> float:
+	# Divide the ground between the opening and long reach evenly.
+	# A jump across this floor always covers two walking strides.
 	var height := _close_height()
-	if not full_arena or opening_distance <= 2 or height <= 0:
-		return 0.0
+	if not full_arena or height <= 0:
+		return 1.0
 	var target := size.x * OPENING_WIDTH / (height * SPACE_PER_FIGHTER_HEIGHT)
-	# Avoid oversized steps when replaying older bouts with short openings.
-	var reference := maxi(6, opening_distance)
-	return maxf(0.0, (target - _stance_space() - reference) / (reference - 1))
+	var reference := maxi(5, opening_distance)
+	return maxf(1.0, (target - 1.5 * _stance_space()) / (reference - 2))
 
 func _arena_mark(position_x: float, side: int) -> float:
 	if not full_arena:
 		return position_x
 	var floor_mark := clampf(position_x, 0.0, arena_width)
-	var outer := floor_mark - side
-	return floor_mark + (position_x - floor_mark) * PIT_SPACE + side * _stance_space() + outer * _extra_stride()
+	var ground := (floor_mark - 2.0 * side) * _floor_stride()
+	return ground + side * 1.5 * _stance_space() + (position_x - floor_mark) * PIT_SPACE
 
 func _battle_marks(pair: Array) -> Vector2:
 	var marks := Vector2(_arena_mark(pair[0], 0), _arena_mark(pair[1], 1))
 	var gap: float = pair[1] - pair[0]
-	if full_arena and gap > 1.0 and gap < 4.0:
-		# Keep the last step within striking reach. Ease back to the full
-		# stride by four spaces, keeping the outside boot fixed near a pit.
-		var left := clampf(pair[0], 0, arena_width)
-		var right := clampf(pair[1], 0, arena_width) - 1.0
-		var middle := (arena_width - 1.0) * .5
-		var shared := clampf(ceilf(middle) if mirrored_arena else floorf(middle), left, right)
-		var compression := minf(1.0, (4.0 - gap) * .5 / (gap - 1.0))
-		marks += Vector2(shared - left, shared - right) * compression * _extra_stride()
+	if full_arena and gap < 2.0 and pair[0] >= 0 and pair[1] <= arena_width:
+		# At adjacent range keep the outside fighter planted and use
+		# the actual clearance of the two resting weapons.
+		var correction := (2.0 - gap) * (_floor_stride() - .5 * _stance_space())
+		if pair[0] + pair[1] <= arena_width:
+			marks.y += correction
+		else:
+			marks.x -= correction
 	return marks
 
 func fighter_feet(index: int) -> Vector2:
@@ -1138,7 +1140,7 @@ func _view_for_marks(marks: Vector2) -> Transform2D:
 	var width := _arena_mark(arena_width, 1)
 	# Hold the zoom through melee range. Pan near a pit without changing
 	# the size of a step, and fit both pits when the arena is fully visible.
-	var span := maxf(2.0 + _stance_space(), right - left)
+	var span := maxf(_stance_space(), right - left)
 	var margin := lerpf(.86625 / SPACE_PER_FIGHTER_HEIGHT, ARENA_MARGIN, span / width)
 	var scale_x := minf(_close_height() * SPACE_PER_FIGHTER_HEIGHT, size.x / (span + 2.0 * margin))
 	var half_view := size.x / (2.0 * scale_x) if scale_x > 0 else 0.0
@@ -1147,7 +1149,7 @@ func _view_for_marks(marks: Vector2) -> Transform2D:
 		# Odd gaps start half a space off the middle of the grid. Mirror
 		# that offset for the second seat and keep the same focus as they move.
 		if (arena_width - opening_distance) % 2 != 0:
-			center += (.5 if mirrored_arena else -.5) * (1.0 + _extra_stride())
+			center += (.5 if mirrored_arena else -.5) * _floor_stride()
 		# Let a fighter take several steps without dragging a stationary rival
 		# across the floor. Follow again when the pair leaves the central area.
 		var slack := maxf(0, half_view - span * .5 - margin)
@@ -1159,8 +1161,12 @@ func _view_for_marks(marks: Vector2) -> Transform2D:
 func _lunge_progress(approach: float) -> float:
 	return smoothstep(.12, .66, approach)
 
-func _jump_progress(approach: float) -> float:
-	return clampf((approach - .17) / .83, 0.0, 1.0)
+# A gathering step and a settling step each carry a quarter of the move.
+# Their speeds match the constant horizontal speed of the airborne half.
+func _jump_progress(approach: float, recovery: float) -> float:
+	if approach < .5:
+		return approach * approach
+	return approach - .25 + .25 * recovery * (2.0 - recovery)
 
 func _draw_battle() -> void:
 	var feet: Array[Vector2] = []
@@ -1173,8 +1179,7 @@ func _draw_battle() -> void:
 	var recovery := clampf((elapsed - impact_time) / (action_time - impact_time), 0, 1)
 	var shift := smoothstep(.04, .90, phase)
 	if action in ["jump", "jump_back"]:
-		# Keep horizontal speed constant during the ballistic part of the jump.
-		shift = _jump_progress(approach)
+		shift = _jump_progress(approach, recovery)
 	if action in ["advance", "retreat"] and animating:
 		var steps := walk_cycles
 		var cycle := phase * steps
@@ -1410,11 +1415,11 @@ func _draw_fighter(feet: Vector2, height: float, loadout: Dictionary, index: int
 				var stride := _move_length() / walk_cycles * 1536.0 / _build_scale(look) if full_arena else MAX_WALK_STEP
 				feet.y += height * _walk_step(pose, cycle, root_progress, stride, forward)
 			"jump", "jump_back":
-				var launch := smoothstep(.0, .14, approach) * (1.0 - smoothstep(.16, .29, approach))
-				var flight := _jump_progress(approach)
+				var launch := sin(PI * minf(1.0, 2.0 * approach))
+				var flight := maxf(0.0, 2.0 * approach - 1.0)
 				var airborne := 4.0 * flight * (1.0 - flight)
 				var landing := sin(PI * recovery)
-				var hop := .055 + .028 * mini(3, _step_count(index))
+				var hop := .045 + .022 * mini(2, _step_count(index))
 				feet.y += height * (.062 * launch + .074 * landing - hop * airborne)
 				pose.pelvis = .065 * airborne
 				pose.spine += -.12 * launch + .19 * airborne + .17 * landing
@@ -1424,8 +1429,14 @@ func _draw_fighter(feet: Vector2, height: float, loadout: Dictionary, index: int
 				pose.weapon_arm += Vector3(-.26, -.32, .19) * landing
 				pose.off_arm += Vector3(.32, -.25, .19) * launch + Vector3(-.53, -.64, .29) * airborne
 				pose.off_arm += Vector3(-.30, -.32, .13) * landing
-				pose.rear_leg = Vector3(.49, -.56, .63) * airborne + Vector3(.31, -.52, .21) * (launch + landing)
-				pose.lead_leg = Vector3(-.65, .97, -.48) * airborne + Vector3(-.34, .56, -.22) * (launch + landing)
+				pose.rear_leg = Vector3(.49, -.56, .63) * airborne
+				pose.lead_leg = Vector3(-.65, .97, -.48) * airborne
+				if full_arena and (approach < .5 or recovery > 0.0):
+					var cycle := approach * 2.0 if approach < .5 else recovery
+					var progress := cycle * cycle if approach < .5 else cycle * (2.0 - cycle)
+					var stride := .25 * _move_length() * 1536.0 / _build_scale(look)
+					var sink := (.062 * launch + .074 * landing) * 1536.0
+					_step_legs(pose, cycle, progress, stride, action == "jump", sink)
 				if action == "jump_back":
 					pose.spine -= .38 * airborne
 					pose.weapon_arm += Vector3(.43, -.25, .26) * airborne
@@ -1557,14 +1568,14 @@ func _victory_pose(pose: Rig.Pose, rest_hand: Vector3, grip_angle: float) -> voi
 	pose.head -= (.14 + .07 * cheer) * raise_weapon
 
 # Distance and travel are in the attacking fighter's heights. A long
-# weapon reaches with an extended arm and at most one short step.
+# weapon reaches with an extended arm and one planted step.
 func _strike_travel(action: String, spaces: int, gear: Dictionary, distance: float) -> float:
 	var weapon := _item(gear.get("weapon", ""))
 	if weapon.is_empty():
 		return maxf(0.0, distance - CLOSE_CONTACT)
 	var sprite := _player_weapon(weapon)
 	var length: float = sprite.grip.distance_to(sprite.tip) * sprite.scale / 1024.0
-	if action != "lunge" and _uses_high_guard(gear):
+	if _uses_high_guard(gear) and (action != "lunge" or spaces == 2):
 		# The extended fist reaches .30 heights. Aim for the near side of the chest.
 		return clampf(distance - length - .39, 0.0, MAX_REACH_STEP)
 	var reach := .29 if spaces <= 1 else .31
@@ -1669,7 +1680,12 @@ func _strike_legs(pose: Rig.Pose, action: String, approach: float, recovery: flo
 	var lunge := action == "lunge"
 	var lead := smoothstep(.40 if lunge else .055, .83, approach) * (1.0 - smoothstep(.22, .96, recovery))
 	var trail := smoothstep(.54 if lunge else .22, 1.0, approach) * (1.0 - smoothstep(.05, .83, recovery))
-	var lift := minf(.030, step_length * .10)
+	# For a long attack, transfer weight onto the leading boot before
+	# bringing the rear foot through. Reverse that order on recovery.
+	if not lunge and step_length > .25:
+		lead = smoothstep(.04, .62, approach) * (1.0 - smoothstep(.40, .96, recovery))
+		trail = smoothstep(.40, .98, approach) * (1.0 - smoothstep(.08, .66, recovery))
+	var lift := minf(.045, step_length * .10)
 	var front := Vector2((lead - step) * step_length + stride, -lift * sin(PI * lead))
 	var back := Vector2((trail - step) * step_length, -lift * .8 * sin(PI * trail))
 	if lunge:
@@ -1697,27 +1713,31 @@ func _swing_arm(ready_arm: Vector3, hit_arm: Vector3, follow_arm: Vector3, swing
 
 func _walk_step(pose: Rig.Pose, phase: float, root_progress: float, step_size: float, forward: bool = true) -> float:
 	# Step, transfer weight, then bring the trailing foot back into stance.
+	var pulse := sin(phase * PI)
+	var crouch := clampf(step_size * .35, 51.0, 90.0) * pulse
+	_step_legs(pose, phase, root_progress, step_size, forward, crouch)
+	var direction := 1.0 if forward else -1.0
+	var arm_swing := sin(phase * TAU) * direction
+	pose.spine += .13 * pulse * direction
+	pose.neck = -.09 * pulse * direction
+	pose.weapon_arm += Vector3(.29, -.36, .15) * arm_swing
+	pose.off_arm += Vector3(-.32, -.19, .20) * arm_swing
+	# The swinging boot already lifts through its own arc.
+	return crouch / 1536.0
+
+func _step_legs(pose: Rig.Pose, phase: float, root_progress: float, step_size: float, forward: bool, crouch: float) -> void:
 	var direction := 1.0 if forward else -1.0
 	var first_step := smoothstep(.04, .49, phase)
 	var follow_step := smoothstep(.49, .94, phase)
 	var first_lift := .5 - .5 * cos(first_step * TAU)
 	var follow_lift := .5 - .5 * cos(follow_step * TAU)
-	var pulse := sin(phase * PI)
-	var crouch := clampf(step_size * .35, 51.0, 90.0) * pulse
+	pose.head += .06 * (follow_lift - first_lift)
 	var first := Vector2(step_size * direction * (first_step - root_progress), -crouch - 65.0 * first_lift)
 	var second := Vector2(step_size * direction * (follow_step - root_progress), -crouch - 54.0 * follow_lift)
 	var first_pitch := -.14 * first_lift
 	var follow_pitch := .12 * follow_lift
 	pose.lead_leg = Rig.walk_leg(1, first if forward else second, first_pitch if forward else follow_pitch)
 	pose.rear_leg = Rig.walk_leg(0, second if forward else first, follow_pitch if forward else first_pitch)
-	var arm_swing := sin(phase * TAU) * direction
-	pose.spine += .13 * pulse * direction
-	pose.neck = -.09 * pulse * direction
-	pose.head += .06 * (follow_lift - first_lift)
-	pose.weapon_arm += Vector3(.29, -.36, .15) * arm_swing
-	pose.off_arm += Vector3(-.32, -.19, .20) * arm_swing
-	# The swinging boot already lifts through its own arc.
-	return crouch / 1536.0
 
 func _cast_arm(pose: Rig.Pose, gear: Dictionary, art: int, phase: float) -> void:
 	var hand := Vector3(888, 526, -.28)

@@ -72,6 +72,11 @@ static func opening_gap(rule: Dictionary, movement: Dictionary, left_stamina: in
 static func lunge_range(rule: Dictionary, stamina: int) -> int:
 	return int(rule.get("lunge_max_spaces", 2)) + stamina_move_bonus(rule, stamina)
 
+# Saved fights from before the distance cap only limit the ground covered.
+static func lunge_distance(rule: Dictionary, stamina: int, reach: int) -> int:
+	var distance_limit := reach + lunge_range(rule, stamina)
+	return mini(distance_limit, int(rule.get("lunge_max_distance", distance_limit)))
+
 func travel(action: String) -> int:
 	var steps := _movement_range(action, active)
 	if action in ["retreat", "jump_back"]:
@@ -241,7 +246,7 @@ func _can_cover_lunge(fighter: Dictionary, gap: int) -> bool:
 	var reach := int(fighter.weapon.reach)
 	if not rules.has("stamina_per_extra_space") and gap >= opening_distance:
 		return false
-	return reach >= 1 and gap > reach and gap - reach <= lunge_range(rules, int(fighter.stats.Stamina))
+	return reach >= 1 and gap > reach and gap <= lunge_distance(rules, int(fighter.stats.Stamina), reach)
 
 func has_attack_styles() -> bool:
 	return rules.has("power_damage_multiplier")

@@ -143,17 +143,17 @@ func _check_movement(data: RefCounted) -> void:
 	var fighter: Dictionary = data.fighter("Gladiator", data.stats_empty(), {"weapon": "dagger"})
 	var duel := Duel.new(data, fighter, fighter, 42)
 	var opening := duel.positions.duplicate()
-	_check(duel.distance() == 7 and opening == [11, 18], "Two standard leaps should separate new fighters")
+	_check(duel.distance() == 5 and opening == [12, 17], "Two standard leaps should separate new fighters")
 	for action in ["attack", "quick", "power", "lunge", "rush"]:
 		_check(not duel.act(action).valid and duel.turn == 0 and duel.positions == opening,
 			"A melee attack from the opening distance must spend no turn and move neither fighter")
 	var jump := duel.act("jump")
-	_check(jump.valid and duel.distance() == 4 and duel.active == 1 and jump.damage == 0
+	_check(jump.valid and duel.distance() == 3 and duel.active == 1 and jump.damage == 0
 		and duel.fighters[0].energy == fighter.energy - duel.cost("jump"),
 		"A jump should spend stamina and a turn on movement alone")
 	var retreat := duel.act("retreat")
-	_check(retreat.valid and duel.distance() == 5, "A retreat should reopen the gap on the defender's turn")
-	var near := Duel.new(data, fighter, fighter, 42, 4)
+	_check(retreat.valid and duel.distance() == 4, "A retreat should reopen the gap on the defender's turn")
+	var near := Duel.new(data, fighter, fighter, 42, 3)
 	near.fighters[0].energy = near.cost("lunge") - 1
 	_check(near.choose("weapon") == "advance", "The AI should step when a jump would land in melee reach")
 	var approach := Duel.new(data, fighter, fighter, 42)
@@ -206,7 +206,7 @@ func _check_lunge(data: RefCounted) -> void:
 	nearer_opening.act("advance")
 	_check(nearer_opening.in_weapon_reach(), "Moving all the way into weapon reach should also allow an attack")
 
-	var rival_lunge := Duel.new(data, fighter, fighter, 42, 6)
+	var rival_lunge := Duel.new(data, fighter, fighter, 42)
 	rival_lunge.act("jump")
 	_check(rival_lunge.choose("weapon") == "lunge" and rival_lunge.act("lunge").valid and rival_lunge.distance() == 1,
 		"A rival can take a short lunge after the gap closes")
@@ -217,27 +217,48 @@ func _check_stamina_mobility(data: RefCounted) -> void:
 	var runner: Dictionary = data.fighter("Runner", stats, {"weapon": "dagger"})
 	_check(runner.max_energy == 44 and Duel.recovery(data.rules, 5) == 24,
 		"Five Stamina points should improve the stamina pool and sleep recovery")
-	var chase := Duel.new(data, runner, runner, 42, 4)
+	for stamina in [0, 5, 10, 100]:
+		stats.Stamina = stamina
+		for weapon in ["dagger", "court_mace"]:
+			var fighter: Dictionary = data.fighter("Runner", stats, {"weapon": weapon})
+			var duel := Duel.new(data, fighter, fighter, 42)
+			_check(duel.distance() == 5 and duel.travel("advance") == 1 and duel.travel("retreat") == 1
+				and duel.travel("jump") == 2 and duel.travel("jump_back") == 2,
+				"Movement must stay fixed for %s with %d Stamina" % [weapon, stamina])
+			duel.act("advance")
+			_check(duel.distance() == 4 and not duel.in_lunge_range() and not duel.act("lunge").valid,
+				"Even a long weapon cannot lunge from four spaces after moving")
+			duel = Duel.new(data, fighter, fighter, 42)
+			duel.act("jump")
+			duel.act("guard")
+			_check(duel.distance() == 3 and duel.in_lunge_range() and not duel.in_weapon_reach(),
+				"One leap should unlock only the lunge")
+			duel.act("advance")
+			duel.act("guard")
+			_check(duel.distance() == 2 and duel.in_weapon_reach() == (fighter.weapon.reach == 2),
+				"One leap and a step should bring only long weapons into regular reach")
+			duel = Duel.new(data, fighter, fighter, 42)
+			duel.act("jump")
+			duel.act("guard")
+			_check(duel.act("lunge").valid and duel.distance() == fighter.weapon.reach,
+				"A lunge from three spaces should stop at the weapon's reach")
+
+	# Pre-cap snapshots must replay their longer moves, odds and energy costs.
+	var old_rules: Dictionary = data.rules.duplicate()
+	old_rules.erase("lunge_max_distance")
+	old_rules.max_stamina_move_bonus = 1
+	var old_distances: Dictionary = data.distances.duplicate()
+	old_distances.jump = 3
+	var chase := Duel.new(data, runner, runner, 42, 4, {"rules": old_rules, "distances": old_distances})
 	_check(chase.travel("advance") == 2 and chase.travel("retreat") == 2 and chase.travel("jump_back") == 3,
-		"Five Stamina points should extend short moves in both directions")
-	_check(not chase.in_lunge_range(), "Stamina should never allow lunging from untouched opening positions")
+		"A saved bout should keep its Stamina bonuses")
 	chase.act("advance")
 	chase.act("retreat")
-	_check(chase.distance() == 4 and not chase.in_weapon_reach() and chase.in_lunge_range() and chase.cost("lunge") == 26,
-		"A moving rival can be three spaces outside weapon reach and still in range of a costly lunge")
-	var slower: Dictionary = data.fighter("Pursuer", data.stats_empty(), {"weapon": "dagger"})
-	var escape := Duel.new(data, runner, slower, 42, 2)
-	_check(escape.act("retreat").valid and escape.distance() == 4 and not escape.in_lunge_range(),
-		"A quick retreat should take a fighter outside the lunge range of a slower opponent")
-
-	stats.Stamina = 10
-	var sprinter: Dictionary = data.fighter("Sprinter", stats, {"weapon": "dagger"})
-	var duel := Duel.new(data, sprinter, sprinter, 42)
-	_check(duel.travel("jump") == 4 and duel.travel("jump_back") == 4,
-		"Ten Stamina points should extend leaps in both directions")
+	_check(chase.distance() == 4 and chase.in_lunge_range() and chase.cost("lunge") == 26,
+		"An old bout should still allow its three-space lunge")
 	var odds := chase.chance("lunge")
 	var short_lunge_odds := chase.chance("attack") - float(data.rules.lunge_hit_penalty)
-	_check(is_equal_approx(short_lunge_odds - odds, .08) and Duel.lunge_range(data.rules, 100) == 3,
+	_check(is_equal_approx(short_lunge_odds - odds, .08) and Duel.lunge_range(old_rules, 100) == 3,
 		"The longest lunge should have capped travel and lower accuracy")
 	for seed_value in 100:
 		chase.random.seed = seed_value
@@ -257,9 +278,10 @@ func _check_tactical_presets(data: RefCounted) -> void:
 	var mage: Dictionary = data.fighter("Caster", stats, {"weapon": "dagger", "spell": "fireball"})
 	var rival: Dictionary = data.fighter("Pursuer", data.stats_empty(), {"weapon": "dagger"})
 	var escape := Duel.new(data, mage, rival, 42, 1)
+	escape.fighters[1].energy = escape.cost("advance", 1) + escape.cost("quick", 1)
 	_check(escape.choose("keepaway_mage") == "jump_back" and escape.act("jump_back").valid,
-		"Keepaway should leap out when a slow pursuer cannot get back into range in one turn")
-	escape.act("jump")
+		"Keepaway should leap out when a tired pursuer cannot get back into range in one turn")
+	escape.act("advance")
 	_check(escape.distance() == 2 and escape.choose("keepaway_mage") == "cast",
 		"Keepaway should cast from the space it bought")
 	var chase := Duel.new(data, rival, mage, 42, 5)
@@ -298,12 +320,12 @@ func _check_fast_melee_rival(data: RefCounted) -> void:
 			found_other = true
 			continue
 		found_fast = true
-		_check(rival.level == 4 and rival.stats.Stamina >= 10 and rival.spell.is_empty(),
-			"The regular rival should have the four-space leap and a melee loadout")
+		_check(rival.level == 4 and rival.stats.Stamina > 0 and rival.spell.is_empty(),
+			"The regular rival should have Stamina and a melee loadout")
 		var duel := Duel.new(data, caster, rival, seed_value, -1, {"regular_bout": true})
 		duel.act("guard")
 		var action := duel.choose(rival.style)
-		_check(action == "jump" and duel.act(action).valid and duel.distance() == 5,
+		_check(action == "jump" and duel.act(action).valid and duel.distance() == 3,
 			"A fast pursuer should leave a fast caster one full leap away")
 		_check(not duel.threatens_cast(duel.fighters[1]) and duel.reason("cast").is_empty(),
 			"The caster should have a ranged response after the first leap")
@@ -324,13 +346,15 @@ func _check_legacy_lunge(data: RefCounted) -> void:
 	legacy_rules.erase("lunge_hit_penalty")
 	legacy_rules.erase("lunge_cost_per_space")
 	legacy_rules.erase("lunge_max_spaces")
+	legacy_rules.erase("lunge_max_distance")
 	legacy_rules.erase("stamina_per_extra_space")
 	legacy_rules.erase("stamina_per_extra_leap_space")
 	legacy_rules.erase("max_stamina_move_bonus")
 	legacy_rules.erase("lunge_hit_penalty_per_extra_space")
 	var veteran := fighter.duplicate(true)
 	veteran.stats.Stamina = 20
-	var saved_movement := Duel.new(data, veteran, fighter, 42, 5, {"rules": legacy_rules})
+	var saved_movement := Duel.new(data, veteran, fighter, 42, 5, {"rules": legacy_rules,
+		"distances": {"advance": 1, "retreat": 1, "jump": 3}})
 	_check(saved_movement.restore_history(["advance", "guard", "jump_back"])
 		and saved_movement.distance() == 7 and Duel.lunge_range(legacy_rules, 20) == 2,
 		"Resuming a saved bout must retain its original movement even when the fighter has high Stamina")
@@ -513,8 +537,8 @@ func _check_opening_leaps(data: RefCounted) -> void:
 		var duel := Duel.new(data, pair[0], pair[1], 42)
 		var start := duel.positions.duplicate()
 		stage.opening_distance = duel.opening_distance
-		var first := 4 if pair[0] == fast else 3
-		var second := 4 if pair[1] == fast else 3
+		var first := 2
+		var second := 2
 		_check(duel.act("jump").valid and duel.distance() == second + 1 and duel.positions[0] == start[0] + first,
 			"The first leap should leave room for the rival's full leap")
 		_check(duel.act("jump").valid and duel.distance() == 1 and duel.positions[1] == start[1] - second,
@@ -533,9 +557,10 @@ func _check_opening_leaps(data: RefCounted) -> void:
 			stage.positions = duel.positions
 			_check(stage.fighter_feet(0).is_equal_approx(landing) and stage.fighter_feet(1).x < rival.x,
 				"The second jump should reach the adjacent stance without shifting the first fighter")
-			var travel := rival.x - player.x - (stage.fighter_feet(1).x - stage.fighter_feet(0).x)
-			_check(is_equal_approx(landing.x - player.x, travel * first / (first + second)),
-				"The opening leaps should split the floor in proportion to their range")
+			stage.positions = [start[0] + first + 1, start[1]]
+			var step := stage.fighter_feet(0).x - landing.x
+			_check(stage.fighter_feet(1).is_equal_approx(rival) and is_equal_approx(landing.x - player.x, 2.0 * step),
+				"The walk into long reach should cover half the opening jump and keep the opponent planted")
 			stage.mirrored_arena = true
 			stage.positions = [stage.arena_width - start[1], stage.arena_width - start[0]]
 			_check(stage.fighter_feet(0).is_equal_approx(player) and stage.fighter_feet(1).is_equal_approx(rival),
@@ -574,18 +599,18 @@ func _check_arena_view(data: RefCounted) -> void:
 			"Adjacent fighters should have room for their resting blades without moving either combat mark")
 		var planted := stage.fighter_feet(0)
 		stage.positions = [14, 16]
-		var step := Stage.SPACE_PER_FIGHTER_HEIGHT * stage.fighter_height()
+		var step := adjacent * .5
 		_check(stage.fighter_feet(0).is_equal_approx(planted)
 			and is_equal_approx(stage.fighter_feet(1).x - planted.x, adjacent + step),
-			"A step near arena center should leave the other fighter planted and add one stride")
+			"Long reach should use 1.5 times the resting stance with the other fighter planted")
 		var last_gap := 0.0
 		for quarter in range(4, 4 * edge + 1):
 			var spaces := quarter * .25
 			stage.positions = [0.0, spaces]
 			var visible := stage.fighter_feet(1).x - stage.fighter_feet(0).x
-			if spaces >= 4:
-				var outer := (spaces - 1) * stage._extra_stride()
-				_check(is_equal_approx(visible / stage.fighter_height(), (spaces + stance + outer) * Stage.SPACE_PER_FIGHTER_HEIGHT),
+			if spaces >= 2:
+				var outer := (spaces - 2) * stage._floor_stride()
+				_check(is_equal_approx(visible / stage.fighter_height(), (1.5 * stance + outer) * Stage.SPACE_PER_FIGHTER_HEIGHT),
 					"Open ground should scale with the viewport")
 			stage.positions = [edge - spaces, edge]
 			_check(visible > last_gap and is_equal_approx(stage.fighter_feet(1).x - stage.fighter_feet(0).x, visible),
@@ -628,6 +653,9 @@ func _check_arena_view(data: RefCounted) -> void:
 
 func _check_battle_footwork() -> void:
 	var stage := Stage.new()
+	_check(stage._jump_progress(0, 0) == 0 and stage._jump_progress(.5, 0) == .25
+		and stage._jump_progress(1, 0) == .75 and stage._jump_progress(1, 1) == 1,
+		"The airborne part of a leap should cover half its travel")
 	for forward in [true, false]:
 		var distance := Stage.SPACE_PER_FIGHTER_HEIGHT * (1.0 if forward else -1.0)
 		for sample in range(1, 20):
@@ -674,8 +702,8 @@ func _check_two_space_strikes(data: RefCounted) -> void:
 						stage._rest_hand(gear), stage._weapon_rotation(gear), step)
 					var travel := step + motion.x
 					var remaining := gap - travel - _weapon_tip(stage, gear, pose).x
-					_check(travel <= (.10 if spaces == 1 else .22) and absf(remaining) < .14,
-						"%s %s at %d vs %s should reach with a short step (travel %.3f, gap %.3f)" % [
+					_check(travel <= (.10 if spaces == 1 else .48) and absf(remaining) < .14,
+						"%s %s at %d vs %s should reach with a planted step (travel %.3f, gap %.3f)" % [
 							weapon.id, action, spaces, opponent, travel, remaining])
 	stage.free()
 
@@ -1513,13 +1541,12 @@ func _check_prepared_magic(data: RefCounted) -> void:
 	var push := Duel.slot_action(1)
 	var pull := Duel.slot_action(2)
 	var opening := Duel.new(data, caster, enemy, 42)
-	_check(opening.reason(push) == "Out of spell range" and not opening.act(push).valid,
-		"Push should require the fighters to close first")
+	_check(opening.reason(push).is_empty(), "The five-space opening should be within Push range")
 	opening.act("guard")
 	opening.act("jump")
 	var caster_mark := opening.positions[0]
-	_check(opening.act(push).valid and opening.distance() == opening.opening_distance + 2
-		and opening.positions[0] == caster_mark, "Push should undo the rival's leap and buy two more spaces")
+	_check(opening.act(push).valid and opening.distance() == 3 + int(data.items.push.power)
+		and opening.positions[0] == caster_mark, "Push should move only the rival after the shorter leap")
 	var hellfire_damage := Data.spell_damage(rules, data.items.hellfire, caster.stats.Magic)
 	_check(is_equal_approx(Duel.strike_damage(rules, caster, true, false, push), .5 * hellfire_damage),
 		"Push should deal half of Blue Hellfire's damage before resistance")
@@ -2305,7 +2332,7 @@ func _check_game_buttons() -> void:
 		var inspector = ui.content.get_child(0)
 		if _check(inspector is FighterInspector, "The menu should open the inspector"):
 			var preview = inspector.stage
-			_check(preview.solo and not preview.walk and preview.positions[1] - preview.positions[0] == 7,
+			_check(preview.solo and not preview.walk and preview.positions[1] - preview.positions[0] == 5,
 				"Idle should show the selected fighter in the normal opening stance")
 			_find_button(inspector, "Next").pressed.emit()
 			var paused_at: float = preview.elapsed
@@ -2313,13 +2340,13 @@ func _check_game_buttons() -> void:
 			_check(not preview.left_loadout.armor.has("chest") and not inspector.playing and preview.elapsed == paused_at,
 				"Removing armour should preserve the paused frame")
 			inspector.visible_parts.chest.button_pressed = true
-			for label in ["Opening", "Fast opening"]:
+			for label in ["Opening", "Long reach"]:
 				var start := FighterInspector.MOTIONS.find(label)
 				inspector.motion.select(start)
 				inspector.motion.item_selected.emit(start)
 				_check(not preview.solo and preview.event.is_empty()
-					and preview.positions[1] - preview.positions[0] == (7 if label == "Opening" else 9),
-					"The inspector should show both opening stances without playing an attack")
+					and preview.positions[1] - preview.positions[0] == (5 if label == "Opening" else 2),
+					"The inspector should show opening and long reach without playing an attack")
 			var close := FighterInspector.MOTIONS.find("Close range")
 			inspector.motion.select(close)
 			inspector.motion.item_selected.emit(close)
@@ -2378,9 +2405,9 @@ func _check_game_buttons() -> void:
 	_check(ui.fight.bout.turn == 0, "Pressing Attack out of range must not spend a turn")
 	_check(not ui.fight.hud.action_buttons.quick.visible and not ui.fight.hud.action_buttons.power.visible,
 		"Quick and Power should be hidden outside weapon reach")
-	_check(ui.fight.hud.action_buttons.jump.accessibility_description.contains("3 spaces toward") and not ui.fight.hud.action_buttons.jump.disabled,
+	_check(ui.fight.hud.action_buttons.jump.accessibility_description.contains("2 spaces toward") and not ui.fight.hud.action_buttons.jump.disabled,
 		"The leap button should show the available movement distance")
-	_check(ui.fight.hud.action_buttons.jump_back.accessibility_description.contains("3 spaces away") and not ui.fight.hud.action_buttons.jump_back.disabled,
+	_check(ui.fight.hud.action_buttons.jump_back.accessibility_description.contains("2 spaces away") and not ui.fight.hud.action_buttons.jump_back.disabled,
 		"The backward leap should be available at the starting position")
 	var player: Dictionary = ui.fight.bout.fighters[0]
 	var rival_start: int = ui.fight.bout.positions[1]
@@ -2388,10 +2415,13 @@ func _check_game_buttons() -> void:
 	player.stats.Stamina = 10
 	ui.fight.bout.positions[1] = ui.fight.bout.positions[0] + 4
 	ui.fight.refresh()
+	_check(attack.disabled and ui.fight.hud.action_buttons.jump_back.accessibility_description.contains("2 spaces away"),
+		"High Stamina should leave the leap fixed and a four-space lunge unavailable")
+	ui.fight.bout.positions[1] = ui.fight.bout.positions[0] + 3
+	ui.fight.refresh()
 	_check(attack.accessibility_name == "Lunge" and not attack.disabled
-		and attack.accessibility_description.contains("26 stamina · Moves 3 spaces")
-		and ui.fight.hud.action_buttons.jump_back.accessibility_description.contains("4 spaces away"),
-		"The battle HUD should preview the longer lunge and leap at ten Stamina")
+		and attack.accessibility_description.contains("21 stamina · Moves 2 spaces"),
+		"The HUD should offer the dagger lunge at three spaces")
 	player.stats.Stamina = original_stamina
 	ui.fight.bout.positions[1] = ui.fight.bout.positions[0] + 2
 	ui.fight.refresh()
@@ -2449,11 +2479,11 @@ func _check_game_buttons() -> void:
 		"The results bar should show the required allocation")
 	_press_escape()
 	_check(ui.current_screen == "allocate", "Escape from results should respect a pending level-up")
-	_check(ui.stat_labels.Stamina.tooltip_text.contains("Leap 3 spaces"), "The Stamina tooltip should show the current leap")
+	_check(ui.stat_labels.Stamina.tooltip_text.contains("Leap 2 spaces"), "The Stamina tooltip should show the current leap")
 	var stamina_button: Button = ui.allocation_controls.Stamina.buttons[1]
 	for point in 8:
 		ui._change_point("Stamina", 1)
-	_check(ui.stat_labels.Stamina.tooltip_text.contains("Leap 4 spaces"), "The Stamina tooltip should update after reaching the threshold")
+	_check(ui.stat_labels.Stamina.tooltip_text.contains("Leap 2 spaces"), "Extra Stamina must leave movement fixed")
 	_check(ui.allocation_controls.Stamina.buttons[1] == stamina_button and ui.allocation_metrics.energy.text.contains("→"),
 		"Level-up should update the Stamina projection without replacing its controls")
 	ui.queue_free()

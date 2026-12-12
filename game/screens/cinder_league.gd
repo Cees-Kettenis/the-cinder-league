@@ -1633,14 +1633,14 @@ func _update_point_total() -> void:
 	var move_bonus := Duel.stamina_move_bonus(rule, stamina)
 	var step := int(data.distances.advance) + move_bonus
 	var leap := Duel.leap_range(rule, data.distances, stamina)
-	var lunge := Duel.lunge_range(rule, stamina)
-	stat_labels.Stamina.tooltip_text = "%d max stamina · Sleep restores %d\nStep %d · Retreat %d · Leap %d spaces\nLunge up to %d spaces" % [
+	var lunge := Duel.lunge_distance(rule, stamina, projected.weapon.reach)
+	stat_labels.Stamina.tooltip_text = "%d max stamina · Sleep restores %d\nStep %d · Retreat %d · Leap %d spaces\nLunge from up to %d spaces" % [
 		projected.max_energy, Duel.recovery(rule, stamina), step, int(data.distances.retreat) + move_bonus, leap, lunge]
 	stat_labels.Charisma.tooltip_text = "Stronger taunts and more gold"
 	var summaries := {"Attack": stat_labels.Attack.tooltip_text, "Strength": weapon_damage,
 		"Defence": stat_labels.Defence.tooltip_text, "Magic": stat_labels.Magic.tooltip_text.get_slice("\n", 0),
 		"Vitality": "%d HP recovered after your turn" % Duel.regeneration(rule, values.Vitality),
-		"Stamina": "Step %d · Leap %d · Lunge %d" % [step, leap, lunge], "Charisma": stat_labels.Charisma.tooltip_text}
+		"Stamina": "%d energy · Recover %d" % [projected.max_energy, Duel.recovery(rule, stamina)], "Charisma": stat_labels.Charisma.tooltip_text}
 	var before := {"level": previous_level, "stats": previous_stats}
 	var after := {"level": previous_level + int(allocation_mode == AllocationMode.LEVEL_UP), "stats": values}
 	var unlocked: Dictionary = {}

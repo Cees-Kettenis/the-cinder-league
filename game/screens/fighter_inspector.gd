@@ -5,7 +5,7 @@ const Stage = preload("res://game/combat/stage.gd")
 const Data = preload("res://game/catalog/data.gd")
 const Content = preload("res://game/catalog/content_catalog.gd")
 const Duel = preload("res://game/combat/duel.gd")
-const MOTIONS := ["Idle", "Town walk", "Opening", "Fast opening", "Close range", "Advance", "Retreat",
+const MOTIONS := ["Idle", "Town walk", "Opening", "Long reach", "Close range", "Advance", "Retreat",
 	"Jump", "Jump back", "Quick", "Attack", "Power", "Lunge", "Guard", "Taunt", "Sleep", "Potion",
 	"Block", "Dodge", "Hit", "Yield", "Defeat", "Victory"]
 
@@ -226,11 +226,12 @@ func _restart(time: float = 0.0) -> void:
 	var attacker := stage.left_loadout if side == 0 else stage.right_loadout
 	var reach := int(data.items.get(attacker.get("weapon", ""), {}).get("reach", 1))
 	var gap := reach if spell.is_empty() else 3
-	var opening := action in ["opening", "fast_opening"]
-	var stamina := int(data.rules.stamina_per_extra_leap_space) if action == "fast_opening" else 0
-	stage.opening_distance = Duel.opening_gap(data.rules, data.distances, stamina, stamina)
-	if solo or opening:
+	var stance := action in ["opening", "long_reach", "close_range"]
+	stage.opening_distance = Duel.opening_gap(data.rules, data.distances, 0, 0)
+	if solo or action == "opening":
 		gap = stage.opening_distance
+	elif action == "long_reach":
+		gap = 2
 	elif action == "close_range":
 		gap = 1
 	var left := floori((stage.arena_width - gap) * .5)
@@ -238,7 +239,7 @@ func _restart(time: float = 0.0) -> void:
 	stage.action_time = 1.15 if stage.walk else 4.8
 	if action == "victory":
 		stage.celebrate(subject)
-	elif not solo and not opening and action != "close_range":
+	elif not solo and not stance:
 		var change := {"side": side, "action": "attack" if reacting else action, "positions": stage.positions.duplicate(),
 			"critical": false, "blocked": action == "block", "miss": action == "dodge",
 			"health": [80, 80], "armor": [30, 30], "damage": 0, "armor_hit": 0}
@@ -262,10 +263,11 @@ func _restart(time: float = 0.0) -> void:
 			if action == "defeat":
 				change.health[subject] = 0
 			if action == "lunge":
-				stage.positions = [12, 18]
+				var distance := Duel.lunge_distance(data.rules, 0, reach)
+				stage.positions[side] += (distance - reach) * (-1 if side == 0 else 1)
 		elif change.action in Duel.MOVEMENT:
 			var forward := action in ["advance", "jump"]
-			var distance := 3 if action.begins_with("jump") else 1
+			var distance := int(data.distances.jump if action.begins_with("jump") else data.distances[action])
 			if not forward:
 				stage.positions[1] += distance
 				change.positions[1] += distance

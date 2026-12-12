@@ -100,8 +100,8 @@ func faceoff(stage: Control, caption: String, player: Dictionary, rival: Diction
 		step + Duel.stamina_move_bonus(data.rules, rival.stats.Stamina), "advance")
 	_compare(extra, "Leap", leap + Duel.stamina_move_bonus(data.rules, player.stats.Stamina, true),
 		leap + Duel.stamina_move_bonus(data.rules, rival.stats.Stamina, true), "jump")
-	_compare(extra, "Lunge", Duel.lunge_range(data.rules, player.stats.Stamina),
-		Duel.lunge_range(data.rules, rival.stats.Stamina), "lunge")
+	_compare(extra, "Lunge range", Duel.lunge_distance(data.rules, player.stats.Stamina, player.weapon.reach),
+		Duel.lunge_distance(data.rules, rival.stats.Stamina, rival.weapon.reach), "lunge")
 	var reach := _compare(extra, "Weapon reach", player.weapon.reach, rival.weapon.reach, "attack")
 	reach.tooltip_text = "%s / %s" % [player.weapon.name, champion.get("weapon_name", rival.weapon.name)]
 	extra.hide()

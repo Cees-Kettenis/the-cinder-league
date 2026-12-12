@@ -4,18 +4,18 @@ See [How to play](how-to-play.md) for your first bout. The numbers below describ
 
 ## Distance and stamina
 
-New bouts leave room for one full leap from each fighter. In the 30-space arena, fighters start seven spaces apart if both leap three spaces, eight if one leaps four, or nine if both leap four. If both leap forward, they land one space apart.
+Fighters start five spaces apart. If your rival stays put, one leap leaves three spaces between you. You can lunge from there or advance one more space to make a normal attack with a long weapon. Short weapons need one more step after that. If both fighters leap forward, they land one space apart.
 
-Fireball and Push reach six spaces, so someone has to close the gap first. Every move uses one turn. Each Stamina point increases your stamina pool and sleep recovery.
+Fireball and Push reach six spaces, so both are available from the start. Every move uses one turn. Stamina increases your energy pool and sleep recovery. Movement distances stay the same at every Stamina level.
 
 | Move | Stamina | Distance or effect |
 | --- | --- | --- |
-| Step in or back | 2 | One space, or two at 5 Stamina |
-| Leap in or back | 6 | Three spaces, or four at 10 Stamina |
-| Lunge | Weapon cost + 7 + 5 per space covered | Available after either fighter moves from their starting position. Closes up to two spaces outside weapon reach, or three at 5 Stamina |
+| Step in or back | 2 | One space |
+| Leap in or back | 6 | Two spaces, limited by the arena edge and the rival’s position |
+| Lunge | Weapon cost + 7 + 5 per space covered | Start within three spaces, outside normal weapon reach, after either fighter has moved. Stop at normal reach. |
 | Sleep | 0 | Restores stamina and exposes you to the next attack |
 
-Lunge drops normal accuracy by 20 percentage points, with another eight points off when covering the third space. The game takes a sleep turn automatically when exhaustion leaves you with no other legal move. **Taunt** can damage a rival or force an aggressive move.
+Lunge drops normal accuracy by 20 percentage points. The game takes a sleep turn automatically when exhaustion leaves you with no other legal move. **Taunt** can damage a rival or force an aggressive move.
 
 ## Weapon attacks and armor
 

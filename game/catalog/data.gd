@@ -69,7 +69,7 @@ func load_profile(path: String = DEFAULT_FILE) -> String:
 	# Existing bout snapshots load their own rules when they are replayed.
 	profile.rules.opening_spell_taunt_health_percent = bundled.rules.opening_spell_taunt_health_percent
 	for key in ["spell_close_penalty", "crit_power_cap", "opponent_point_variance", "capped_gold_multiplier",
-			"lunge_hit_penalty", "lunge_base_cost", "lunge_cost_per_space", "lunge_max_spaces",
+			"lunge_hit_penalty", "lunge_base_cost", "lunge_cost_per_space", "lunge_max_spaces", "lunge_max_distance",
 			"stamina_per_extra_space", "stamina_per_extra_leap_space", "max_stamina_move_bonus", "lunge_hit_penalty_per_extra_space",
 			"power_hit_penalty", "power_damage_multiplier",
 			"power_stamina_extra", "power_strength_per_space", "quick_hit_bonus", "quick_damage_multiplier", "quick_stamina_multiplier",
@@ -112,6 +112,7 @@ func load_profile(path: String = DEFAULT_FILE) -> String:
 	if rules.crit_power_cap < 1 or rules.maximum_hit > 1 or rules.spell_close_penalty > 1:
 		return "Check the critical multiplier cap and hit probabilities."
 	if (rules.lunge_hit_penalty > 1 or rules.lunge_hit_penalty_per_extra_space > 1 or rules.lunge_cost_per_space < 1
+			or rules.lunge_max_distance < 1 or rules.lunge_max_distance != floor(rules.lunge_max_distance)
 			or rules.lunge_max_spaces < 1 or rules.lunge_max_spaces != floor(rules.lunge_max_spaces)):
 		return "Check the lunge accuracy penalty, stamina per space, and whole-number travel limit."
 	for key in ["stamina_per_extra_space", "stamina_per_extra_leap_space", "max_stamina_move_bonus"]:
