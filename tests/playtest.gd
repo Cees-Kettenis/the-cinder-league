@@ -39,6 +39,7 @@ func _run() -> void:
 	_check_attack_styles(data)
 	_check_first_blood(data)
 	_check_arena_view(data)
+	_check_battle_footwork()
 	_check_two_space_strikes(data)
 	_check_fighter_rig()
 	_check_presentation(data)
@@ -501,23 +502,29 @@ func _check_arena_view(data: RefCounted) -> void:
 	stage.full_arena = true
 	stage.arena_width = edge
 	stage.data = data
+	stage.left_loadout = {"weapon": "fenblade"}
+	stage.right_loadout = {"weapon": "rampart_blade"}
+	var stance := stage._stance_space()
 	var left_pit := Vector2(-Stage.PIT_SPACE, 0)
-	var right_pit := Vector2(edge + Stage.STANCE_SPACE + Stage.PIT_SPACE, 0)
+	var right_pit := Vector2(edge + stance + Stage.PIT_SPACE, 0)
 	for viewport in [Vector2(1200, 800), Vector2(1920, 800)]:
 		stage.size = viewport
 		stage.positions = [14, 15]
 		var adjacent := stage.fighter_feet(1).x - stage.fighter_feet(0).x
 		_check(adjacent > .9 * stage.fighter_height() and stage.positions == [14, 15],
 			"Adjacent fighters should have room for their resting blades without moving either combat mark")
+		var planted := stage.fighter_feet(0)
 		stage.positions = [14, 16]
-		_check(is_equal_approx(stage.fighter_feet(1).x - stage.fighter_feet(0).x, 1.125 * adjacent),
-			"A step back should add an eighth of the adjacent distance without a zoom change")
+		var step := Stage.SPACE_PER_FIGHTER_HEIGHT * stage.fighter_height()
+		_check(stage.fighter_feet(0).is_equal_approx(planted)
+			and is_equal_approx(stage.fighter_feet(1).x - planted.x, adjacent + step),
+			"A step near arena center should leave the other fighter planted and add one stride")
 		var last_gap := 0.0
 		for quarter in range(4, 4 * edge + 1):
 			var spaces := quarter * .25
 			stage.positions = [0.0, spaces]
 			var visible := stage.fighter_feet(1).x - stage.fighter_feet(0).x
-			_check(is_equal_approx(visible / stage.fighter_height(), (spaces + Stage.STANCE_SPACE) * Stage.SPACE_PER_FIGHTER_HEIGHT),
+			_check(is_equal_approx(visible / stage.fighter_height(), (spaces + stance) * Stage.SPACE_PER_FIGHTER_HEIGHT),
 				"Each space should stay proportional to fighter height as the camera pulls back")
 			stage.positions = [edge - spaces, edge]
 			_check(visible > last_gap and is_equal_approx(stage.fighter_feet(1).x - stage.fighter_feet(0).x, visible),
@@ -536,21 +543,44 @@ func _check_arena_view(data: RefCounted) -> void:
 			"The camera should show the left pit when the fighters are near it")
 		stage.positions = [edge - 1, edge]
 		view = stage._battle_view(stage.positions)
-		_check(stage.fighter_feet(1).is_equal_approx(view * Vector2(edge + Stage.STANCE_SPACE, 0))
+		_check(stage.fighter_feet(1).is_equal_approx(view * Vector2(edge + stance, 0))
 			and is_equal_approx(stage.fighter_feet(1).x - stage.fighter_feet(0).x, adjacent),
 			"The right pit should mirror the left pit spacing")
 		_check((view * left_pit).x < 0 and (view * right_pit).x < viewport.x,
 			"The camera should show the right pit when the fighters are near it")
+	stage.positions = [14, 15]
+	stage.left_loadout = {"weapon": "dagger"}
+	stage.right_loadout = {"weapon": "sword"}
+	_check(stage.fighter_feet(1).x - stage.fighter_feet(0).x < .85 * stage.fighter_height(),
+		"Short weapons should leave room for a compact stance")
 	stage.left_loadout = {"weapon": "bellringer"}
 	stage.right_loadout = {"weapon": "gatebreaker"}
-	stage.positions = [14, 15]
 	_check(stage.fighter_feet(1).x - stage.fighter_feet(0).x > stage.fighter_height(),
 		"Paired hammer heads should clear each other at rest")
+	right_pit.x = edge + stage._stance_space() + Stage.PIT_SPACE
 	for side in 2:
 		stage.positions = [-1, 1] if side == 0 else [edge - 1, edge + 1]
 		var pit := left_pit if side == 0 else right_pit
 		_check(stage.fighter_feet(side).is_equal_approx(stage._battle_view(stage.positions) * pit),
 			"A ring-out should land on the pit mark")
+	stage.free()
+
+func _check_battle_footwork() -> void:
+	var stage := Stage.new()
+	for forward in [true, false]:
+		var distance := Stage.SPACE_PER_FIGHTER_HEIGHT * (1.0 if forward else -1.0)
+		for sample in range(1, 20):
+			var phase := sample / 20.0
+			var progress := smoothstep(.04, .90, phase)
+			var pose := Rig.Pose.new()
+			var sink := stage._walk_step(pose, phase, progress, absf(distance) * 1536, forward)
+			# The rear foot holds the first half of an advance. Retreat reverses the order.
+			var side := 0 if (phase < .49) == forward else 1
+			var ankle := Rig.local(Rig.ANKLES[side])
+			var bone := Rig.transforms(pose)[Rig.REAR_ANKLE if side == 0 else Rig.LEAD_ANKLE]
+			var planted := (bone * ankle - ankle) / 1024.0 + Vector2(progress * distance, sink)
+			var mark := Vector2.ZERO if phase < .49 else Vector2(distance, 0)
+			_check(planted.distance_to(mark) < .002, "The supporting boot should stay on its ground mark through a step")
 	stage.free()
 
 func _check_two_space_strikes(data: RefCounted) -> void:
@@ -560,23 +590,25 @@ func _check_two_space_strikes(data: RefCounted) -> void:
 	stage.size = Vector2(1200, 800)
 	stage.arena_width = int(data.rules.arena_size)
 	stage.positions = [14, 16]
-	var gap := (stage.fighter_feet(1).x - stage.fighter_feet(0).x) / stage.fighter_height()
+	stage.right_loadout = {"weapon": "rampart_blade"}
 	for weapon in data.items.values():
 		if weapon.kind != "weapon" or weapon.reach != 2:
 			continue
 		var gear := {"weapon": weapon.id}
+		stage.left_loadout = gear
+		var gap := (stage.fighter_feet(1).x - stage.fighter_feet(0).x) / stage.fighter_height()
 		var contact := stage._strike_contact(2, gear)
 		var art := stage._player_weapon(weapon)
 		var angle := stage._weapon_rotation(gear)
 		for action in ["quick", "attack", "power"]:
 			var pose := stage._rest_pose(gear)
-			var motion := stage._close_strike(pose, action, 1, 0, gear, stage._rest_hand(gear), angle)
+			var motion := stage._close_strike(pose, action, 1, 0, gear, stage._rest_hand(gear), angle, gap - contact)
 			var wrist := Rig.transforms(pose)[Rig.WEAPON_WRIST]
 			var hand := wrist.translated_local(Rig.local(Rig.GRIP)).rotated_local(angle)
 			var tip: Vector2 = hand * ((art.tip - art.grip) * art.scale)
 			var remaining := contact - motion.x
-			_check(gap - remaining < .66 and absf(tip.x / 1024.0 - remaining) < .065,
-				"%s %s should connect without travelling over two thirds of a fighter height" % [weapon.id, action])
+			_check(gap - remaining < .56 and absf(tip.x / 1024.0 - remaining) < .075,
+				"%s %s should reach from a single approach step" % [weapon.id, action])
 	stage.free()
 
 func _check_armor_sprites(data: RefCounted) -> void:
