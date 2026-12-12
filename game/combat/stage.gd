@@ -1,6 +1,7 @@
 extends Control
 ## Draws the town, fighter previews, and arena. Duel events supply the outcome of each animated move.
 
+signal foot_planted(armored: bool)
 signal swing_released
 signal impact_reached
 signal turn_animation_finished
@@ -20,7 +21,7 @@ const SPELLS = preload("res://content/spells/shared/projectiles.png")
 const TOWN_DESIGN_SIZE := TownAmbience.DESIGN_SIZE
 const TOWN_GROUND_HORIZON := 540.0
 const TOWN_BACKGROUND_GAP := 27.0
-const TOWN_WALK_STEP := 410.0
+const TOWN_WALK_STEP := 324.0
 const MAX_WALK_STEP := 490.0
 const GLASSGUARD = preload("res://content/spells/shared/glass-crucible-icons.png")
 const POCKET_ANVIL = preload("res://content/spells/pocket-anvil/icon.png")
@@ -98,6 +99,7 @@ var preview_spell_icon: Texture2D
 var preview_spell_effect := "damage"
 var preview_spell: Dictionary = {}
 var preview_etching_rank := 1
+var crimson_wards: Array[bool] = [false, false]
 var wards: Array = [0, 0]
 var enchantments: Array = [0, 0]
 var etching_ranks: Array[int] = [1, 1]
@@ -131,7 +133,7 @@ func _ready() -> void:
 		if data != null:
 			_town_ambience = TownAmbience.new(data)
 			_town_ambience.sound_requested.connect(town_sound_requested.emit)
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	resized.connect(queue_redraw)
 	get_window().size_changed.connect(_sync_backdrop)
 	_sync_backdrop()
@@ -190,7 +192,11 @@ func _process(delta: float) -> void:
 		if _town_ambience != null:
 			_town_ambience.advance(elapsed)
 		queue_redraw()
-	elif kind == "arena_preview":
+	elif kind in ["arena_preview", "avatar"]:
+		if kind == "avatar" and not event.is_empty():
+			elapsed = minf(elapsed + delta, action_time)
+			if elapsed >= action_time:
+				event = {}
 		idle_time += delta
 		queue_redraw()
 	elif full_arena:
@@ -203,7 +209,15 @@ func _process(delta: float) -> void:
 			contact_hold_left -= hold
 			contact_hold_elapsed += hold
 			elapsed = minf(elapsed + (delta - hold), action_time)
-			var swing_time := impact_time - .10
+			var swing_time := impact_time * float(STRIKE_RELEASE.get(event.action, .7))
+			if event.action in ["advance", "retreat"]:
+				var steps := _step_count(int(event.side))
+				for step in steps:
+					for plant in [.49, .94]:
+						var cue: float = (step + plant) * action_time / steps
+						if previous_elapsed < cue and elapsed >= cue:
+							var kit := left_loadout if event.side == 0 else right_loadout
+							foot_planted.emit(not str(kit.get("armor", {}).get("shoes", "")).is_empty())
 			if event.action in Duel.WEAPON_ACTIONS and previous_elapsed < swing_time and elapsed >= swing_time:
 				swing_released.emit()
 			if not impact_played and elapsed >= impact_time:
@@ -223,6 +237,8 @@ func animate(change: Dictionary) -> void:
 	previous_positions = positions.duplicate()
 	positions = change.positions.duplicate()
 	event = change
+	if event.get("utility") == "shield":
+		crimson_wards[event.side] = event.get("spell_id") == "holdfast"
 	elapsed = 0.0
 	impact_played = false
 	contact_hold_left = 0.0
@@ -266,8 +282,8 @@ func animate(change: Dictionary) -> void:
 				_: action_time = .88
 			impact_time = action_time * SPELL_CONTACT
 		"advance", "retreat":
-			impact_time = .21
-			action_time = .35
+			action_time = .37 if _step_count(int(event.side)) == 1 else .55
+			impact_time = action_time * .49
 		"jump", "jump_back":
 			impact_time = .51
 			action_time = .67
@@ -280,6 +296,16 @@ func animate(change: Dictionary) -> void:
 		_:
 			impact_time = .22
 			action_time = .45
+	if event.action in Duel.WEAPON_ACTIONS:
+		var kit := left_loadout if event.side == 0 else right_loadout
+		var tempo := 1.0
+		match _swing_style(kit):
+			"dagger": tempo = .82
+			"hammer": tempo = 1.15
+			"mace": tempo = 1.07
+			"sabre": tempo = .94
+		action_time *= tempo
+		impact_time *= tempo
 	if _landed_strike():
 		action_time = maxf(action_time, impact_time + .35)
 	if event.get("ring_out", false):
@@ -291,6 +317,19 @@ func animate(change: Dictionary) -> void:
 	elif _knockout():
 		action_time += .78
 	queue_redraw()
+
+func _step_count(side: int) -> int:
+	return maxi(1, absi(int(positions[side]) - int(previous_positions[side])))
+
+func _swing_style(gear: Dictionary) -> String:
+	var item := _item(gear.get("weapon", ""))
+	match str(item.get("id", "")):
+		"dagger": return "dagger"
+		"bellringer", "gatebreaker", "rootmaul", "sealbreaker": return "hammer"
+		"glass_sabre", "fenblade": return "sabre"
+	if int(item.get("art", 0)) == 1:
+		return "mace"
+	return "long" if int(item.get("reach", 1)) > 1 else "short"
 
 func celebrate(winner: int) -> void:
 	result_winner = winner
@@ -306,7 +345,32 @@ func _bloodied_hit() -> bool:
 		and (event.action in Duel.WEAPON_ACTIONS or event.action == "cast"))
 
 func _landed_strike() -> bool:
-	return not event.get("miss", false) and (event.damage + event.armor_hit > 0 or event.get("first_blood", false)) and event.action in Duel.WEAPON_ACTIONS
+	return not event.get("miss", false) and (event.damage + event.armor_hit > 0 or event.has("shield_absorbed") or event.get("first_blood", false)) and event.action in Duel.WEAPON_ACTIONS
+
+func preview_swing() -> void:
+	if kind == "avatar" and not left_loadout.get("weapon", "").is_empty():
+		animate({"action": "attack", "side": 0, "positions": positions, "blocked": false,
+			"damage": 0, "armor_hit": 0, "critical": false, "miss": false})
+
+func _draw_portrait() -> void:
+	var height := _portrait_height()
+	var center := .5
+	if open_preview:
+		center = .39 if _swing_style(left_loadout) in ["sabre", "long"] else .43
+	var phase := elapsed / action_time
+	var approach := minf(1, elapsed / impact_time)
+	var recovery := maxf(0, (elapsed - impact_time) / (action_time - impact_time))
+	if not event.is_empty():
+		var focus := smoothstep(0, .48, approach) * (1.0 - smoothstep(.48, 1, recovery))
+		center = lerpf(center, .35, focus)
+		height = lerpf(height, minf(height, size.x * .82), focus)
+	var at := Vector2(size.x * center, (size.y + height) * .5)
+	if open_preview:
+		_draw_fighter_shadow(at, height)
+	if not event.is_empty():
+		_draw_fighter(at, height, left_loadout, 0, SPACE_PER_FIGHTER_HEIGHT * height, approach, recovery, phase, 0)
+	else:
+		_avatar(at, height, left_loadout, false, skin, hair, _idle_pose(left_loadout, {}, idle_time))
 
 func _draw() -> void:
 	if not open_preview and kind != "town":
@@ -324,11 +388,7 @@ func _draw() -> void:
 				_town_ambience.draw_details(self, _backdrop, art, view, elapsed)
 			_draw_town_figures(art, view)
 		"avatar":
-			var height := _portrait_height()
-			if open_preview:
-				height = minf(height, size.x * 1.06)
-			var center := .45 if open_preview else .5
-			_avatar(Vector2(size.x * center, size.y * .96), height, left_loadout, false, skin, hair)
+			_draw_portrait()
 		"battle":
 			_draw_battle()
 		"arena_preview":
@@ -350,8 +410,10 @@ func _draw() -> void:
 				ward = smoothstep(.10, .51, phase) * (1.0 - smoothstep(.90, 1.0, phase))
 			var pose := _rest_pose(left_loadout)
 			if not resting:
-				if preview_spell_effect == "damage" and spell_art == FIREBALL_ART:
-					_fireball_arm(pose, left_loadout, phase)
+				if preview_spell_effect == "damage":
+					_cast_arm(pose, left_loadout, spell_art, phase)
+				elif preview_spell_effect == "shield":
+					_brace(pose, sin(phase * PI) * .69, true, _weapon_rotation(left_loadout))
 				else:
 					pose.weapon_arm += Vector3(.12, -.33, -.22) * sin(phase * PI)
 			if resting:
@@ -371,7 +433,7 @@ func _draw() -> void:
 					target.y = fighter.hand.y
 				elif spell_art in [FALLING_EMBER_ART, SPOREFALL_ART, MURK_WAVE_ART]:
 					target.y = feet_y - caster_height * .55
-				_draw_spell(fighter.hand, target, height, spell_art, phase, 1.0)
+				_draw_spell(fighter.hand, target, height, spell_art, phase, 1.0, feet_y)
 			elif preview_spell_effect != "shield":
 				var approach := minf(1.0, phase / .51)
 				var recovery := maxf(0.0, (phase - .51) / .49)
@@ -385,18 +447,19 @@ func _draw_movement_spell_preview() -> void:
 	var gap := 3 if pulling else 2
 	var travel := Duel.spell_movement_limit(data.rules, preview_spell, gap)
 	travel = mini(travel, gap - 1 if pulling else int(data.rules.arena_size) - gap)
-	var farthest := gap if pulling else gap + travel
-	var height := minf(size.y * .60, size.x * minf(.44, .61 / (farthest * SPACE_PER_FIGHTER_HEIGHT)))
-	if height <= 0.0:
-		return
 	var cast_phase := minf(elapsed / SPELL_PREVIEW_DURATION, 1.0)
 	var approach := minf(cast_phase / MOVEMENT_PREVIEW_CONTACT, 1.0)
 	var recovery := maxf(0.0, (cast_phase - MOVEMENT_PREVIEW_CONTACT) / (1.0 - MOVEMENT_PREVIEW_CONTACT))
 	var reset := clampf((elapsed - (SPELL_PREVIEW_INTERVAL - MOVEMENT_PREVIEW_RESET)) / MOVEMENT_PREVIEW_RESET, 0.0, 1.0)
 	var slide := smoothstep(0.0, .73, recovery) if pulling else 1.0 - pow(1.0 - clampf(recovery / .58, 0.0, 1.0), 3.0)
+	var moved := travel * slide * (1.0 - smoothstep(0.0, 1.0, reset))
+	var span := (gap + (-moved if pulling else moved)) * SPACE_PER_FIGHTER_HEIGHT
+	var height := minf(size.y * .58, size.x / (span + 1.0))
+	if height <= 0.0:
+		return
 	var distance := height * SPACE_PER_FIGHTER_HEIGHT
-	var displacement := travel * distance * slide * (1.0 - smoothstep(0.0, 1.0, reset))
-	var caster_feet := size * Vector2(.20, .74)
+	var displacement := moved * distance
+	var caster_feet := Vector2((size.x - span * height) * .5, size.y * .66)
 	var rival_feet := caster_feet + Vector2(gap * distance + displacement * (-1.0 if pulling else 1.0), 0.0)
 	_draw_fighter_shadow(caster_feet, height)
 	_draw_fighter_shadow(rival_feet, height)
@@ -457,8 +520,43 @@ func _draw_town_figures(art: Rect2, view: Rect2) -> void:
 	_draw_town_player(player_feet, player_height)
 
 func _draw_town_player(feet: Vector2, height: float) -> void:
-	feet.y += sin(elapsed * 1.8) * 1.25
-	_avatar(feet, height, left_loadout, false, skin, hair)
+	_draw_fighter_shadow(feet, height)
+	_avatar(feet, height, left_loadout, false, skin, hair, _idle_pose(left_loadout, {}, elapsed))
+
+func _idle_pose(gear: Dictionary, look: Dictionary, time: float) -> Rig.Pose:
+	var pose := _rest_pose(gear, look)
+	var breath := sin(time * 2.25)
+	var shift := sin(time * .82)
+	pose.spine += .015 * breath + .012 * shift
+	pose.neck -= .019 * breath
+	pose.head += .025 * sin(time * 1.33) - .012 * shift
+	pose.off_arm.x -= .025 * breath
+	pose.weapon_arm.y += .035 * breath + .018 * shift
+	return pose
+
+## Each foot travels backwards at ground speed during its support half.
+## The recovery arc brings it forward with zero change of speed at touchdown.
+static func _street_leg(side: int, phase: float, stride: float, sink: float, pace: float) -> Vector3:
+	var cycle := fposmod(phase + side * .5, 1.0)
+	var swing := maxf(0.0, cycle * 2.0 - 1.0)
+	var lift := pow(sin(PI * swing), 2.0)
+	var travel := (.25 - cycle + smoothstep(0, 1, swing)) * stride * pace
+	var stance := 142.0 if side == 0 else -115.0
+	return Rig.street_leg(side, Vector2(stance + travel, -sink - 36 * lift * pace), -.09 * sin(TAU * swing) * pace)
+
+func _street_step(pose: Rig.Pose, phase: float, stride: float, pace: float, armed: bool) -> float:
+	var sink := 4.0 + 5.0 * cos(phase * TAU * 2) * pace
+	pose.rear_leg = _street_leg(0, phase, stride, sink, pace)
+	pose.lead_leg = _street_leg(1, phase, stride, sink, pace)
+	var swing := cos(phase * TAU) * pace
+	pose.spine += .035 * pace + .024 * swing
+	pose.neck -= .026 * pace
+	pose.head += .022 * sin(phase * TAU * 2) * pace
+	pose.off_arm += Vector3(-.18, -.06, .08) * swing
+	pose.weapon_arm += Vector3(.10, -.09, .03) * swing
+	if not armed:
+		pose.weapon_arm += Vector3(.18, .48, -.21) + Vector3(.15, .08, -.04) * swing
+	return sink / 1536.0
 
 func _draw_passerby(passerby: Dictionary, feet: Vector2, scale: float, player_height: float, player_depth: float) -> void:
 	var depth: float = passerby.feet.y - TOWN_GROUND_HORIZON
@@ -468,11 +566,11 @@ func _draw_passerby(passerby: Dictionary, feet: Vector2, scale: float, player_he
 	# Match travel to the changing perspective without resetting the gait as the person grows.
 	if not is_equal_approx(depth, starting_depth):
 		average_depth = (depth - starting_depth) / log(depth / starting_depth)
-	var stride := height * average_depth / depth * TOWN_WALK_STEP / 1536.0
+	var width := float(passerby.look.get("build", 100)) / 100.0
+	var stride := height * average_depth / depth * width * TOWN_WALK_STEP / 1536.0
 	var phase := fposmod(passerby.age * passerby.speed * scale / stride, 1.0)
-	var pose := _rest_pose(passerby.loadout)
-	pose.rigid_feet = true
-	var crouch := _walk_step(pose, phase, phase, TOWN_WALK_STEP)
+	var pose := _idle_pose(passerby.loadout, passerby.look, elapsed)
+	var crouch := _street_step(pose, phase, TOWN_WALK_STEP, passerby.pace, passerby.loadout.has("weapon"))
 	_draw_fighter_shadow(feet, height, passerby.tint.a)
 	feet.y += height * crouch
 	_avatar(feet, height, passerby.loadout, passerby.facing_left, passerby.skin, passerby.hair, pose, passerby.look,
@@ -496,13 +594,13 @@ func _draw_arena_preview() -> void:
 	var height := preview_fighter_height()
 	var feet := preview_feet(0)
 	_draw_fighter_shadow(feet, height)
-	_avatar(feet, height, left_loadout, false, skin, hair)
+	_avatar(feet, height, left_loadout, false, skin, hair, _idle_pose(left_loadout, {}, idle_time))
 	if show_rival:
 		feet = preview_feet(1)
 		_draw_fighter_shadow(feet, height)
-		_avatar(feet, height, right_loadout, true, rival_skin, rival_hair, null, rival_look)
+		_avatar(feet, height, right_loadout, true, rival_skin, rival_hair, _idle_pose(right_loadout, rival_look, idle_time + 1.2), rival_look)
 
-func _draw_arena_backdrop(pan: float, vertical: float = .50) -> void:
+func _draw_arena_backdrop(pan: float, vertical: float = .50, close: float = 0.0) -> void:
 	if size.y <= 0 or size.x <= 0 or _backdrop == null:
 		return
 	var region := Rect2(Vector2.ZERO, _backdrop.get_size())
@@ -515,7 +613,7 @@ func _draw_arena_backdrop(pan: float, vertical: float = .50) -> void:
 		extent.x *= view_shape / source_shape
 	# Leave a crop margin for panning the backdrop as the arena camera moves.
 	if full_arena:
-		extent *= .85
+		extent *= lerpf(.85, .81, close)
 	var crop := Rect2(region.position + (region.size - extent) * Vector2(pan, vertical), extent)
 	draw_texture_rect_region(_backdrop, Rect2(Vector2.ZERO, size), crop)
 	if _arena_ambience != null:
@@ -534,7 +632,7 @@ func _casting_art(side: int) -> int:
 	return clampi(art, 0, SPELL_COLORS.size() - 1)
 
 func _portrait_height() -> float:
-	var height := minf(size.y * .89, size.x * 1.25)
+	var height := minf(size.y * .89, size.x * (1.31 if open_preview else 1.25))
 	var sprite := Content.weapon_art(left_loadout.get("weapon", ""))
 	if sprite.is_empty():
 		return height
@@ -544,7 +642,9 @@ func _portrait_height() -> float:
 	var tip: Vector2 = hand * ((sprite.tip - sprite.grip) * sprite.scale)
 	# Leave room above an upright weapon as well as the fighter's head.
 	var top := minf(-1024.0, tip.y - 20.0)
-	return minf(height, size.y * .92 * 1024.0 / -top)
+	var room := .57 if open_preview and _swing_style(left_loadout) in ["sabre", "long"] else (.53 if open_preview else .46)
+	height = minf(height, size.x * room * 1024.0 / maxf(1, tip.x + 36))
+	return minf(height, size.y * .46 / (-top / 1024.0 - .5))
 
 func _weapon_rotation(gear: Dictionary) -> float:
 	var weapon := _item(gear.get("weapon", ""))
@@ -590,6 +690,16 @@ func _avatar(feet: Vector2, height: float, gear: Dictionary, facing_left: bool, 
 	var body := Transform2D(-root_tilt if facing_left else root_tilt, feet).scaled_local(Vector2(-width if facing_left else width, scale_value))
 	var rig_pose := _rest_pose(gear, look) if pose == null else pose
 	var bones := Rig.transforms(rig_pose)
+	if skin_part == Rig.SkinPart.WHOLE and absf(root_tilt) < .2:
+		for side in 2:
+			var joint := Rig.REAR_ANKLE if side == 0 else Rig.LEAD_ANKLE
+			var sole := Rig.local(Rig.ANKLES[side] + Vector2(15 if side == 0 else 57, 145))
+			var contact := body * bones[joint] * sole
+			var rise := sole.y - (bones[joint] * sole).y
+			var opacity := .29 * (1.0 - smoothstep(16, 70, rise)) * tint.a
+			if not (event.get("action", "") in ["jump", "jump_back"] and event.side == int(facing_left) and elapsed < impact_time):
+				draw_set_transform(contact, 0, Vector2(1, .19))
+				draw_circle(Vector2.ZERO, height * (.064 if side == 0 else .091), Color("#1c1013", opacity), true, -1, true)
 	var hand := body * bones[Rig.WEAPON_WRIST]
 	var grip := hand.translated_local(Rig.local(Rig.GRIP))
 	# The weapon draws behind the body and armor. Keep the tip position for impact effects.
@@ -598,6 +708,7 @@ func _avatar(feet: Vector2, height: float, gear: Dictionary, facing_left: bool, 
 		tip = _draw_weapon(gear, grip, tint, facing_left, etching, etching_rank, look.get("champion_weapon", {}))
 	var armor: Dictionary = gear.get("armor", {})
 	var boots := _armor_piece(armor, look, "shoes")
+	var cuffs := Armor.boot_cuffs(boots)
 	var pants := _armor_piece(armor, look, "pants")
 	var chest := _armor_piece(armor, look, "chest")
 	var shield := _armor_piece(armor, look, "shield")
@@ -605,17 +716,26 @@ func _avatar(feet: Vector2, height: float, gear: Dictionary, facing_left: bool, 
 	draw_set_transform_matrix(body)
 	Rig.draw_skin(self, bones, skin_index, hair_index, firm_weapon_arm, skin_part, tint,
 		not boots.is_empty(), not pants.is_empty(), _closed_helmet(armor, look), chest.get("sleeve_tint", Color.WHITE),
-		rig_pose.rigid_feet)
+		rig_pose.rigid_feet, cuffs)
+	var clock := elapsed if kind == "town" else idle_time
+	if not _closed_helmet(armor, look) and skin_part == Rig.SkinPart.WHOLE:
+		var blink := fposmod(clock + 1.7 * skin_index + (.85 if facing_left else 0.0), 4.73)
+		if blink > 4.59:
+			draw_set_transform_matrix(body * bones[Rig.HEAD])
+			var eye := Rig.local(Vector2(560, 144))
+			var closure := sin((blink - 4.59) * PI / .14)
+			draw_line(eye - Vector2(7, -1), eye + Vector2(7, -1), Color("#39231f") * tint, 6.5 * closure, true)
 	Armor.draw_shield_arm(self, chest, body, bones, armor_tint)
 	# The pauldron covers the upper sleeve's opening as the arm swings.
 	Armor.draw_weapon_arm(self, chest, body, bones, armor_tint, skin_part, true)
-	_draw_armor(armor, look, body, bones, skin_part == Rig.SkinPart.BODY, armor_tint, rig_pose.rigid_feet)
+	_draw_armor(armor, look, body, bones, skin_part == Rig.SkinPart.BODY, armor_tint, rig_pose.rigid_feet, cuffs)
+	var crimson: bool = preview_spell.get("id", "") == "holdfast" if kind == "spell" else crimson_wards[int(facing_left)]
 	var shield_in_front: bool = shield.get("foreground", false)
 	if not shield_in_front:
-		_draw_shield(shield, body, bones, armor_tint, ward * tint.a)
+		_draw_shield(shield, body, bones, armor_tint, ward * tint.a, crimson)
 	Armor.draw_weapon_arm(self, chest, body, bones, armor_tint, skin_part)
 	if shield_in_front:
-		_draw_shield(shield, body, bones, armor_tint, ward * tint.a)
+		_draw_shield(shield, body, bones, armor_tint, ward * tint.a, crimson)
 	if skin_part == Rig.SkinPart.BODY:
 		draw_set_transform_matrix(body * bones[Rig.NECK])
 		_draw_cut(Rig.local(Rig.NECK_CUT))
@@ -652,20 +772,20 @@ func _armor_tint(look: Dictionary, tint: Color) -> Color:
 	return look.get("tint", RIVAL_PALETTES[palette]) * tint
 
 func _draw_armor(armor: Dictionary, look: Dictionary, body: Transform2D, bones: Array[Transform2D], headless: bool,
-		tint: Color, rigid_feet: bool) -> void:
+		tint: Color, rigid_feet: bool, cuffs: Array) -> void:
 	for slot in ["pants", "shoes", "chest", "helmet"]:
 		if slot == "helmet" and headless:
 			continue
 		var piece := _armor_piece(armor, look, slot)
 		draw_set_transform_matrix(body if slot in ["pants", "shoes"] else body * bones[Armor.ANCHORS[slot]])
-		Armor.draw(self, piece, slot, bones, tint, rigid_feet)
+		Armor.draw(self, piece, slot, bones, tint, rigid_feet, cuffs if slot == "pants" else [])
 
-func _draw_shield(shield: Dictionary, body: Transform2D, bones: Array[Transform2D], tint: Color, ward: float) -> void:
+func _draw_shield(shield: Dictionary, body: Transform2D, bones: Array[Transform2D], tint: Color, ward: float, crimson: bool) -> void:
 	draw_set_transform_matrix(body * bones[Armor.shield_joint(shield)])
 	Armor.draw(self, shield, "shield", bones, Color(tint, tint.a * (1.0 - ward)))
 	if ward > 0.0:
 		var size_on_rig: Vector2 = shield.get("size", Vector2(230, 365))
-		MagicEffects.ward(self, Armor.shield_center(shield), size_on_rig.y * 1.12, ward)
+		MagicEffects.ward(self, Armor.shield_center(shield), size_on_rig.y * 1.12, ward, crimson)
 
 func _draw_weapon(gear: Dictionary, hand: Transform2D, tint: Color, rival: bool = false, etching: float = 0.0,
 		etching_rank: int = 1, weapon_variant: Dictionary = {}) -> Vector2:
@@ -741,7 +861,18 @@ func _fighter_height(view: Transform2D) -> float:
 	return view.x.x / SPACE_PER_FIGHTER_HEIGHT if full_arena else minf(size.y * .76, size.x * .265)
 
 func fighter_feet(index: int) -> Vector2:
-	return _battle_view(positions) * Vector2(positions[index], 0)
+	return _battle_view(positions) * Vector2(_display_position(positions, index), 0)
+
+## Give adjacent fighters room for both hands. Keep the fighter at a pit
+## on their mark and fade the extra space away as they fall or separate.
+func _display_position(marks: Array, index: int) -> float:
+	var mark := float(marks[index])
+	if not full_arena:
+		return mark
+	var extra := .5 * (1.0 - smoothstep(1, 2, marks[1] - marks[0]))
+	var bias := .5 * (1.0 - smoothstep(0, 1, marks[0]) - smoothstep(arena_width - 1, arena_width, marks[1]))
+	var grounded := smoothstep(-1, 0, marks[0]) * (1.0 - smoothstep(arena_width, arena_width + 1, marks[1]))
+	return mark + (index - .5 + bias) * extra * grounded
 
 func _battle_view(fighter_positions: Array) -> Transform2D:
 	if not full_arena:
@@ -749,7 +880,8 @@ func _battle_view(fighter_positions: Array) -> Transform2D:
 	var left := float(fighter_positions[0])
 	var right := float(fighter_positions[1])
 	# Keep movement proportional to the sprites. Pull back only when the fighters need more room.
-	var base_scale := minf(size.y * .34, size.x * .255) * SPACE_PER_FIGHTER_HEIGHT
+	var close := 1.0 - smoothstep(1.0, 7.0, right - left)
+	var base_scale := minf(size.y * (.335 + .052 * close), size.x * .27) * SPACE_PER_FIGHTER_HEIGHT
 	var scale_x := minf(base_scale, size.x / (right - left + 2.0 * ARENA_MARGIN))
 	var half_view := size.x / (2.0 * scale_x) if scale_x > 0 else 0.0
 	var center := arena_width * .5
@@ -767,6 +899,10 @@ func _draw_battle() -> void:
 	var approach := clampf(elapsed / impact_time, 0, 1)
 	var recovery := clampf((elapsed - impact_time) / (action_time - impact_time), 0, 1)
 	var shift := smoothstep(.17, 1.0, approach) if action in ["jump", "jump_back"] else smoothstep(.04, .90, phase)
+	if action in ["advance", "retreat"] and animating:
+		var steps := _step_count(side)
+		var cycle := phase * steps
+		shift = (floorf(cycle) + smoothstep(.04, .90, fposmod(cycle, 1.0))) / steps
 	if action == "lunge":
 		shift = smoothstep(.22, .97, approach)
 	var stagger := _hit_recoil(clampf((elapsed - impact_time) / .34, 0.0, 1.0)) if animating else 0.0
@@ -786,10 +922,14 @@ func _draw_battle() -> void:
 	var height := _fighter_height(view)
 	if height <= 0.0:
 		return
+	if animating and full_arena and elapsed >= impact_time and (event.critical or action == "power" or _knockout()) and not event.miss:
+		var age := elapsed - impact_time + contact_hold_elapsed
+		var bump := sin(age * 31) * (1.0 - smoothstep(.0, .17, age))
+		view.origin += Vector2(-1 if side == 0 else 1, .32) * height * .013 * bump
 	var knocked_out := (animating or result_winner != -2) and _knockout()
 	var topple := smoothstep(.32, .76, recovery) if knocked_out and finisher != "ash" else 0.0
 	if topple > 0.0:
-		var target_x := (view * Vector2(visible_positions[1 - side], 0)).x
+		var target_x := (view * Vector2(_display_position(visible_positions, 1 - side), 0)).x
 		var room := size.x - target_x if side == 0 else target_x
 		var fall_room := 1.62 if finishing_spell_art < 0 and not finisher.is_empty() else 1.27
 		if finisher == "arm":
@@ -801,7 +941,7 @@ func _draw_battle() -> void:
 		pan = clampf(center / arena_width, 0.0, 1.0)
 	var venue := Content.arena(arena)
 	var backdrop_y: float = venue.get("fight_camera_y", .5)
-	_draw_arena_backdrop(pan, backdrop_y)
+	_draw_arena_backdrop(pan, backdrop_y, 1.0 - smoothstep(1, 7, visible_positions[1] - visible_positions[0]))
 	if animating and action == "power":
 		# A brief shade over the arena holds the eye on the raised weapon and leaves the HUD alone.
 		var strike_age := elapsed - impact_time + contact_hold_elapsed
@@ -813,7 +953,7 @@ func _draw_battle() -> void:
 		_draw_pit(view * Vector2(arena_width + 1, 0), height, flooded)
 	for index in 2 if show_rival else 1:
 		var distance := visible_positions[index]
-		var foot := view * Vector2(distance, 0)
+		var foot := view * Vector2(_display_position(visible_positions, index), 0)
 		if side >= 0 and index != side and not pushed:
 			foot.x += height * .13 * stagger * (1.0 if side == 0 else -1.0)
 		feet.append(foot)
@@ -843,7 +983,7 @@ func _draw_battle() -> void:
 		draw_set_transform(Vector2.ZERO)
 	var gap := absf(feet[1].x - feet[0].x) if feet.size() == 2 else 0.0
 	if action == "power" and animating and previous_positions.size() == 2:
-		gap = (previous_positions[1] - previous_positions[0]) * view.x.x
+		gap = (_display_position(previous_positions, 1) - _display_position(previous_positions, 0)) * view.x.x
 	var points: Array[FighterPoints] = [null, null]
 	var draw_order := range(feet.size())
 	if feet.size() == 2 and animating:
@@ -856,7 +996,7 @@ func _draw_battle() -> void:
 		_draw_swing_trace(points[side], view, height, action)
 	if action == "cast" and animating:
 		var attack_art := _casting_art(side)
-		var target := view * Vector2(visible_positions[1 - side], 0)
+		var target := view * Vector2(_display_position(visible_positions, 1 - side), 0)
 		var direction := 1.0 if side == 0 else -1.0
 		var defender := points[1 - side]
 		var spell_phase := clampf(elapsed * SPELL_CONTACT / impact_time, 0.0, 1.0)
@@ -872,7 +1012,7 @@ func _draw_battle() -> void:
 					target.y -= height * .55
 			elif event.blocked and defender != null and defender.has_shield:
 				target.x = defender.shield.x - direction * height * .09
-			_draw_spell(caster.hand, target, height, attack_art, spell_phase, direction, event.miss)
+			_draw_spell(caster.hand, target, height, attack_art, spell_phase, direction, view.origin.y, event.miss)
 			if attack_art not in PROJECTILE_ART and attack_art != MURK_WAVE_ART and approach < .65:
 				var charge := sin(approach / .65 * PI)
 				var color := Color("#7cbeff") if attack_art == 3 else Color("#ffd795")
@@ -883,10 +1023,12 @@ func _draw_battle() -> void:
 			var anchor := feet[1 - side] if cast_art == Content.ROOT_SNARE_ART else defender.chest
 			MagicEffects.cast(self, utility, caster.hand, anchor, height, approach, recovery, direction, etching_ranks[side], cast_art)
 	if animating and elapsed >= impact_time:
-		var contact_offset: float = (previous_positions[1 - side] - visible_positions[1 - side]) * view.x.x if pushed else 0.0
-		_draw_impact(feet, points[1 - side], height, side, recovery, contact_offset, view)
+		var contact_offset := 0.0
+		if pushed:
+			contact_offset = (_display_position(previous_positions, 1 - side) - _display_position(visible_positions, 1 - side)) * view.x.x
+		_draw_impact(feet, points[side], points[1 - side], height, side, recovery, contact_offset, view)
 		if event.has("shield_absorbed") and points[1 - side] != null:
-			MagicEffects.ward_break(self, points[1 - side].shield, height, -1.0 if side == 0 else 1.0, recovery)
+			MagicEffects.ward_break(self, points[1 - side].shield, height, -1.0 if side == 0 else 1.0, recovery, crimson_wards[1 - side])
 		if event.get("enchant_used", false) and points[1 - side] != null:
 			var rank := etching_ranks[side]
 			MagicEffects.burst(self, points[1 - side].chest, height * (.55 + rank * .13), recovery, MagicEffects.ETCHING_COLORS[rank - 1])
@@ -905,6 +1047,12 @@ func _draw_fighter(feet: Vector2, height: float, loadout: Dictionary, index: int
 	var look := rival_look if facing_left else {}
 	var pose := _rest_pose(loadout, look)
 	var rest_hand := _rest_hand(loadout, look)
+	# Draw the elbows in and turn the blades upright at close range.
+	if full_arena and not loadout.get("weapon", "").is_empty():
+		var close := 1.0 - smoothstep(.56, .74, gap / height)
+		var ready := Vector3(748, 601, -.84 if _swing_style(loadout) in ["mace", "hammer"] else -.56)
+		rest_hand = rest_hand.lerp(ready, close)
+		pose.weapon_arm = Rig.aim_weapon_arm(Vector2(rest_hand.x, rest_hand.y), rest_hand.z)
 	var grip_angle := _weapon_rotation(loadout)
 	var root_tilt := 0.0
 	var pulse := sin(phase * PI)
@@ -956,19 +1104,21 @@ func _draw_fighter(feet: Vector2, height: float, loadout: Dictionary, index: int
 				if finisher == "decapitation":
 					hit_arm = Vector3(889, 447, .22)
 					follow_arm = Vector3(864, 604, .96)
+				elif gap > height * .6:
+					# A lunge with a long weapon still has to reach across its final space.
+					feet.x += direction * height * .19 * plant
+					pose.rear_leg = pose.rear_leg.lerp(Rig.walk_leg(0, Vector2(-155, -65), .08), plant)
 				pose.weapon_arm = _swing_arm(ready_arm, hit_arm, follow_arm, swing_arc,
 					smoothstep(.03, .32, approach), release, recovery, rest_hand, grip_angle)
 				pose.off_arm += Vector3(-.20, -.32, .16) * coil + Vector3(.33, -.26, .19) * plant
 			"attack", "quick", "power":
-				var mace := int(_item(loadout.get("weapon", "")).get("art", 0)) == 1
-				var motion := _close_strike(pose, action, approach, recovery, gap / height, mace, rest_hand, grip_angle)
+				var motion := _close_strike(pose, action, approach, recovery, gap / height, loadout, rest_hand, grip_angle)
 				feet += Vector2(motion.x * direction, motion.y) * height
 			"advance", "retreat":
 				var forward := action == "advance"
-				var root_progress := smoothstep(.04, .90, phase)
-				var spaces := absf(positions[index] - previous_positions[index])
-				var step_size := minf(spaces * SPACE_PER_FIGHTER_HEIGHT * 1536.0, MAX_WALK_STEP)
-				feet.y += height * _walk_step(pose, phase, root_progress, step_size, forward)
+				var cycle := fposmod(phase * _step_count(index), 1.0)
+				var root_progress := smoothstep(.04, .90, cycle)
+				feet.y += height * _walk_step(pose, cycle, root_progress, MAX_WALK_STEP, forward)
 			"jump", "jump_back":
 				var launch := smoothstep(.0, .14, approach) * (1.0 - smoothstep(.16, .29, approach))
 				var flight := clampf((approach - .17) / .83, 0.0, 1.0)
@@ -993,8 +1143,8 @@ func _draw_fighter(feet: Vector2, height: float, loadout: Dictionary, index: int
 				var release := smoothstep(.44, 1.0, approach) * (1.0 - recovery)
 				pose.spine += .17 * release
 				pose.head -= .08 * release
-				if utility.is_empty() and _casting_art(actor) == FIREBALL_ART:
-					_fireball_arm(pose, loadout, phase)
+				if utility.is_empty():
+					_cast_arm(pose, loadout, _casting_art(actor), minf(1, elapsed * SPELL_CONTACT / impact_time))
 				else:
 					pose.weapon_arm += Vector3(-.57, -.41, .47) * release + Vector3(.31, -.70, -.28) * (pulse - release)
 				pose.off_arm += Vector3(-.33, -.42, .25) * pulse
@@ -1114,8 +1264,10 @@ func _victory_pose(pose: Rig.Pose, rest_hand: Vector3, grip_angle: float) -> voi
 	pose.spine += -.055 * raise_weapon
 	pose.head -= (.14 + .07 * cheer) * raise_weapon
 
-func _close_strike(pose: Rig.Pose, action: String, approach: float, recovery: float, gap: float, mace: bool,
+func _close_strike(pose: Rig.Pose, action: String, approach: float, recovery: float, gap: float, gear: Dictionary,
 		rest_hand: Vector3, grip_angle: float) -> Vector2:
+	var style := _swing_style(gear)
+	var mace := style in ["mace", "hammer"]
 	var ready_arm := Vector3(752, 516, -1.31)
 	var hit_arm := Vector3(891, 568, .94)
 	var follow_arm := Vector3(825, 672, 1.48)
@@ -1137,6 +1289,29 @@ func _close_strike(pose: Rig.Pose, action: String, approach: float, recovery: fl
 			follow_arm = Vector3(827, 700, 1.59)
 			swing_arc = Vector3(105, -37, 0)
 			guard_windup = Vector3(.39, -.59, .18)
+	match style:
+		"dagger":
+			ready_arm = Vector3(743, 609, .56)
+			follow_arm = Vector3(907, 564, .74)
+			swing_arc = Vector3(4, -8, 0)
+			weight *= .66
+		"short":
+			swing_arc *= .65
+		"long":
+			swing_arc += Vector3(32, -28, 0)
+			guard_windup.x -= .16
+		"sabre":
+			ready_arm.y -= 62
+			swing_arc += Vector3(47, -43, -.33)
+			follow_arm = Vector3(798, 692, 1.58)
+		"mace":
+			ready_arm.y -= 54
+			weight *= 1.09
+		"hammer":
+			ready_arm = Vector3(751, 294 if action != "quick" else 410, -.85)
+			swing_arc = Vector3(112, -60, -.22)
+			follow_arm = Vector3(785, 715, 1.55)
+			weight *= 1.22
 	if finisher == "decapitation":
 		hit_arm = Vector3(895, 447, .27)
 	elif finisher == "arm":
@@ -1148,13 +1323,27 @@ func _close_strike(pose: Rig.Pose, action: String, approach: float, recovery: fl
 	var turn := smoothstep(release_start - .13, release_start + .09, approach)
 	var backswing := windup * (1.0 - turn)
 	var drive := turn * (1.0 - smoothstep(.16, .85, recovery))
-	var reach := clampf(gap - SPACE_PER_FIGHTER_HEIGHT, 0.0, .32)
-	var stride := reach * drive * (.75 if event.miss else 1.0)
-	var shift := stride + (.045 * drive - .065 * backswing) * weight
+	var reach := clampf(gap - (.47 if style == "dagger" else .55), 0.0, .245)
+	var stride := reach * drive * (.75 if event.get("miss", false) else 1.0)
+	var shift := stride + (.016 * drive - .054 * backswing) * weight
 	var sink := (.048 * backswing + .034 * drive) * weight
 	pose.spine += (.10 * drive - .10 * backswing) * weight
 	pose.neck += (.07 * backswing - .06 * drive) * weight
 	pose.head += (.15 * backswing - .11 * drive) * weight
+	if finisher.is_empty() and not _item(gear.get("weapon", "")).is_empty():
+		# Aim in the painted wrist's coordinate system. A curved blade's
+		# striking edge need not point in the same direction as its handle.
+		var sprite := _player_weapon(_item(gear.weapon))
+		var angle := .09 if style == "sabre" else (-.06 if style == "dagger" else .03)
+		hit_arm.z = angle - pose.spine - (sprite.tip - sprite.grip).angle()
+		hit_arm.x = 858 if gap < .6 else 904
+		hit_arm.y = 514 - sink * 1536 - (weight - 1.0) * 35
+		if event.get("blocked", false):
+			hit_arm.y -= 78
+			hit_arm.x -= 35
+		elif event.get("miss", false):
+			hit_arm.y -= 122
+			follow_arm.y += 36
 	pose.weapon_arm = _swing_arm(ready_arm, hit_arm, follow_arm, swing_arc, windup, release, recovery, rest_hand, grip_angle)
 	pose.off_arm += guard_windup * backswing + Vector3(.39, -.35, .26) * drive
 	# Hold the boots on the floor as the torso loads backwards and drives forward.
@@ -1185,8 +1374,8 @@ func _walk_step(pose: Rig.Pose, phase: float, root_progress: float, step_size: f
 	var crouch := 51.0 * pulse
 	var first := Vector2(step_size * direction * (first_step - root_progress), -crouch - 107.0 * first_lift)
 	var second := Vector2(step_size * direction * (follow_step - root_progress), -crouch - 92.0 * follow_lift)
-	var first_pitch := 0.0 if pose.rigid_feet else -.16 * first_lift
-	var follow_pitch := 0.0 if pose.rigid_feet else .12 * follow_lift
+	var first_pitch := -.14 * first_lift
+	var follow_pitch := .12 * follow_lift
 	pose.lead_leg = Rig.walk_leg(1, first if forward else second, first_pitch if forward else follow_pitch)
 	pose.rear_leg = Rig.walk_leg(0, second if forward else first, follow_pitch if forward else first_pitch)
 	var arm_swing := sin(phase * TAU) * direction
@@ -1197,10 +1386,18 @@ func _walk_step(pose: Rig.Pose, phase: float, root_progress: float, step_size: f
 	pose.off_arm += Vector3(-.32, -.19, .20) * arm_swing
 	return crouch / 1536.0
 
-func _fireball_arm(pose: Rig.Pose, gear: Dictionary, phase: float) -> void:
+func _cast_arm(pose: Rig.Pose, gear: Dictionary, art: int, phase: float) -> void:
+	var hand := Vector3(888, 526, -.28)
+	match art:
+		FALLING_EMBER_ART, SPOREFALL_ART, 5:
+			hand = Vector3(792, 321, -.48).lerp(Vector3(872, 585, .37), smoothstep(.35, .61, phase))
+		3:
+			hand = Vector3(846, 644, .27).lerp(Vector3(868, 421, -.44), smoothstep(.32, .60, phase))
+		RED_RUPTURE_ART:
+			hand = Vector3(751, 491, -.67).lerp(Vector3(915, 540, .28), smoothstep(.28, .50, phase))
 	# Hold the wrist through contact so the projectile leaves an extended hand.
 	var reach := smoothstep(.02, FIREBALL_RELEASE, phase) * (1.0 - smoothstep(.64, .95, phase))
-	var gesture := _rest_hand(gear).lerp(Vector3(888, 526, -.28), reach)
+	var gesture := _rest_hand(gear).lerp(hand, reach)
 	pose.weapon_arm = Rig.aim_weapon_arm(Vector2(gesture.x, gesture.y), gesture.z)
 
 func _brace(pose: Rig.Pose, amount: float, shielded: bool, grip_angle: float = 0.0) -> void:
@@ -1218,7 +1415,7 @@ func _brace(pose: Rig.Pose, amount: float, shielded: bool, grip_angle: float = 0
 
 func _hit_recoil(recovery: float) -> float:
 	if event.damage + event.armor_hit <= 0:
-		return 0.0
+		return .18 * sin(PI * recovery) if event.has("shield_absorbed") else 0.0
 	var weight := .30 if event.blocked else (.58 if event.damage <= 0 else 1.12)
 	if event.critical:
 		weight *= 1.22
@@ -1300,7 +1497,7 @@ func _guard_contact(defender: FighterPoints, height: float, direction: float) ->
 	var guard := defender.shield if defender.has_shield else defender.hand
 	return guard + Vector2(-direction * .085, -.015) * height
 
-func _draw_impact(feet: Array[Vector2], defender: FighterPoints, height: float, side: int, recovery: float,
+func _draw_impact(feet: Array[Vector2], attacker: FighterPoints, defender: FighterPoints, height: float, side: int, recovery: float,
 		contact_offset: float, view: Transform2D) -> void:
 	var symbol := ""
 	var at := feet[1 - side]
@@ -1317,6 +1514,8 @@ func _draw_impact(feet: Array[Vector2], defender: FighterPoints, height: float, 
 				struck = elbow_at_impact
 			if event.blocked:
 				struck = _guard_contact(defender, height, direction)
+			if weapon and finisher.is_empty() and attacker != null:
+				struck = Geometry2D.get_closest_point_to_segment(struck, attacker.hand, attacker.weapon_tip)
 			var inverse := view.affine_inverse()
 			impact_anchor = inverse * struck / Vector2(1.0, height)
 			wound_anchor = inverse * chest_at_impact / Vector2(1.0, height)
@@ -1621,6 +1820,9 @@ func _draw_flying_spell(hand: Vector2, target: Vector2, height: float, art: int,
 	var released_at := FIREBALL_RELEASE if fireball else .23
 	if fireball and phase < released_at:
 		var charge := smoothstep(.04, released_at, phase)
+		for spark in 8:
+			var ray := Vector2.from_angle(spark * TAU / 8.0 + charge * 3.8)
+			draw_circle(hand + ray * height * (.21 - .17 * charge), height * .01, Color(tint, charge), true, -1, true)
 		draw_circle(hand, height * (.025 + .043 * charge), Color(tint, charge * .28), true, -1, true)
 		draw_circle(hand, height * .025 * charge, Color(tint.lightened(.62), charge), true, -1, true)
 		return
@@ -1631,6 +1833,8 @@ func _draw_flying_spell(hand: Vector2, target: Vector2, height: float, art: int,
 	var opacity := smoothstep(released_at, released_at + .055, phase)
 	opacity *= 1.0 - smoothstep(SPELL_CONTACT, .73, phase)
 	if opacity > 0.0:
+		if art != SPOREFALL_ART:
+			MagicEffects.ember_trail(self, center, travel, height, flight, opacity)
 		var extent := Vector2(.78, .52) * height if fireball else Vector2(.90, .60) * height
 		if fireball:
 			extent *= lerpf(.22, 1.0, smoothstep(0.0, .60, flight))
@@ -1639,6 +1843,8 @@ func _draw_flying_spell(hand: Vector2, target: Vector2, height: float, art: int,
 		var sporefall := art == SPOREFALL_ART
 		var art_angle := 0.0 if fireball else (.72 if sporefall else .59)
 		var rotation := (Vector2(travel.x * direction, travel.y).angle() - art_angle) * direction
+		if fireball:
+			rotation += .09 * sin(flight * TAU * 2)
 		draw_set_transform(center, rotation, Vector2(direction, 1))
 		if sporefall:
 			extent = Vector2(.64, .61) * height
@@ -1651,18 +1857,21 @@ func _draw_flying_spell(hand: Vector2, target: Vector2, height: float, art: int,
 			var spread := (phase - SPELL_CONTACT) / (1.0 - SPELL_CONTACT)
 			for index in 15:
 				var ray := Vector2.from_angle(index * TAU / 15.0)
-				var drift := (ray * (.08 + .38 * spread) - Vector2(0, .15 * spread)) * height
+				var drift := (ray * (.08 + .38 * sqrt(spread)) + Vector2(.09 * sin(index + spread * 5), -.34) * spread) * height
 				draw_circle(contact + drift, height * (.012 + .002 * (index % 3)),
 					Color(tint.lightened(.22), (1.0 - spread) * .82), true, -1, true)
 		elif open_preview:
 			_draw_impact_burst(contact, height * (.16 if fireball else .24), tint, phase - SPELL_CONTACT, direction, not fireball)
 
-func _draw_spell(start: Vector2, target: Vector2, height: float, art: int, phase: float, direction: float, missed: bool = false) -> void:
+func _draw_spell(start: Vector2, target: Vector2, height: float, art: int, phase: float, direction: float,
+		floor_y: float, missed: bool = false) -> void:
 	art = clampi(art, 0, SPELL_COLORS.size() - 1)
 	if art == MURK_WAVE_ART:
 		MagicEffects.murk_wave(self, start, target, height, phase, SPELL_CONTACT, direction, missed)
 		return
 	if art in PROJECTILE_ART:
+		if art == FALLING_EMBER_ART:
+			MagicEffects.warning_ring(self, Vector2(target.x, floor_y), height, phase)
 		_draw_flying_spell(start, target, height, art, phase, direction, missed)
 		return
 	var tint: Color = SPELL_COLORS[art]
@@ -1684,6 +1893,13 @@ func _draw_spell(start: Vector2, target: Vector2, height: float, art: int, phase
 			aim = target - Vector2(0, extent.y * .48)
 			alpha = smoothstep(.50, SPELL_CONTACT, phase) * (1.0 - smoothstep(.65, .91, phase))
 		3:
+			for column in [-1, 1]:
+				var rise := smoothstep(.28 if column == -1 else .36, .62, phase)
+				var jet := extent * Vector2(.48, .78 * rise)
+				var base := target + Vector2(column * height * .21, 0)
+				if rise > 0:
+					draw_texture_rect_region(SPELLS, Rect2(base - jet * Vector2(.5, .95), jet),
+						_cell(SPELLS, 2, 2, art), Color(1, 1, 1, rise * fade * (.23 if missed else .66)))
 			extent.y *= lerpf(.26, 1.12, smoothstep(.40, .67, phase))
 			aim = target - Vector2(0, extent.y * .46)
 			alpha = fade * smoothstep(.39, SPELL_CONTACT, phase)
@@ -1717,8 +1933,9 @@ func _draw_advanced_spell(start: Vector2, target: Vector2, height: float, art: i
 				draw_colored_polygon(PackedVector2Array([point + ray * size_hint, point + wing,
 					point - ray * size_hint, point - wing]), hue)
 		5:
+			_draw_fighter_shadow(target, height * (.36 + .83 * flight), opacity)
 			var extent := height * Vector2(.88, .88)
-			var center := aim - Vector2(0, height * (1.48 * (1.0 - flight) - .42 * contact))
+			var center := aim - Vector2(0, height * (1.48 * (1.0 - flight * flight) - .42 * contact))
 			draw_texture_rect(POCKET_ANVIL, Rect2(center - extent * .5, extent), false, Color(1, 1, 1, opacity))
 			if phase >= SPELL_CONTACT and not missed:
 				_draw_dust(target, height, contact)
@@ -1764,7 +1981,7 @@ func _draw_advanced_spell(start: Vector2, target: Vector2, height: float, art: i
 			draw_texture_rect(texture, Rect2(-extent * .5, extent), false, Color(Color.WHITE, opacity))
 			draw_set_transform(Vector2.ZERO)
 			if phase >= SPELL_CONTACT and not missed:
-				MagicEffects.burst(self, aim, height * .95, contact, color)
+				MagicEffects.rupture(self, aim, height, contact)
 
 static func _cell(texture: Texture2D, columns: int, rows: int, index: int) -> Rect2:
 	var width := float(texture.get_width()) / columns

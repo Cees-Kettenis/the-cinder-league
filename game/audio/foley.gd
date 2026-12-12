@@ -93,6 +93,7 @@ var _crowd: AudioStreamPlayer
 var _town: AudioStreamPlayer
 var _ambience_requested: AudioStreamPlayer
 var _ambience_fade: Tween
+var _cheer: Tween
 var _cue_random := RandomNumberGenerator.new()
 
 func _ready() -> void:
@@ -115,12 +116,32 @@ func stop() -> void:
 	_effects.stop()
 	_contact.stop()
 	_surface.stop()
+	if _cheer != null:
+		_cheer.kill()
 	if _ambience_fade != null:
 		_ambience_fade.kill()
 	_ambience_requested = null
 	for player: AudioStreamPlayer in [_crowd, _town]:
 		player.stop()
 		player.volume_linear = 0.0
+
+func footstep(armored: bool) -> void:
+	_play_on(_contact, CLIPS.step if armored else CLIPS.step_scuff,
+		_cue_random.randf_range(.88, .99) if armored else _cue_random.randf_range(1.0, 1.12))
+
+func _crowd_reaction(event: Dictionary) -> void:
+	if not enabled or _ambience_requested != _crowd or not event.has("health"):
+		return
+	var hp := int(event.health[1 - int(event.side)])
+	var win: bool = hp <= 0 or event.has("yielded") or event.get("first_blood", false)
+	if not win and not event.critical and not (hp <= 8 and event.damage > 0):
+		return
+	if _cheer != null:
+		_cheer.kill()
+	_cheer = create_tween()
+	_cheer.tween_property(_crowd, "volume_db", -7.0 if win else -10.5, .15)
+	_cheer.tween_interval(.52 if win else .18)
+	_cheer.tween_property(_crowd, "volume_db", -16.0, .8)
 
 func set_ambience(in_bout: bool, in_town: bool, town_fade_in: float = .42) -> void:
 	var wanted: AudioStreamPlayer
@@ -135,6 +156,8 @@ func set_ambience(in_bout: bool, in_town: bool, town_fade_in: float = .42) -> vo
 	if _ambience_requested == _town and _effects.stream in [CLIPS.armory_window, CLIPS.armor_landing]:
 		_effects.stop()
 	_ambience_requested = wanted
+	if _cheer != null:
+		_cheer.kill()
 	if _ambience_fade != null:
 		_ambience_fade.kill()
 	_ambience_fade = create_tween().set_parallel()
@@ -193,11 +216,9 @@ func swing(action: String, weapon_art: int) -> void:
 	_play_on(_effects, CLIPS.blunt_swing if weapon_art == 1 else CLIPS.swing, pitch)
 
 func impact(event: Dictionary, weapon_art: int, spell_id: String) -> void:
+	_crowd_reaction(event)
 	var hit_pitch := _cue_random.randf_range(.94, 1.06)
 	match event.action:
-		"advance", "retreat":
-			_play_on(_contact, CLIPS.step if _cue_random.randi_range(0, 1) == 0 else CLIPS.step_scuff, hit_pitch)
-			return
 		"jump", "jump_back":
 			_play_on(_contact, CLIPS.land, hit_pitch)
 			return

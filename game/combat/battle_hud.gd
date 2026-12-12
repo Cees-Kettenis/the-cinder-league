@@ -347,7 +347,10 @@ func _describe_action(bout: RefCounted, action: String, title: String, button: A
 		if reason in ["Out of weapon reach", "Out of spell range"]:
 			if button.summary != null:
 				button.summary.text = "Out of reach"
-			return "%s\n%s away · %s" % [reason, _spaces(bout.distance()), cost]
+			var reach := int(player.weapon.reach)
+			if Duel.is_spell_action(action):
+				reach = int(Duel.spell_for_action(player, action).reach)
+			return "%s · %s\n%s away · %s" % [reason, _spaces(reach), _spaces(bout.distance()), cost]
 		var damage := maxi(1, roundi(bout.action_damage(action, player, bout.fighters[1 - local_side])))
 		var accuracy := roundi(100.0 * bout.chance(action))
 		if button.summary != null:
@@ -463,7 +466,7 @@ func _update_action_preview() -> void:
 
 ## Anchor the controls to the fighter in screen coordinates so they follow arena camera movement.
 func place_actions(feet: Vector2, fighter_height: float, rival_x: float) -> void:
-	var top := maxf(170, feet.y - fighter_height - STRIKE_SIZE.y * .5 - 9)
+	var top := maxf(186, feet.y - fighter_height * 1.06 - STRIKE_SIZE.y * .5 - 9)
 	var strike_step := STRIKE_SIZE.x + BUTTON_GAP
 	if split_attacks:
 		var strike_margin := strike_step + STRIKE_SIZE.x * .5 + 15
