@@ -505,13 +505,16 @@ func _check_arena_view(data: RefCounted) -> void:
 	stage.left_loadout = {"weapon": "fenblade"}
 	stage.right_loadout = {"weapon": "rampart_blade"}
 	var stance := stage._stance_space()
+	var tips := 0.0
+	for gear in [stage.left_loadout, stage.right_loadout]:
+		tips += _weapon_tip(stage, gear, stage._rest_pose(gear)).x
 	var left_pit := Vector2(-Stage.PIT_SPACE, 0)
 	var right_pit := Vector2(edge + stance + Stage.PIT_SPACE, 0)
 	for viewport in [Vector2(1200, 800), Vector2(1920, 800)]:
 		stage.size = viewport
 		stage.positions = [14, 15]
 		var adjacent := stage.fighter_feet(1).x - stage.fighter_feet(0).x
-		_check(adjacent > .9 * stage.fighter_height() and stage.positions == [14, 15],
+		_check(adjacent > (tips + .04) * stage.fighter_height() and stage.positions == [14, 15],
 			"Adjacent fighters should have room for their resting blades without moving either combat mark")
 		var planted := stage.fighter_feet(0)
 		stage.positions = [14, 16]
@@ -583,32 +586,39 @@ func _check_battle_footwork() -> void:
 			_check(planted.distance_to(mark) < .002, "The supporting boot should stay on its ground mark through a step")
 	stage.free()
 
+func _weapon_tip(stage: Stage, gear: Dictionary, pose: Rig.Pose) -> Vector2:
+	var art := stage._player_weapon(stage._item(gear.weapon))
+	var wrist := Rig.transforms(pose)[Rig.WEAPON_WRIST]
+	var hand := wrist.translated_local(Rig.local(Rig.GRIP)).rotated_local(stage._weapon_rotation(gear))
+	var tip: Vector2 = hand * ((art.tip - art.grip) * art.scale)
+	return tip / 1024.0
+
 func _check_two_space_strikes(data: RefCounted) -> void:
 	var stage := Stage.new()
 	stage.full_arena = true
 	stage.data = data
 	stage.size = Vector2(1200, 800)
 	stage.arena_width = int(data.rules.arena_size)
-	stage.positions = [14, 16]
-	stage.right_loadout = {"weapon": "rampart_blade"}
 	for weapon in data.items.values():
 		if weapon.kind != "weapon" or weapon.reach != 2:
 			continue
 		var gear := {"weapon": weapon.id}
 		stage.left_loadout = gear
-		var gap := (stage.fighter_feet(1).x - stage.fighter_feet(0).x) / stage.fighter_height()
-		var contact := stage._strike_contact(2, gear)
-		var art := stage._player_weapon(weapon)
-		var angle := stage._weapon_rotation(gear)
-		for action in ["quick", "attack", "power"]:
-			var pose := stage._rest_pose(gear)
-			var motion := stage._close_strike(pose, action, 1, 0, gear, stage._rest_hand(gear), angle, gap - contact)
-			var wrist := Rig.transforms(pose)[Rig.WEAPON_WRIST]
-			var hand := wrist.translated_local(Rig.local(Rig.GRIP)).rotated_local(angle)
-			var tip: Vector2 = hand * ((art.tip - art.grip) * art.scale)
-			var remaining := contact - motion.x
-			_check(gap - remaining < .56 and absf(tip.x / 1024.0 - remaining) < .075,
-				"%s %s should reach from a single approach step" % [weapon.id, action])
+		for opponent in ["rampart_blade", "bellringer"]:
+			stage.right_loadout = {"weapon": opponent}
+			for spaces in [1, 2]:
+				stage.positions = [14, 14 + spaces]
+				var gap := (stage.fighter_feet(1).x - stage.fighter_feet(0).x) / stage.fighter_height()
+				for action in ["quick", "attack", "power"]:
+					var step := stage._strike_travel(action, spaces, gear, gap)
+					var pose := stage._rest_pose(gear)
+					var motion := stage._close_strike(pose, action, 1, 0, gear,
+						stage._rest_hand(gear), stage._weapon_rotation(gear), step)
+					var travel := step + motion.x
+					var remaining := gap - travel - _weapon_tip(stage, gear, pose).x
+					_check(travel <= (.10 if spaces == 1 else .22) and absf(remaining) < .14,
+						"%s %s at %d vs %s should reach with a short step (travel %.3f, gap %.3f)" % [
+							weapon.id, action, spaces, opponent, travel, remaining])
 	stage.free()
 
 func _check_armor_sprites(data: RefCounted) -> void:

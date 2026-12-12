@@ -21,7 +21,7 @@ const PLAYER := {
 	"texture": "res://content/gear/weapons/court-mace/player.webp",
 	"grip": Vector2(169, 341),
 	"tip": Vector2(449, 37),
-	"scale": .62,
+	"scale": .90,
 }
 
 # The renderer aligns these two points to the same hand and strike contact as the player sprite.

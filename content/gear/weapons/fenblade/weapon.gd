@@ -5,7 +5,7 @@ const ITEM := {"id": "fenblade", "name": "Fenblade", "kind": "weapon", "level": 
 
 const PLAYER := {"texture": ASSETS + "player.webp",
 	"grip": Vector2(115, 393), "handle_top": Vector2(168, 334),
-	"tip": Vector2(508, 20), "scale": .65}
+	"tip": Vector2(508, 20), "scale": .72}
 const RIVAL := {"texture": ASSETS + "rival.webp",
 	"grip": Vector2(112, 395), "handle_top": Vector2(187, 322),
 	"tip": Vector2(495, 20)}

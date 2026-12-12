@@ -64,6 +64,7 @@ const MIN_GUARD_WIDTH := .39
 const PIT_SPACE := .525 / SPACE_PER_FIGHTER_HEIGHT
 const ARENA_MARGIN := .945 / SPACE_PER_FIGHTER_HEIGHT
 const CLOSE_CONTACT := .50
+const MAX_REACH_STEP := .19
 const PREVIEW_SPACE := .37
 const SHIELD_CENTER := Armor.SHIELD_CENTER
 
@@ -794,6 +795,9 @@ static func _grip_angle(weapon: Dictionary) -> float:
 static func _grip_axis(sprite: Dictionary) -> Vector2:
 	return sprite.get("handle_top", sprite.tip) - sprite.grip
 
+func _uses_high_guard(gear: Dictionary) -> bool:
+	return full_arena and _item(gear.get("weapon", "")).get("reach", 1) == 2
+
 func _rest_hand(gear: Dictionary, look: Dictionary = {}) -> Vector3:
 	var stance: Dictionary = look.get("stance", {})
 	if stance.has("weapon_hand"):
@@ -802,7 +806,14 @@ func _rest_hand(gear: Dictionary, look: Dictionary = {}) -> Vector3:
 	if weapon.is_empty():
 		var wrist: Vector2 = Rig.PIVOTS[Rig.WEAPON_WRIST]
 		return Vector3(wrist.x, wrist.y, 0.0)
-	return BLUNT_REST_HAND if int(weapon.art) == 1 else BLADE_REST_HAND
+	var blunt := int(weapon.art) == 1
+	var hand := BLUNT_REST_HAND if blunt else BLADE_REST_HAND
+	if _uses_high_guard(gear):
+		var turn := deg_to_rad(-31.0 if blunt else -14.0)
+		var elbow := Rig.PIVOTS[Rig.WEAPON_ELBOW]
+		var point := elbow + (Vector2(hand.x, hand.y) - elbow).rotated(turn)
+		return Vector3(point.x, point.y, hand.z + turn)
+	return hand
 
 func _rest_pose(gear: Dictionary, look: Dictionary = {}) -> Rig.Pose:
 	var pose := Rig.Pose.new()
@@ -1049,6 +1060,10 @@ func _rest_width(gear: Dictionary, look: Dictionary = {}) -> float:
 
 func _stance_space() -> float:
 	var adjacent := _rest_width(left_loadout) + _rest_width(right_loadout, rival_look)
+	# An upright weapon clears a low hammer head. Leave room between
+	# the grips without adding the hammer's entire horizontal reach.
+	if _uses_high_guard(left_loadout) or _uses_high_guard(right_loadout):
+		adjacent = minf(adjacent, .41 * (1.0 + _build_scale(rival_look)))
 	return adjacent / SPACE_PER_FIGHTER_HEIGHT - 1.0
 
 func _arena_mark(position_x: float, side: int) -> float:
@@ -1169,11 +1184,12 @@ func _draw_battle() -> void:
 		var contact := previous_positions if pushed else positions
 		var gear := left_loadout if side == 0 else right_loadout
 		var build := _build_scale(rival_look) if side == 1 else 1.0
-		var gap := height * _strike_contact(contact[1] - contact[0], gear) * build
-		var plant := _arena_mark(contact[1 - side], 1 - side) + (-gap if side == 0 else gap) / view.x.x
-		var start := _arena_mark(contact[side], side)
-		step_length = absf(plant - start) * SPACE_PER_FIGHTER_HEIGHT / build
-		feet_marks[side] += (plant - start) * _strike_step(action, approach, recovery)
+		var spaces: int = contact[1] - contact[0]
+		var distance := (_arena_mark(contact[1], 1) - _arena_mark(contact[0], 0)) * SPACE_PER_FIGHTER_HEIGHT
+		step_length = _strike_travel(action, spaces, gear, distance / build)
+		var direction := 1.0 if side == 0 else -1.0
+		var advance := step_length * _strike_step(action, approach, recovery)
+		feet_marks[side] += direction * advance * build / SPACE_PER_FIGHTER_HEIGHT
 	for index in 2 if show_rival else 1:
 		var distance := visible_positions[index]
 		var foot := view * Vector2(feet_marks[index], 0)
@@ -1482,18 +1498,19 @@ func _victory_pose(pose: Rig.Pose, rest_hand: Vector3, grip_angle: float) -> voi
 	pose.spine += -.055 * raise_weapon
 	pose.head -= (.14 + .07 * cheer) * raise_weapon
 
-# Stop the approach where the painted weapon meets the target. The legs
-# follow the approach while the arm keeps its authored swing.
-func _strike_contact(spaces: int, gear: Dictionary) -> float:
+# Distance and travel are in the attacking fighter's heights. A long
+# weapon reaches with an extended arm and at most one short step.
+func _strike_travel(action: String, spaces: int, gear: Dictionary, distance: float) -> float:
 	var weapon := _item(gear.get("weapon", ""))
 	if weapon.is_empty():
-		return CLOSE_CONTACT
+		return maxf(0.0, distance - CLOSE_CONTACT)
 	var sprite := _player_weapon(weapon)
 	var length: float = sprite.grip.distance_to(sprite.tip) * sprite.scale / 1024.0
-	# The fist extends about .27 heights. Meet the front of the chest,
-	# with a little more follow-through from the closer mark.
+	if action != "lunge" and _uses_high_guard(gear):
+		# The extended fist reaches .30 heights. Aim for the near side of the chest.
+		return clampf(distance - length - .39, 0.0, MAX_REACH_STEP)
 	var reach := .29 if spaces <= 1 else .31
-	return clampf(reach + length, CLOSE_CONTACT, .71)
+	return maxf(0.0, distance - clampf(reach + length, CLOSE_CONTACT, .71))
 
 func _strike_step(action: String, approach: float, recovery: float) -> float:
 	var advance := smoothstep(.45 if action == "lunge" else .12, .94, approach)
@@ -1572,7 +1589,7 @@ func _close_strike(pose: Rig.Pose, action: String, approach: float, recovery: fl
 		var sprite := _player_weapon(_item(gear.weapon))
 		var angle := .09 if style == "sabre" else (-.06 if style == "dagger" else .03)
 		hit_arm.z = angle - pose.spine - (sprite.tip - sprite.grip).angle()
-		hit_arm.x = 858
+		hit_arm.x = 918 if _uses_high_guard(gear) else 858
 		hit_arm.y = 514 - sink * 1536 - (weight - 1.0) * 35
 		if event.get("blocked", false):
 			hit_arm.y -= 78
