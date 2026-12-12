@@ -57,11 +57,14 @@ const BLUNT_REST_HAND := Vector3(799, 655, .10)
 const BLADE_GRIP_ANGLE := deg_to_rad(-72.0)
 const BLUNT_GRIP_ANGLE := deg_to_rad(-49.0)
 const SWING_TRACE_TIME := .10
-# Keep adjacent fighters 1.05 heights apart. Each additional step is a quarter of that.
-const STANCE_SPACE := 3.0
-const SPACE_PER_FIGHTER_HEIGHT := .2625
-const ARENA_MARGIN := 3.6
-const TWO_SPACE_CONTACT := .74
+# Express clearances in fighter heights so tuning the step doesn't move the pits
+# under the boots or crowd the fighters' hands at the closest distance.
+const ADJACENT_GAP := 1.05
+const SPACE_PER_FIGHTER_HEIGHT := ADJACENT_GAP / 8.0
+const STANCE_SPACE := ADJACENT_GAP / SPACE_PER_FIGHTER_HEIGHT - 1.0
+const PIT_SPACE := .525 / SPACE_PER_FIGHTER_HEIGHT
+const ARENA_MARGIN := .945 / SPACE_PER_FIGHTER_HEIGHT
+const CLOSE_CONTACT := .555
 const PREVIEW_SPACE := .37
 const SHIELD_CENTER := Armor.SHIELD_CENTER
 
@@ -415,7 +418,7 @@ func _draw_portrait() -> void:
 	if open_preview:
 		_draw_fighter_shadow(at, height)
 	if not event.is_empty():
-		_draw_fighter(at, height, left_loadout, 0, PREVIEW_SPACE * height, approach, recovery, phase, 0)
+		_draw_fighter(at, height, left_loadout, 0, approach, recovery, phase, 0)
 	else:
 		_avatar(at, height, left_loadout, false, skin, hair, _idle_pose(left_loadout, {}, idle_time))
 
@@ -1022,7 +1025,7 @@ func _arena_mark(position_x: float, side: int) -> float:
 		return position_x
 	# Leave room for a whole boot between the last legal mark and the pit.
 	var beyond_edge := position_x - clampf(position_x, 0.0, arena_width)
-	return position_x + STANCE_SPACE * side + beyond_edge
+	return position_x + STANCE_SPACE * side + beyond_edge * (PIT_SPACE - 1.0)
 
 func fighter_feet(index: int) -> Vector2:
 	return _battle_view(positions) * Vector2(_arena_mark(positions[index], index), 0)
@@ -1036,7 +1039,7 @@ func _battle_view(fighter_positions: Array) -> Transform2D:
 	# Hold the zoom through melee range. Pan near a pit without changing
 	# the size of a step, and fit both pits when the arena is fully visible.
 	var span := maxf(2.0 + STANCE_SPACE, right - left)
-	var margin := lerpf(3.3, ARENA_MARGIN, span / width)
+	var margin := lerpf(.86625 / SPACE_PER_FIGHTER_HEIGHT, ARENA_MARGIN, span / width)
 	var scale_x := minf(size.y * .387 * SPACE_PER_FIGHTER_HEIGHT, size.x / (span + 2.0 * margin))
 	var half_view := size.x / (2.0 * scale_x) if scale_x > 0 else 0.0
 	var center := width * .5
@@ -1120,13 +1123,13 @@ func _draw_battle() -> void:
 		var flooded: bool = venue.get("flooded_pits", false)
 		_draw_pit(view * Vector2(_arena_mark(-1, 0), 0), height, flooded)
 		_draw_pit(view * Vector2(_arena_mark(arena_width + 1, 1), 0), height, flooded)
-	var gap := (marks[1] - marks[0]) * view.x.x
 	var feet_marks := marks.duplicate()
 	if full_arena and animating and action in Duel.WEAPON_ACTIONS:
 		# The animation meets the defender after a lunge and before knockback.
 		# Keep contact in fighter proportions regardless of the camera scale.
 		var contact := previous_positions if pushed else positions
-		gap = height * (.555 if contact[1] - contact[0] == 1 else TWO_SPACE_CONTACT)
+		var gear := left_loadout if side == 0 else right_loadout
+		var gap := height * _strike_contact(contact[1] - contact[0], gear)
 		var plant := _arena_mark(contact[1 - side], 1 - side) + (-gap if side == 0 else gap) / view.x.x
 		feet_marks[side] = lerpf(feet_marks[side], plant, _strike_step(action, approach, recovery))
 	for index in 2 if show_rival else 1:
@@ -1166,7 +1169,7 @@ func _draw_battle() -> void:
 		draw_order = [side, 1 - side] if event.blocked else [1 - side, side]
 	for index in draw_order:
 		var loadout := left_loadout if index == 0 else right_loadout
-		points[index] = _draw_fighter(feet[index], height, loadout, index, gap, approach, recovery, phase, stagger)
+		points[index] = _draw_fighter(feet[index], height, loadout, index, approach, recovery, phase, stagger)
 	if animating and action in Duel.WEAPON_ACTIONS and approach >= float(STRIKE_RELEASE[action]) - .035:
 		_draw_swing_trace(points[side], view, height, action)
 	if action == "cast" and animating:
@@ -1220,7 +1223,7 @@ func _draw_battle() -> void:
 	for splash in damage_splashes:
 		splash.draw(self, feet, height, idle_time)
 
-func _draw_fighter(feet: Vector2, height: float, loadout: Dictionary, index: int, gap: float, approach: float, recovery: float,
+func _draw_fighter(feet: Vector2, height: float, loadout: Dictionary, index: int, approach: float, recovery: float,
 		phase: float, recoil: float) -> FighterPoints:
 	var actor := int(event.get("side", -1))
 	var action := str(event.get("action", ""))
@@ -1283,15 +1286,11 @@ func _draw_fighter(feet: Vector2, height: float, loadout: Dictionary, index: int
 				if finisher == "decapitation":
 					hit_arm = Vector3(889, 447, .22)
 					follow_arm = Vector3(864, 604, .96)
-				elif gap > height * .6:
-					# A lunge with a long weapon still has to reach across its final space.
-					feet.x += direction * height * (.19 if mace else .10) * plant
-					pose.rear_leg = pose.rear_leg.lerp(Rig.walk_leg(0, Vector2(-155, -65), .08), plant)
 				pose.weapon_arm = _swing_arm(ready_arm, hit_arm, follow_arm, swing_arc,
 					smoothstep(.03, .32, approach), release, recovery, rest_hand, grip_angle)
 				pose.off_arm += Vector3(-.20, -.32, .16) * coil + Vector3(.33, -.26, .19) * plant
 			"attack", "quick", "power":
-				var motion := _close_strike(pose, action, approach, recovery, gap / height, loadout, rest_hand, grip_angle)
+				var motion := _close_strike(pose, action, approach, recovery, loadout, rest_hand, grip_angle)
 				feet += Vector2(motion.x * direction, motion.y) * height
 			"advance", "retreat":
 				var forward := action == "advance"
@@ -1444,11 +1443,24 @@ func _victory_pose(pose: Rig.Pose, rest_hand: Vector3, grip_angle: float) -> voi
 	pose.spine += -.055 * raise_weapon
 	pose.head -= (.14 + .07 * cheer) * raise_weapon
 
+# Stop the approach where the painted weapon meets the target. The swing
+# itself uses the same arm and leg pose at both melee distances.
+func _strike_contact(spaces: int, gear: Dictionary) -> float:
+	if spaces <= 1:
+		return CLOSE_CONTACT
+	var weapon := _item(gear.get("weapon", ""))
+	if weapon.is_empty():
+		return CLOSE_CONTACT
+	var sprite := _player_weapon(weapon)
+	var length: float = sprite.grip.distance_to(sprite.tip) * sprite.scale / 1024.0
+	# In the contact pose the fist is about .27 heights ahead of the body.
+	return clampf(.27 + length, CLOSE_CONTACT, .68)
+
 func _strike_step(action: String, approach: float, recovery: float) -> float:
 	var advance := smoothstep(.55 if action == "lunge" else .04, .94, approach)
 	return advance * (1.0 - smoothstep(.12, .92, recovery))
 
-func _close_strike(pose: Rig.Pose, action: String, approach: float, recovery: float, gap: float, gear: Dictionary,
+func _close_strike(pose: Rig.Pose, action: String, approach: float, recovery: float, gear: Dictionary,
 		rest_hand: Vector3, grip_angle: float) -> Vector2:
 	var style := _swing_style(gear)
 	var mace := style in ["mace", "hammer"]
@@ -1507,13 +1519,9 @@ func _close_strike(pose: Rig.Pose, action: String, approach: float, recovery: fl
 	var turn := smoothstep(release_start - .13, release_start + .09, approach)
 	var backswing := windup * (1.0 - turn)
 	var drive := turn * (1.0 - smoothstep(.16, .85, recovery))
-	# Long blades already span most of the gap after the approach. Only
-	# shift the body for the reach still missing at the end of the swing.
-	var standing_reach := .47 if style == "dagger" else .55
-	if gap > .6 and style in ["long", "sabre"]:
-		standing_reach = .67
-	var reach := clampf(gap - standing_reach, 0.0, .245)
-	var stride := reach * drive * (.75 if event.get("miss", false) else 1.0)
+	var stride := 0.0
+	if full_arena:
+		stride = (.085 if style == "dagger" else .005) * drive * (.75 if event.get("miss", false) else 1.0)
 	var shift := stride + (.016 * drive - .054 * backswing) * weight
 	var sink := (.048 * backswing + .034 * drive) * weight
 	pose.spine += (.10 * drive - .10 * backswing) * weight
@@ -1525,7 +1533,7 @@ func _close_strike(pose: Rig.Pose, action: String, approach: float, recovery: fl
 		var sprite := _player_weapon(_item(gear.weapon))
 		var angle := .09 if style == "sabre" else (-.06 if style == "dagger" else .03)
 		hit_arm.z = angle - pose.spine - (sprite.tip - sprite.grip).angle()
-		hit_arm.x = 858 if gap < .6 else 904
+		hit_arm.x = 858
 		hit_arm.y = 514 - sink * 1536 - (weight - 1.0) * 35
 		if event.get("blocked", false):
 			hit_arm.y -= 78

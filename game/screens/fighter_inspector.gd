@@ -23,8 +23,7 @@ class Preview extends Stage:
 		var feet := size * .5 + Vector2(-.08 if subject == 0 else .08, .48) * height
 		_draw_fighter_shadow(feet, height)
 		if not walk:
-			var gap: float = height * SPACE_PER_FIGHTER_HEIGHT * (_arena_mark(positions[1], 1) - positions[0])
-			_draw_fighter(feet, height, gear, subject, gap, 0, 0, 0, 0)
+			_draw_fighter(feet, height, gear, subject, 0, 0, 0, 0)
 			return
 		var look := {} if subject == 0 else rival_look
 		var pose := _rest_pose(gear, look)
