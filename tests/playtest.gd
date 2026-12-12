@@ -512,6 +512,7 @@ func _check_opening_leaps(data: RefCounted) -> void:
 	for pair in [[slow, slow], [slow, fast], [fast, slow], [fast, fast]]:
 		var duel := Duel.new(data, pair[0], pair[1], 42)
 		var start := duel.positions.duplicate()
+		stage.opening_distance = duel.opening_distance
 		var first := 4 if pair[0] == fast else 3
 		var second := 4 if pair[1] == fast else 3
 		_check(duel.act("jump").valid and duel.distance() == second + 1 and duel.positions[0] == start[0] + first,
@@ -521,11 +522,31 @@ func _check_opening_leaps(data: RefCounted) -> void:
 		for viewport in [Vector2(1066, 800), Vector2(1200, 800), Vector2(1920, 1080), Vector2(1920, 800)]:
 			stage.size = viewport
 			stage.positions = start
-			var gap := (stage.fighter_feet(1).x - stage.fighter_feet(0).x) / stage.fighter_height()
+			var player := stage.fighter_feet(0)
+			var rival := stage.fighter_feet(1)
+			_check(is_equal_approx(player.x / viewport.x, .20) and is_equal_approx(rival.x / viewport.x, .80),
+				"The opening should frame both fighters at the same fractions of %s" % viewport)
+			stage.positions = [start[0] + first, start[1]]
+			var landing := stage.fighter_feet(0)
+			_check(stage.fighter_feet(1).is_equal_approx(rival) and landing.x > player.x,
+				"The first jump should close the gap without moving the rival")
 			stage.positions = duel.positions
-			var adjacent := (stage.fighter_feet(1).x - stage.fighter_feet(0).x) / stage.fighter_height()
-			_check(is_equal_approx(gap - adjacent, (first + second) * Stage.SPACE_PER_FIGHTER_HEIGHT),
-				"The opening should show two full leaps beyond the adjacent stance at %s" % viewport)
+			_check(stage.fighter_feet(0).is_equal_approx(landing) and stage.fighter_feet(1).x < rival.x,
+				"The second jump should reach the adjacent stance without shifting the first fighter")
+			var travel := rival.x - player.x - (stage.fighter_feet(1).x - stage.fighter_feet(0).x)
+			_check(is_equal_approx(landing.x - player.x, travel * first / (first + second)),
+				"The opening leaps should split the floor in proportion to their range")
+			stage.mirrored_arena = true
+			stage.positions = [stage.arena_width - start[1], stage.arena_width - start[0]]
+			_check(stage.fighter_feet(0).is_equal_approx(player) and stage.fighter_feet(1).is_equal_approx(rival),
+				"The other LAN seat should see the same opening framing")
+			stage.positions[1] -= first
+			_check(stage.fighter_feet(0).is_equal_approx(player) and is_equal_approx(stage.fighter_feet(1).x, viewport.x - landing.x),
+				"The other seat should see the same leap from the right")
+			stage.positions[0] += second
+			_check(is_equal_approx(stage.fighter_feet(1).x, viewport.x - landing.x),
+				"The other seat should also see the first fighter stay planted")
+			stage.mirrored_arena = false
 	stage.free()
 
 func _check_arena_view(data: RefCounted) -> void:
@@ -542,9 +563,11 @@ func _check_arena_view(data: RefCounted) -> void:
 	for gear in [stage.left_loadout, stage.right_loadout]:
 		tips += _weapon_tip(stage, gear, stage._rest_pose(gear)).x
 	var left_pit := Vector2(-Stage.PIT_SPACE, 0)
-	var right_pit := Vector2(edge + stance + Stage.PIT_SPACE, 0)
+	var right_pit := Vector2.ZERO
 	for viewport in [Vector2(1200, 800), Vector2(1920, 800)]:
 		stage.size = viewport
+		var end := stage._arena_mark(edge, 1)
+		right_pit.x = end + Stage.PIT_SPACE
 		stage.positions = [14, 15]
 		var adjacent := stage.fighter_feet(1).x - stage.fighter_feet(0).x
 		_check(adjacent > (tips + .04) * stage.fighter_height() and stage.positions == [14, 15],
@@ -560,8 +583,10 @@ func _check_arena_view(data: RefCounted) -> void:
 			var spaces := quarter * .25
 			stage.positions = [0.0, spaces]
 			var visible := stage.fighter_feet(1).x - stage.fighter_feet(0).x
-			_check(is_equal_approx(visible / stage.fighter_height(), (spaces + stance) * Stage.SPACE_PER_FIGHTER_HEIGHT),
-				"Each space should stay proportional to fighter height as the camera pulls back")
+			if spaces >= 4:
+				var outer := (spaces - 1) * stage._extra_stride()
+				_check(is_equal_approx(visible / stage.fighter_height(), (spaces + stance + outer) * Stage.SPACE_PER_FIGHTER_HEIGHT),
+					"Open ground should scale with the viewport")
 			stage.positions = [edge - spaces, edge]
 			_check(visible > last_gap and is_equal_approx(stage.fighter_feet(1).x - stage.fighter_feet(0).x, visible),
 				"A retreat should widen the gap consistently at either end of the arena")
@@ -579,7 +604,7 @@ func _check_arena_view(data: RefCounted) -> void:
 			"The camera should show the left pit when the fighters are near it")
 		stage.positions = [edge - 1, edge]
 		view = stage._battle_view(stage.positions)
-		_check(stage.fighter_feet(1).is_equal_approx(view * Vector2(edge + stance, 0))
+		_check(stage.fighter_feet(1).is_equal_approx(view * Vector2(end, 0))
 			and is_equal_approx(stage.fighter_feet(1).x - stage.fighter_feet(0).x, adjacent),
 			"The right pit should mirror the left pit spacing")
 		_check((view * left_pit).x < 0 and (view * right_pit).x < viewport.x,
@@ -593,7 +618,7 @@ func _check_arena_view(data: RefCounted) -> void:
 	stage.right_loadout = {"weapon": "gatebreaker"}
 	_check(stage.fighter_feet(1).x - stage.fighter_feet(0).x > stage.fighter_height(),
 		"Paired hammer heads should clear each other at rest")
-	right_pit.x = edge + stage._stance_space() + Stage.PIT_SPACE
+	right_pit.x = stage._arena_mark(edge, 1) + Stage.PIT_SPACE
 	for side in 2:
 		stage.positions = [-1, 1] if side == 0 else [edge - 1, edge + 1]
 		var pit := left_pit if side == 0 else right_pit
@@ -994,6 +1019,8 @@ func _check_presentation(data: RefCounted) -> void:
 	stage.data = data
 	_check_street_walk(stage, data)
 	stage.full_arena = true
+	stage.arena_width = int(data.rules.arena_size)
+	stage.size = Vector2(1422, 800)
 	stage.kind = "battle"
 	stage.positions = [12, 17]
 	stage.left_loadout = {"armor": {"shoes": "court_shoes"}, "weapon": "dagger"}
@@ -1001,8 +1028,10 @@ func _check_presentation(data: RefCounted) -> void:
 	stage.foot_planted.connect(func(armored: bool) -> void: steps.append(armored))
 	var change := {"action": "advance", "side": 0, "positions": [14, 17], "damage": 0, "armor_hit": 0, "critical": false}
 	stage.animate(change)
-	stage._process(1.0)
-	_check(steps == [true, true, true, true], "A two-space advance should sound four boot plants even on a long frame")
+	var plants := stage.walk_cycles * 2
+	stage._process(2.0)
+	_check(plants > 4 and steps.size() == plants and not steps.has(false),
+		"A long frame should sound each armored footfall once across the wider floor")
 	change.action = "attack"
 	stage.animate(change)
 	var dagger_time := stage.impact_time

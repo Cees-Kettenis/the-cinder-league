@@ -57,12 +57,14 @@ const BLUNT_REST_HAND := Vector3(799, 655, .10)
 const BLADE_GRIP_ANGLE := deg_to_rad(-72.0)
 const BLUNT_GRIP_ANGLE := deg_to_rad(-49.0)
 const SWING_TRACE_TIME := .10
+const OPENING_WIDTH := .60
 # Express clearances in fighter heights so tuning the step doesn't move the pits
 # under the boots or crowd the fighters' hands at the closest distance.
 const SPACE_PER_FIGHTER_HEIGHT := .16
 const MIN_GUARD_WIDTH := .39
 const PIT_SPACE := .525 / SPACE_PER_FIGHTER_HEIGHT
-const ARENA_MARGIN := .945 / SPACE_PER_FIGHTER_HEIGHT
+const EDGE_ROOM := .945
+const ARENA_MARGIN := EDGE_ROOM / SPACE_PER_FIGHTER_HEIGHT
 const CLOSE_CONTACT := .50
 const MAX_REACH_STEP := .19
 const PREVIEW_SPACE := .37
@@ -106,6 +108,9 @@ var arena := 0:
 var positions: Array = [3, 7]
 var previous_positions: Array = []
 var arena_width := 10
+var opening_distance := 7
+var mirrored_arena := false
+var walk_cycles := 1
 var event: Dictionary = {}
 var elapsed := 0.0
 var action_time := .54
@@ -244,15 +249,15 @@ func _process(delta: float) -> void:
 			elapsed = minf(elapsed + (delta - hold), action_time)
 			var swing_time := impact_time * float(STRIKE_RELEASE.get(event.action, .7))
 			if event.action in ["advance", "retreat"]:
-				var steps := _step_count(int(event.side))
+				var steps := walk_cycles
 				for step in steps:
 					for plant in [.49, .94]:
 						var cue: float = (step + plant) * action_time / steps
 						if previous_elapsed < cue and elapsed >= cue:
 							var kit := left_loadout if event.side == 0 else right_loadout
 							if ambience == Ambience.FULL:
-								var mark := lerpf(previous_positions[event.side], positions[event.side], (step + plant) / steps)
-								_scuffs.append(Vector2(_arena_mark(mark, event.side), -.018 if plant < .5 else .015))
+								var mark := _battle_marks(previous_positions).lerp(_battle_marks(positions), (step + plant) / steps)
+								_scuffs.append(Vector2(mark[event.side], -.018 if plant < .5 else .015))
 								if _scuffs.size() > 32:
 									_scuffs.pop_front()
 							foot_planted.emit(not str(kit.get("armor", {}).get("shoes", "")).is_empty())
@@ -326,7 +331,10 @@ func animate(change: Dictionary) -> void:
 				# Preserve the cast cue and leave time to settle after a long shove.
 				action_time = maxf(action_time, impact_time + _shove_time(1 - event.side) + .06)
 		"advance", "retreat":
-			action_time = .37 if _step_count(int(event.side)) == 1 else .55
+			# Wider screens may need several boot plants to cover one combat space.
+			var build := _build_scale(rival_look) if event.side == 1 else 1.0
+			walk_cycles = maxi(_step_count(event.side), ceili(_move_length() / (.195 * build)))
+			action_time = .37 if walk_cycles == 1 else .55 + .15 * (walk_cycles - 2)
 			impact_time = action_time * .49
 		"jump", "jump_back":
 			impact_time = .51
@@ -364,6 +372,11 @@ func animate(change: Dictionary) -> void:
 
 func _step_count(side: int) -> int:
 	return maxi(1, absi(int(positions[side]) - int(previous_positions[side])))
+
+func _move_length() -> float:
+	var start := _battle_marks(previous_positions)
+	var finish := _battle_marks(positions)
+	return absf(finish[event.side] - start[event.side]) * SPACE_PER_FIGHTER_HEIGHT
 
 func _shove_time(side: int) -> float:
 	if event.get("ring_out", false) or event.get("utility") == "pull":
@@ -1074,33 +1087,70 @@ func _stance_space() -> float:
 		adjacent = minf(adjacent, .41 * (1.0 + _build_scale(rival_look)))
 	return adjacent / SPACE_PER_FIGHTER_HEIGHT - 1.0
 
+func _close_height() -> float:
+	# Reserve both side margins even in a narrow window.
+	return minf(size.y * .387, size.x * (1.0 - OPENING_WIDTH) / (2.0 * EDGE_ROOM))
+
+func _extra_stride() -> float:
+	# Only open ground stretches. Base its scale on the opening distance
+	# so moving in or out does not change the length of each stride.
+	var height := _close_height()
+	if not full_arena or opening_distance <= 2 or height <= 0:
+		return 0.0
+	var target := size.x * OPENING_WIDTH / (height * SPACE_PER_FIGHTER_HEIGHT)
+	# Avoid oversized steps when replaying older bouts with short openings.
+	var reference := maxi(6, opening_distance)
+	return maxf(0.0, (target - _stance_space() - reference) / (reference - 1))
+
 func _arena_mark(position_x: float, side: int) -> float:
 	if not full_arena:
 		return position_x
-	# Leave room for a whole boot between the last legal mark and the pit.
-	var beyond_edge := position_x - clampf(position_x, 0.0, arena_width)
-	return position_x + (_stance_space() if side == 1 else 0.0) + beyond_edge * (PIT_SPACE - 1.0)
+	var floor_mark := clampf(position_x, 0.0, arena_width)
+	var outer := floor_mark - side
+	return floor_mark + (position_x - floor_mark) * PIT_SPACE + side * _stance_space() + outer * _extra_stride()
+
+func _battle_marks(pair: Array) -> Vector2:
+	var marks := Vector2(_arena_mark(pair[0], 0), _arena_mark(pair[1], 1))
+	var gap: float = pair[1] - pair[0]
+	if full_arena and gap > 1.0 and gap < 4.0:
+		# Keep the last step within striking reach. Ease back to the full
+		# stride by four spaces, keeping the outside boot fixed near a pit.
+		var left := clampf(pair[0], 0, arena_width)
+		var right := clampf(pair[1], 0, arena_width) - 1.0
+		var middle := (arena_width - 1.0) * .5
+		var shared := clampf(ceilf(middle) if mirrored_arena else floorf(middle), left, right)
+		var compression := minf(1.0, (4.0 - gap) * .5 / (gap - 1.0))
+		marks += Vector2(shared - left, shared - right) * compression * _extra_stride()
+	return marks
 
 func fighter_feet(index: int) -> Vector2:
-	return _battle_view(positions) * Vector2(_arena_mark(positions[index], index), 0)
+	var marks := _battle_marks(positions)
+	return _view_for_marks(marks) * Vector2(marks[index], 0)
 
 func _battle_view(fighter_positions: Array) -> Transform2D:
+	return _view_for_marks(_battle_marks(fighter_positions))
+
+func _view_for_marks(marks: Vector2) -> Transform2D:
 	if not full_arena:
 		return Transform2D(Vector2(size.x * .70 / arena_width, 0), Vector2.DOWN, size * Vector2(.15, .88))
-	var left := _arena_mark(fighter_positions[0], 0)
-	var right := _arena_mark(fighter_positions[1], 1)
+	var left := marks.x
+	var right := marks.y
 	var width := _arena_mark(arena_width, 1)
 	# Hold the zoom through melee range. Pan near a pit without changing
 	# the size of a step, and fit both pits when the arena is fully visible.
 	var span := maxf(2.0 + _stance_space(), right - left)
 	var margin := lerpf(.86625 / SPACE_PER_FIGHTER_HEIGHT, ARENA_MARGIN, span / width)
-	var scale_x := minf(size.y * .387 * SPACE_PER_FIGHTER_HEIGHT, size.x / (span + 2.0 * margin))
+	var scale_x := minf(_close_height() * SPACE_PER_FIGHTER_HEIGHT, size.x / (span + 2.0 * margin))
 	var half_view := size.x / (2.0 * scale_x) if scale_x > 0 else 0.0
 	var center := width * .5
 	if half_view < center + ARENA_MARGIN:
+		# Odd gaps start half a space off the middle of the grid. Mirror
+		# that offset for the second seat and keep the same focus as they move.
+		if (arena_width - opening_distance) % 2 != 0:
+			center += (.5 if mirrored_arena else -.5) * (1.0 + _extra_stride())
 		# Let a fighter take several steps without dragging a stationary rival
 		# across the floor. Follow again when the pair leaves the central area.
-		var slack := clampf(half_view - span * .5 - margin, 0, .45 / SPACE_PER_FIGHTER_HEIGHT)
+		var slack := maxf(0, half_view - span * .5 - margin)
 		var focus := (left + right) * .5
 		center = clampf(center, focus - slack, focus + slack)
 		center = clampf(center, half_view - ARENA_MARGIN, width + ARENA_MARGIN - half_view)
@@ -1126,25 +1176,25 @@ func _draw_battle() -> void:
 		# Keep horizontal speed constant during the ballistic part of the jump.
 		shift = _jump_progress(approach)
 	if action in ["advance", "retreat"] and animating:
-		var steps := _step_count(side)
+		var steps := walk_cycles
 		var cycle := phase * steps
 		shift = (floorf(cycle) + smoothstep(.04, .90, fposmod(cycle, 1.0))) / steps
 	if action == "lunge":
 		shift = _lunge_progress(approach)
 	var stagger := _hit_recoil(clampf((elapsed - impact_time) / .34, 0.0, 1.0)) if animating else 0.0
 	# Draw movement between the old and resolved positions. Knockback begins at contact.
-	var visible_positions: Array[float] = [float(positions[0]), float(positions[1])]
 	var pushed := false
+	var marks := _battle_marks(positions)
+	var visible_positions := Vector2(positions[0], positions[1])
 	if animating and previous_positions.size() == 2:
 		pushed = (action == "power" or utility in ["push", "pull"]) and positions[1 - side] != previous_positions[1 - side]
-		for index in 2:
-			var travel := shift
-			if pushed and index != side:
-				var push_progress := clampf((elapsed - impact_time) / _shove_time(index), 0.0, 1.0)
-				travel = 1.0 - pow(1.0 - push_progress, 2.0)
-			visible_positions[index] = lerpf(float(previous_positions[index]), visible_positions[index], travel)
-	var view := _battle_view(visible_positions)
-	var marks: Array[float] = [_arena_mark(visible_positions[0], 0), _arena_mark(visible_positions[1], 1)]
+		if pushed:
+			var push_progress := clampf((elapsed - impact_time) / _shove_time(1 - side), 0.0, 1.0)
+			shift = 1.0 - pow(1.0 - push_progress, 2.0)
+		# Interpolate the endpoints so crossing into reach never changes speed mid-leap.
+		marks = _battle_marks(previous_positions).lerp(marks, shift)
+		visible_positions = Vector2(previous_positions[0], previous_positions[1]).lerp(visible_positions, shift)
+	var view := _view_for_marks(marks)
 	var height := _fighter_height(view)
 	if height <= 0.0:
 		return
@@ -1183,7 +1233,7 @@ func _draw_battle() -> void:
 		var flooded: bool = venue.get("flooded_pits", false)
 		_draw_pit(view * Vector2(_arena_mark(-1, 0), 0), height, flooded)
 		_draw_pit(view * Vector2(_arena_mark(arena_width + 1, 1), 0), height, flooded)
-	var feet_marks := marks.duplicate()
+	var feet_marks := marks
 	var step_length := 0.0
 	if full_arena and animating and action in Duel.WEAPON_ACTIONS:
 		# The animation meets the defender after a lunge and before knockback.
@@ -1192,7 +1242,8 @@ func _draw_battle() -> void:
 		var gear := left_loadout if side == 0 else right_loadout
 		var build := _build_scale(rival_look) if side == 1 else 1.0
 		var spaces: int = contact[1] - contact[0]
-		var distance := (_arena_mark(contact[1], 1) - _arena_mark(contact[0], 0)) * SPACE_PER_FIGHTER_HEIGHT
+		var at_hit := _battle_marks(contact)
+		var distance := (at_hit.y - at_hit.x) * SPACE_PER_FIGHTER_HEIGHT
 		step_length = _strike_travel(action, spaces, gear, distance / build)
 		var direction := 1.0 if side == 0 else -1.0
 		var advance := step_length * _strike_step(action, approach, recovery)
@@ -1274,7 +1325,7 @@ func _draw_battle() -> void:
 			_splash(feet[1 - side], height * .47, (recovery - .55) / .45)
 		var contact_offset := 0.0
 		if pushed:
-			contact_offset = (_arena_mark(previous_positions[1 - side], 1 - side) - marks[1 - side]) * view.x.x
+			contact_offset = (_battle_marks(previous_positions)[1 - side] - marks[1 - side]) * view.x.x
 		_draw_impact(feet, points[side], points[1 - side], height, side, recovery, contact_offset, view)
 		if event.has("shield_absorbed") and points[1 - side] != null:
 			MagicEffects.ward_break(self, points[1 - side].shield, height, -1.0 if side == 0 else 1.0, recovery, crimson_wards[1 - side])
@@ -1337,7 +1388,7 @@ func _draw_fighter(feet: Vector2, height: float, loadout: Dictionary, index: int
 				feet += Vector2(direction * shift, sink) * height
 				pose.spine += -.16 * coil + .17 * plant
 				pose.head += .13 * coil - .15 * plant
-				var travel := _step_count(index) * SPACE_PER_FIGHTER_HEIGHT / _build_scale(look)
+				var travel := _move_length() / _build_scale(look) if full_arena else 0.0
 				_strike_legs(pose, action, approach, recovery, step_length, Vector2(shift, sink), 0.0, travel)
 				var ready_arm := Vector3(783, 369, -.81) if mace else Vector3(767, 568, .27)
 				var hit_arm := Vector3(885, 575, 1.02) if mace else Vector3(907, 570, .72)
@@ -1354,9 +1405,9 @@ func _draw_fighter(feet: Vector2, height: float, loadout: Dictionary, index: int
 				feet += Vector2(motion.x * direction, motion.y) * height
 			"advance", "retreat":
 				var forward := action == "advance"
-				var cycle := fposmod(phase * _step_count(index), 1.0)
+				var cycle := fposmod(phase * walk_cycles, 1.0)
 				var root_progress := smoothstep(.04, .90, cycle)
-				var stride := SPACE_PER_FIGHTER_HEIGHT * 1536.0 / _build_scale(look) if full_arena else MAX_WALK_STEP
+				var stride := _move_length() / walk_cycles * 1536.0 / _build_scale(look) if full_arena else MAX_WALK_STEP
 				feet.y += height * _walk_step(pose, cycle, root_progress, stride, forward)
 			"jump", "jump_back":
 				var launch := smoothstep(.0, .14, approach) * (1.0 - smoothstep(.16, .29, approach))

@@ -227,9 +227,10 @@ func _restart(time: float = 0.0) -> void:
 	var reach := int(data.items.get(attacker.get("weapon", ""), {}).get("reach", 1))
 	var gap := reach if spell.is_empty() else 3
 	var opening := action in ["opening", "fast_opening"]
+	var stamina := int(data.rules.stamina_per_extra_leap_space) if action == "fast_opening" else 0
+	stage.opening_distance = Duel.opening_gap(data.rules, data.distances, stamina, stamina)
 	if solo or opening:
-		var stamina := int(data.rules.stamina_per_extra_leap_space) if action == "fast_opening" else 0
-		gap = Duel.opening_gap(data.rules, data.distances, stamina, stamina)
+		gap = stage.opening_distance
 	elif action == "close_range":
 		gap = 1
 	var left := floori((stage.arena_width - gap) * .5)
