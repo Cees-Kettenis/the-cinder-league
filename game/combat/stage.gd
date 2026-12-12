@@ -840,24 +840,32 @@ func _avatar(feet: Vector2, height: float, gear: Dictionary, facing_left: bool, 
 	var pants := _armor_piece(armor, look, "pants")
 	var chest := _armor_piece(armor, look, "chest")
 	var shield := _armor_piece(armor, look, "shield")
+	var helmet := _armor_piece(armor, look, "helmet")
 	var armor_tint := _armor_tint(look, tint)
 	draw_set_transform_matrix(body)
 	var near_arm := Rig.draw_skin(self, bones, skin_index, hair_index, firm_weapon_arm, skin_part, tint,
-		not boots.is_empty(), not pants.is_empty(), _closed_helmet(armor, look), chest.get("sleeve_tint", Color.WHITE),
-		rig_pose.rigid_feet, cuffs, walking)
+		not boots.is_empty(), not pants.is_empty(), helmet.get("closed", false), chest.get("sleeve_tint", Color.WHITE),
+		rig_pose.rigid_feet, cuffs, walking, not chest.is_empty())
 	var clock := elapsed if kind == "town" else idle_time
-	if not _closed_helmet(armor, look) and skin_part == Rig.SkinPart.WHOLE:
-		var blink := fposmod(clock + 1.7 * skin_index + (.85 if facing_left else 0.0), 4.73)
-		if ambience != Ambience.OFF and blink > 4.59:
+	var blink := fposmod(clock + 1.7 * skin_index + (.85 if facing_left else 0.0), 4.73)
+	var closure := 0.0
+	if ambience != Ambience.OFF and blink > 4.59 and skin_part == Rig.SkinPart.WHOLE:
+		closure = sin((blink - 4.59) * PI / .14)
+		if not helmet.get("closed", false):
 			draw_set_transform_matrix(body * bones[Rig.HEAD])
 			var eye := Rig.local(Vector2(560, 144))
-			var closure := sin((blink - 4.59) * PI / .14)
 			draw_line(eye - Vector2(7, -1), eye + Vector2(7, -1), Color("#39231f") * tint, 6.5 * closure, true)
 	if not near_arm.is_valid():
 		Armor.draw_shield_arm(self, chest, body, bones, armor_tint)
 	# The pauldron covers the upper sleeve's opening as the arm swings.
 	Armor.draw_weapon_arm(self, chest, body, bones, armor_tint, skin_part, true)
-	_draw_armor(armor, look, body, bones, skin_part == Rig.SkinPart.BODY, armor_tint, rig_pose.rigid_feet, cuffs, walking)
+	draw_set_transform_matrix(body)
+	Armor.draw(self, pants, "pants", bones, armor_tint, rig_pose.rigid_feet, cuffs, walking)
+	Armor.draw(self, boots, "shoes", bones, armor_tint, rig_pose.rigid_feet, [], walking)
+	Armor.draw(self, chest, "chest", bones, armor_tint)
+	if skin_part != Rig.SkinPart.BODY:
+		draw_set_transform_matrix(body * bones[Rig.HEAD])
+		_draw_helmet(helmet, bones, armor_tint, skin_index, tint, closure)
 	if near_arm.is_valid():
 		draw_set_transform_matrix(body)
 		near_arm.call()
@@ -904,14 +912,16 @@ func _armor_tint(look: Dictionary, tint: Color) -> Color:
 	var palette := clampi(int(look.get("palette", 0)), 0, RIVAL_PALETTES.size() - 1)
 	return look.get("tint", RIVAL_PALETTES[palette]) * tint
 
-func _draw_armor(armor: Dictionary, look: Dictionary, body: Transform2D, bones: Array[Transform2D], headless: bool,
-		tint: Color, rigid_feet: bool, cuffs: Array, walking: bool) -> void:
-	for slot in ["pants", "shoes", "chest", "helmet"]:
-		if slot == "helmet" and headless:
-			continue
-		var piece := _armor_piece(armor, look, slot)
-		draw_set_transform_matrix(body if slot in ["pants", "shoes"] else body * bones[Armor.ANCHORS[slot]])
-		Armor.draw(self, piece, slot, bones, tint, rigid_feet, cuffs if slot == "pants" else [], walking)
+func _draw_helmet(helmet: Dictionary, bones: Array[Transform2D], armor_tint: Color,
+		skin_index: int, tint: Color, closure: float = 0.0) -> void:
+	if helmet.has("visor"):
+		# Back transparent apertures with the dark lining inside the helm.
+		var visor: Vector4 = helmet.visor
+		var center := Rig.local(Vector2(visor.x, visor.y))
+		draw_rect(Rect2(center - Vector2(27, 14), Vector2(54, 28)), Color("#140e0c") * tint)
+	Armor.draw(self, helmet, "helmet", bones, armor_tint)
+	if helmet.has("visor"):
+		Rig.draw_visor(self, helmet.visor, skin_index, tint, closure, helmet.get("barred", false))
 
 func _draw_shield(shield: Dictionary, body: Transform2D, bones: Array[Transform2D], tint: Color, ward: float, crimson: bool) -> void:
 	draw_set_transform_matrix(body * bones[Armor.shield_joint(shield)])
@@ -1798,7 +1808,7 @@ func _draw_finisher(feet: Vector2, height: float, loser: int, recovery: float, v
 			_closed_helmet(armor, look), chest.get("sleeve_tint", Color.WHITE))
 		_draw_cut(cut)
 		if severed_head:
-			Armor.draw(self, _armor_piece(armor, look, "helmet"), "helmet", bones, armor_tint)
+			_draw_helmet(_armor_piece(armor, look, "helmet"), bones, armor_tint, rival_skin if loser == 1 else skin, Color.WHITE)
 		else:
 			Armor.draw_weapon_arm(self, chest, piece, bones, armor_tint, Rig.SkinPart.ARM_ONLY)
 		draw_set_transform(Vector2.ZERO)

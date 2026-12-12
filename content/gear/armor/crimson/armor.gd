@@ -12,6 +12,7 @@ const ITEMS := [
 
 const PARTS := {
 	"chest": {
+		"wrist": Vector4(171, 757, 0.23, 1.2),
 		"texture": "res://content/gear/armor/crimson/chest.webp",
 		"sleeve_tint": Color(.22, .16, .16),
 		"offset": Vector2(-212.000, -291.333),
@@ -29,8 +30,10 @@ const PARTS := {
 		"offset": Vector2(-118, -203),
 		"size": Vector2(232, 269),
 		"closed": true,
+		"visor": Vector4(574, 122, 0.18, 17),
 	},
 	"pants": {
+		"waist": [8, 16, 25, 34, 42, 40, 36, 31, 14],
 		"texture": "res://content/gear/armor/crimson/pants.webp",
 		# Sections map armor pixel rows onto the leg pose so the armor bends with the fighter.
 		"mesh": [
@@ -69,6 +72,10 @@ const PARTS := {
 		"size": Vector2(263, 374),
 	},
 	"shoes": {
+		"openings": [
+			{"span": Vector2(76, 135), "lip": [18, 33, 42, 47, 47]},
+			{"span": Vector2(460, 601), "lip": [9, 16, 25, 25, 13]},
+		],
 		"texture": "res://content/gear/armor/crimson/shoes.webp",
 		# Fit the cuffs to the shins and shape the toes below the ankle.
 		"mesh": [

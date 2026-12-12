@@ -8,8 +8,10 @@ const RIVAL_ORDER := 8
 
 # These sprites use the same source dimensions and seams as the Crimson plate.
 const PARTS := {
-	"helmet": {"texture": ASSETS + "helmet.webp", "offset": BASE.helmet.offset, "size": BASE.helmet.size, "closed": true},
+	"helmet": {"texture": ASSETS + "helmet.webp", "offset": BASE.helmet.offset, "size": BASE.helmet.size, "closed": true,
+		"visor": Vector4(574, 122, 0.18, 17)},
 	"chest": {
+		"wrist": Vector4(171, 756, 0.23, 1.2),
 		"texture": ASSETS + "chest.webp",
 		"offset": BASE.chest.offset,
 		"size": BASE.chest.size,
@@ -20,7 +22,12 @@ const PARTS := {
 			{"joint": BASE.chest.weapon_arm[2].joint, "fit": BASE.chest.weapon_arm[2].fit, "texture": ASSETS + "gauntlet.webp"},
 		],
 	},
-	"pants": {"texture": ASSETS + "pants.webp", "mesh": BASE.pants.mesh},
-	"shoes": {"texture": ASSETS + "shoes.webp", "mesh": BASE.shoes.mesh},
+	"pants": {"texture": ASSETS + "pants.webp", "waist": BASE.pants.waist, "mesh": BASE.pants.mesh},
+	"shoes": {"texture": ASSETS + "shoes.webp", "mesh": BASE.shoes.mesh,
+		"openings": [
+			{"span": Vector2(76, 134), "lip": [20, 34, 44, 49, 45]},
+			{"span": Vector2(463, 600), "lip": [11, 16, 24, 27, 14]},
+		],
+	},
 	"shield": {"texture": ASSETS + "shield.webp", "size": BASE.shield.size},
 }

@@ -12,6 +12,7 @@ const ITEMS := [
 
 const PARTS := {
 	"chest": {
+		"wrist": Vector4(171, 758, 0.22, 1.2),
 		"texture": "res://content/gear/armor/bastion/chest.webp",
 		"sleeve_tint": Color(.22, .20, .17),
 		"offset": Vector2(-212.000, -291.333),
@@ -31,8 +32,10 @@ const PARTS := {
 		"offset": Vector2(-116.000, -194.000),
 		"size": Vector2(239.333, 243.333),
 		"closed": true,
+		"visor": Vector4(573, 121, 0.21, 18),
 	},
 	"pants": {
+		"waist": [10, 25, 31, 34, 35, 21, 33, 27, 11],
 		"texture": "res://content/gear/armor/bastion/pants.webp",
 		# Sections map armor pixel rows onto the leg pose so the armor bends with the fighter.
 		"mesh": [
@@ -71,6 +74,10 @@ const PARTS := {
 		"size": Vector2(263, 374),
 	},
 	"shoes": {
+		"openings": [
+			{"span": Vector2(29, 120), "lip": [14, 29, 34, 41, 36]},
+			{"span": Vector2(467, 583), "lip": [18, 27, 20, 28, 19]},
+		],
 		"texture": "res://content/gear/armor/bastion/shoes.webp",
 		"mesh": [
 			{"leg": 0, "rows": [

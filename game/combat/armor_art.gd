@@ -34,6 +34,8 @@ static func load_piece(definition: Dictionary) -> Dictionary:
 	# The catalog retains resource paths. Each loaded piece resolves its own texture references.
 	var piece := definition.duplicate(true)
 	piece.texture = load(piece.texture)
+	for part in piece.get("mesh", []):
+		_fit_opening(piece, part)
 	for arm in ["weapon_arm", "shield_arm"]:
 		for section in piece.get(arm, []):
 			section.texture = load(section.texture)
@@ -53,48 +55,95 @@ static func load_piece(definition: Dictionary) -> Dictionary:
 			var mirror := Transform2D(off.angle(), b).scaled_local(Vector2(off.length() / arm.length(), -1.0))
 			var fit: Transform2D = mirror * Transform2D(arm.angle(), a).affine_inverse() * section.fit
 			piece.shield_arm.append({"joint": other, "texture": section.texture, "fit": fit})
+	for section in piece.get("shield_arm", []):
+		if section.joint == Rig.OFF_ELBOW and piece.has("wrist"):
+			_fit_bracer(section, piece.wrist)
 	return piece
 
-## Sample the inside width of each boot once, in base fighter pixels.
-## This also works when a rival wears trousers and boots from different sets.
+# The off hand is bare. Cut away the inside of the mirrored bracer and
+# center the remaining lip over the wrist without moving the elbow.
+# Fit values are the lip center, slope and width multiplier in the rest pose.
+static func _fit_bracer(section: Dictionary, wrist: Vector4) -> void:
+	var size: Vector2 = section.texture.get_size()
+	var fit: Transform2D = section.fit
+	var elbow: Vector2 = Rig.PIVOTS[Rig.OFF_ELBOW]
+	var shear := (182 - elbow.x - wrist.w * (wrist.x - elbow.x)) / (wrist.y - elbow.y)
+	var adjust := Transform2D(Vector2(wrist.w, 0), Vector2(shear, 1), Vector2.ZERO)
+	adjust.origin = Rig.local(elbow) - adjust * Rig.local(elbow)
+	var bounds := PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)])
+	var front := PackedVector2Array([Rig.local(Vector2(0, 350)), Rig.local(Vector2(420, 350))])
+	for dx in [180, 36, 24, 12, 0, -12, -24, -36, -120]:
+		var y: float = wrist.y + wrist.z * dx + minf(8, dx * dx * .005)
+		front.append(Rig.local(Vector2(wrist.x + dx, y)))
+	var clipped := Geometry2D.intersect_polygons(bounds, fit.affine_inverse() * front)
+	if clipped.is_empty():
+		return
+	section.fit = adjust * fit
+	section.front = clipped[0]
+	section.uv = PackedVector2Array()
+	for point in section.front:
+		section.uv.append(point / size)
+
+# Belt and boot lip heights are sampled at equal intervals in the painted
+# texture. Start the mesh on the near rim, leaving the tucked layer visible.
+static func _fit_opening(piece: Dictionary, part: Dictionary) -> void:
+	var side: int = part.leg
+	var top: Array = part.rows[0]
+	var next: Array = part.rows[1]
+	var boot := piece.has("openings")
+	var span := Vector2.ZERO
+	var lip: Array
+	if boot:
+		var opening: Dictionary = piece.openings[side]
+		span = opening.span
+		lip = opening.lip
+	else:
+		var middle := int(piece.waist.size() / 2)
+		lip = piece.waist.slice(side * middle, (side + 1) * middle + 1)
+	# Include the material outside a boot opening, e.g. flared metal trim.
+	part.rim = []
+	var margin := 1 if boot else 0
+	for i in range(-margin, lip.size() + margin):
+		var y := maxf(top[0].z, lip[clampi(i, 0, lip.size() - 1)])
+		var depth := inverse_lerp(top[0].z, next[0].z, y)
+		var source: Vector3 = top[0].lerp(next[0], depth)
+		var rest: Vector3 = top[1].lerp(next[1], depth)
+		var across := clampf(float(i) / (lip.size() - 1), 0.0, 1.0)
+		if boot and i >= 0 and i < lip.size():
+			across = inverse_lerp(source.x, source.y, lerpf(span.x, span.y, across))
+		var point := Vector2(lerpf(rest.x, rest.y, across), rest.z)
+		var uv := Vector2(lerpf(source.x, source.y, across), source.z)
+		part.rim.append({"point": point, "uv": uv, "across": across})
+	# All poses share texture coordinates and topology.
+	var columns: int = part.rim.size()
+	part.uv = PackedVector2Array()
+	part.indices = PackedInt32Array()
+	var extent: Vector2 = piece.texture.get_size()
+	for row in part.rows.size():
+		var source: Vector3 = part.rows[row][0]
+		for column in columns:
+			var rim: Dictionary = part.rim[column]
+			var texel := Vector2(lerpf(source.x, source.y, rim.across), source.z)
+			part.uv.append((rim.uv if row == 0 else texel) / extent)
+			if row > 0 and column > 0:
+				_quad(part.indices, part.uv.size() - columns - 2, columns)
+
 static func boot_cuffs(boots: Dictionary) -> Array:
-	if boots.is_empty():
-		return []
-	if boots.has("cuffs"):
-		return boots.cuffs
-	var image: Image = boots.texture.get_image()
 	var cuffs := []
-	if image == null or (image.is_compressed() and image.decompress() != OK):
-		return cuffs
-	for part in boots.mesh:
-		for index in range(1, part.rows.size()):
-			var above: Array = part.rows[index - 1]
-			var below: Array = part.rows[index]
-			if below[1].z < 1350:
-				continue
-			var t := clampf(inverse_lerp(above[1].z, below[1].z, 1350), 0, 1)
-			var uv: Vector3 = above[0].lerp(below[0], t)
-			var rest: Vector3 = above[1].lerp(below[1], t)
-			var left := int(uv.x)
-			var right := mini(int(uv.y) - 1, image.get_width() - 1)
-			while left < right and image.get_pixel(left, int(uv.z)).a < .6:
-				left += 1
-			while right > left and image.get_pixel(right, int(uv.z)).a < .6:
-				right -= 1
-			if right <= left:
-				return []
-			var scale_x := (rest.y - rest.x) / (uv.y - uv.x)
-			var center := rest.x + ((left + right) * .5 - uv.x) * scale_x
-			cuffs.append(Vector2(center, maxf(42, (right - left) * scale_x - 14)))
-			break
-	boots.cuffs = cuffs
+	for part in boots.get("mesh", []):
+		var left: float = part.rim[1].point.x
+		var right: float = part.rim[-2].point.x
+		cuffs.append(Vector2((left + right) * .5, right - left))
 	return cuffs
 
 static func draw_shield_arm(canvas: CanvasItem, chest: Dictionary, body: Transform2D,
 		bones: Array[Transform2D], tint: Color) -> void:
 	for piece in chest.get("shield_arm", []):
 		canvas.draw_set_transform_matrix(body * bones[piece.joint] * piece.fit)
-		canvas.draw_texture(piece.texture, Vector2.ZERO, tint)
+		if piece.has("front"):
+			canvas.draw_polygon(piece.front, PackedColorArray([tint]), piece.uv, piece.texture)
+		else:
+			canvas.draw_texture(piece.texture, Vector2.ZERO, tint)
 
 static func draw_weapon_arm(canvas: CanvasItem, chest: Dictionary, body: Transform2D,
 		bones: Array[Transform2D], tint: Color, skin_part: Rig.SkinPart = Rig.SkinPart.WHOLE,
@@ -131,7 +180,10 @@ static func draw(canvas: CanvasItem, sprite: Dictionary, slot: String, bones: Ar
 			canvas.draw_texture_rect(texture, Rect2(shield_center(sprite) - size * .5, size), false, tint)
 			return
 		var origin: Vector2 = Rig.local(Rig.PIVOTS[ANCHORS[slot]]) + sprite.offset
-		canvas.draw_texture_rect(texture, Rect2(origin, size), false, tint)
+		if slot == "chest":
+			_draw_chest(canvas, texture, origin, size, bones, tint)
+		else:
+			canvas.draw_texture_rect(texture, Rect2(origin, size), false, tint)
 		return
 	var blend: float = sprite.get("knee_blend", 46.0)
 	if walking:
@@ -150,36 +202,95 @@ static func shield_center(sprite: Dictionary) -> Vector2:
 static func shield_joint(sprite: Dictionary) -> int:
 	return sprite.get("joint", Rig.OFF_WRIST)
 
-static func _draw_leg(canvas: CanvasItem, texture: Texture2D, part: Dictionary, bones: Array[Transform2D],
-		tint: Color, rigid_feet: bool, cuffs: Array, knee_blend: float, side: int) -> void:
+static func _draw_chest(canvas: CanvasItem, texture: Texture2D, origin: Vector2, size: Vector2,
+		bones: Array[Transform2D], tint: Color) -> void:
 	var vertices := PackedVector2Array()
 	var uv := PackedVector2Array()
 	var indices := PackedInt32Array()
-	var extent := texture.get_size()
+	# Keep the shoulders rigid. The lower rows return to the belt as the spine leans.
+	for row in 9:
+		var v := 0.0 if row == 0 else .5 + (row - 1) / 14.0
+		for edge in 2:
+			var coord := Vector2(edge, v)
+			vertices.append(Rig.bend_torso(origin + coord * size, bones))
+			uv.append(coord)
+		if row > 0:
+			_quad(indices, row * 2 - 2, 2)
+	_draw_mesh(canvas, texture, vertices, uv, indices, tint)
+
+static func _draw_leg(canvas: CanvasItem, texture: Texture2D, part: Dictionary, bones: Array[Transform2D],
+		tint: Color, rigid_feet: bool, cuffs: Array, knee_blend: float, side: int) -> void:
+	var vertices := leg_vertices(part, bones, rigid_feet, cuffs, knee_blend, side)
+	_draw_mesh(canvas, texture, vertices, part.uv, part.indices, tint)
+
+static func leg_vertices(part: Dictionary, bones: Array[Transform2D], rigid_feet: bool,
+		cuffs: Array, knee_blend: float, side: int) -> PackedVector2Array:
+	var vertices := PackedVector2Array()
 	var offset: Vector2 = Rig.ANKLES[side] - Rig.ANKLES[part.leg]
 	var joined_rows: int = part.get("joined_rows", 0)
-	for row_index in part.rows.size():
-		# Each row pairs two edges in the armor texture with two edges in the base fighter pose.
-		# A Vector3 stores the left and right X coordinates followed by their shared Y.
-		var source: Vector3 = part.rows[row_index][0]
-		var rest: Vector3 = part.rows[row_index][1]
-		for edge in 2:
-			var x: float = rest[edge]
-			if cuffs.size() == 2 and rest.z > 1270:
-				var cuff: Vector2 = cuffs[side]
-				x = lerpf(x, cuff.x + (edge - .5) * cuff.y, smoothstep(1270, 1345, rest.z))
-			var point := Rig.local(Vector2(x, rest.z) + offset)
-			# The inner edges of the waistband meet on the pelvis as the legs move apart.
-			var vertex := Rig.bend_armor(point, bones, side, rigid_feet, knee_blend)
-			if row_index < joined_rows and edge != side:
-				vertex = bones[Rig.PELVIS] * point
-			# Tuck the top of the belt under the moving chest plate.
-			if rest.z < 890:
-				vertex = (bones[Rig.SPINE] * point).lerp(vertex, smoothstep(775, 890, rest.z))
+	var blend := Rig.armor_knee_blend(bones, side, knee_blend)
+	for row in part.rows.size():
+		var rest: Vector3 = part.rows[row][1]
+		if cuffs.size() == 2 and rest.z > 1243:
+			# Narrow the hidden end as well, so it stays inside a fitted boot.
+			var cuff: Vector2 = cuffs[side]
+			var half_width := cuff.y * lerpf(.5, .24, smoothstep(1304, 1362, rest.z))
+			var tuck := smoothstep(1243, 1304, rest.z)
+			rest.x = lerpf(rest.x, cuff.x - half_width, tuck)
+			rest.y = lerpf(rest.y, cuff.x + half_width, tuck)
+		for rim in part.rim:
+			var across: float = rim.across
+			var pixel := Vector2(lerpf(rest.x, rest.y, across), rest.z)
+			if row == 0:
+				pixel = rim.point
+			var point := Rig.local(pixel + offset)
+			var vertex := Rig.bend_armor(point, bones, side, rigid_feet, blend)
+			if row < joined_rows:
+				# Keep the crotch seam shared while allowing the outer plates to swing.
+				var inner := across if side == 0 else 1.0 - across
+				vertex = vertex.lerp(bones[Rig.PELVIS] * point, inner)
 			vertices.append(vertex)
-			uv.append(Vector2(source[edge], source.z) / extent)
-		if row_index > 0:
-			var corner: int = row_index * 2
-			indices.append_array([corner - 2, corner - 1, corner, corner - 1, corner + 1, corner])
+	if joined_rows > 0:
+		_relax_folds(vertices, part)
+	return vertices
+
+# At extreme flexion (kneeling or crossing the legs), even blended rows
+# can fold over. Separate the corners of a compressed triangle along the
+# normals of their opposite edges, leaving the shared pelvis seam fixed.
+static func _relax_folds(vertices: PackedVector2Array, part: Dictionary) -> void:
+	var indices: PackedInt32Array = part.indices
+	var columns: int = part.rim.size()
+	var seam := columns - 1 if part.leg == 0 else 0
+	for pass_index in 5:
+		var changed := false
+		for i in range(0, indices.size(), 3):
+			var a := indices[i]
+			var b := indices[i + 1]
+			var c := indices[i + 2]
+			var area := (vertices[b] - vertices[a]).cross(vertices[c] - vertices[a])
+			if area >= 32:
+				continue
+			var da := (vertices[b] - vertices[c]).orthogonal()
+			var db := (vertices[c] - vertices[a]).orthogonal()
+			var dc := (vertices[a] - vertices[b]).orthogonal()
+			if a < columns * part.joined_rows and a % columns == seam:
+				da = Vector2.ZERO
+			if b < columns * part.joined_rows and b % columns == seam:
+				db = Vector2.ZERO
+			if c < columns * part.joined_rows and c % columns == seam:
+				dc = Vector2.ZERO
+			var step := (48 - area) / maxf(1, da.length_squared() + db.length_squared() + dc.length_squared())
+			vertices[a] += step * da
+			vertices[b] += step * db
+			vertices[c] += step * dc
+			changed = true
+		if not changed:
+			break
+
+static func _quad(indices: PackedInt32Array, i: int, stride: int) -> void:
+	indices.append_array([i, i + 1, i + stride, i + 1, i + stride + 1, i + stride])
+
+static func _draw_mesh(canvas: CanvasItem, texture: Texture2D, vertices: PackedVector2Array,
+		uv: PackedVector2Array, indices: PackedInt32Array, tint: Color) -> void:
 	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), indices, vertices,
 		PackedColorArray([tint]), uv, PackedInt32Array(), PackedFloat32Array(), texture.get_rid())

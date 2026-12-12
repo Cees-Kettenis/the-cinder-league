@@ -8,6 +8,7 @@ const ASSETS := "res://content/gear/armor/dawn-gate/"
 const PARTS := {
 	"helmet": BASE.helmet,
 	"chest": {
+		"wrist": Vector4(168, 751, 0.22, 1.15),
 		"texture": BASE.chest.texture,
 		"offset": BASE.chest.offset,
 		"size": BASE.chest.size,

@@ -12,6 +12,7 @@ const ITEMS := [
 
 const PARTS := {
 	"chest": {
+		"wrist": Vector4(171, 759, 0.22, 1.2),
 		"texture": "res://content/gear/armor/glassguard/chest.webp",
 		"sleeve_tint": Color(.29, .125, .85),
 		"offset": Vector2(-212.000, -291.333),
@@ -31,8 +32,10 @@ const PARTS := {
 		"offset": Vector2(-114.000, -170.000),
 		"size": Vector2(235.333, 219.333),
 		"closed": true,
+		"visor": Vector4(574, 146, 0.2, 16),
 	},
 	"pants": {
+		"waist": [10, 20, 27, 32, 36, 32, 24, 23, 13],
 		"texture": "res://content/gear/armor/glassguard/pants.webp",
 		# Sections map armor pixel rows onto the leg pose so the armor bends with the fighter.
 		"mesh": [
@@ -71,6 +74,10 @@ const PARTS := {
 		"size": Vector2(253, 374),
 	},
 	"shoes": {
+		"openings": [
+			{"span": Vector2(33, 119), "lip": [16, 30, 42, 53, 45]},
+			{"span": Vector2(466, 574), "lip": [14, 25, 12, 26, 14]},
+		],
 		"texture": "res://content/gear/armor/glassguard/shoes.webp",
 		"mesh": [
 			{"leg": 0, "rows": [

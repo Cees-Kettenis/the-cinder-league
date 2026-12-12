@@ -105,7 +105,8 @@ static var _skin_weights := PackedFloat32Array()
 static var _skin_textures: Dictionary = {}
 static var _ankle_vertices := PackedInt32Array()
 static var _starter_shoe_vertices := PackedInt32Array()
-static var _tunic_hem_vertices := PackedInt32Array()
+static var _waist_vertices := PackedInt32Array()
+static var _trouser_vertices := PackedInt32Array()
 static var _covered_head_vertices := PackedInt32Array()
 static var _sleeve_vertices := PackedInt32Array()
 
@@ -193,7 +194,7 @@ static func _solve_chain(upper: Vector2, lower: Vector2, target: Vector2, end_an
 static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, hair: int,
 		firm_weapon_arm: bool = false, part: SkinPart = SkinPart.WHOLE, tint: Color = Color.WHITE,
 		wearing_boots: bool = false, wearing_pants: bool = false, closed_helmet: bool = false,
-		sleeve_tint: Color = Color.WHITE, rigid_feet: bool = false, cuffs: Array = [], walking: bool = false) -> Callable:
+		sleeve_tint: Color = Color.WHITE, rigid_feet: bool = false, cuffs: Array = [], walking: bool = false, wearing_chest: bool = false) -> Callable:
 	if _points.is_empty():
 		_build_mesh()
 	var vertices := PackedVector2Array()
@@ -214,14 +215,20 @@ static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, 
 			vertices[index] = bones[int(binding.x)] * point
 		else:
 			vertices[index] = _deform(point, binding, bones)
+	if wearing_pants and wearing_chest:
+		# Draw in the flared sides of the shirt beneath the breastplate.
+		for index in _waist_vertices:
+			var pixel := (_points[index] - ORIGIN) / PIXEL_SCALE
+			pixel.x = lerpf(pixel.x, 484, .055 * smoothstep(660, 810, pixel.y))
+			vertices[index] = _deform(local(pixel), bindings[index], bones)
 	if wearing_boots and cuffs.size() == 2:
 		for index in _ankle_vertices:
 			var source := (_points[index] - ORIGIN) / PIXEL_SCALE
 			var side := int(source.x >= 485)
 			var cuff: Vector2 = cuffs[side]
-			var center := 197.0 if side == 0 else 677.0
+			var center := 207.0 if side == 0 else 670.0
 			var tucked := cuff.x + (source.x - center) * cuff.y / 110.0
-			source.x = lerpf(source.x, tucked, smoothstep(1284, 1344, source.y))
+			source.x = lerpf(source.x, tucked, smoothstep(1248, 1296, source.y))
 			vertices[index] = _deform(local(source), bindings[index], bones)
 	var indices := _street_indices if walking else _indices
 	match part:
@@ -243,7 +250,14 @@ static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, 
 		for index in _starter_shoe_vertices:
 			colors[index] = Color(colors[index], 0.0)
 	if wearing_pants:
-		for index in _tunic_hem_vertices:
+		if wearing_chest:
+			for index in _waist_vertices:
+				var y := (_points[index].y - ORIGIN.y) / PIXEL_SCALE
+				colors[index] = tint.darkened(.48 * smoothstep(630, 790, y))
+		if wearing_boots:
+			for index in _ankle_vertices:
+				colors[index] = Color(colors[index], 0.0)
+		for index in _trouser_vertices:
 			colors[index] = Color(colors[index], 0.0)
 	if closed_helmet:
 		for index in _covered_head_vertices:
@@ -272,10 +286,58 @@ static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, 
 				colors, _uv, PackedInt32Array(), PackedFloat32Array(), texture.get_rid())
 	return Callable()
 
-static func bend_armor(point: Vector2, bones: Array[Transform2D], side: int, rigid_feet: bool = false, knee_blend: float = 60.0) -> Vector2:
-	var source := (point - ORIGIN) / PIXEL_SCALE
-	var binding := _leg_binding(source, side, knee_blend)
-	return _deform(point, _rigid_foot_binding(source.y, binding) if rigid_feet else binding, bones)
+# A closed helm replaces the head. Sample just the painted eye and cheek
+# through its slit, in head space, with the same complexion as the body.
+# The visor stores center X/Y, slope and aperture height in base sprite pixels.
+static func draw_visor(canvas: CanvasItem, visor: Vector4, skin: int, tint: Color, blink: float, barred: bool) -> void:
+	var texture := _skin_texture(skin)
+	var vertices := PackedVector2Array()
+	var uv := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var center := Vector2(visor.x, visor.y)
+	var columns := [-10.0, -6.0, 0.0, 6.0, 9.0] if barred else [-30.0, -15.0, 0.0, 13.0, 26.0]
+	for x in columns:
+		var shade := 1.0 - smoothstep(6, 25, absf(x))
+		for level in [-.5, 0.0, .5]:
+			var delta := Vector2(x, x * visor.z + level * visor.w)
+			vertices.append(local(center + delta))
+			uv.append((Vector2(560, 144) + delta) / texture.get_size())
+			var light := .92 if level == 0 else (.08 if level < 0 else .38)
+			colors.append(Color(tint.darkened(1.0 - light * shade), tint.a * shade))
+		var i := vertices.size() - 6
+		if i >= 0:
+			indices.append_array([i, i + 3, i + 1, i + 1, i + 3, i + 4, i + 1, i + 4, i + 2, i + 2, i + 4, i + 5])
+	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), indices, vertices, colors,
+		uv, PackedInt32Array(), PackedFloat32Array(), texture.get_rid())
+	if blink > 0:
+		canvas.draw_line(local(center - Vector2(10, 1)), local(center + Vector2(10, 1)),
+			Color("#251713") * tint, 6.0 * blink, true)
+
+static func bend_torso(point: Vector2, bones: Array[Transform2D]) -> Vector2:
+	var y := (point.y - ORIGIN.y) / PIXEL_SCALE
+	return _deform(point, _torso_binding(y), bones)
+
+static func _torso_binding(y: float) -> Vector3:
+	return Vector3(SPINE, PELVIS, clampf(inverse_lerp(594, 808, y), 0, 1))
+
+static func armor_knee_blend(bones: Array[Transform2D], side: int, width: float) -> float:
+	# Spread a deep bend across enough fabric to keep the compressed side
+	# of a plate from folding over itself.
+	var hip := REAR_HIP if side == 0 else LEAD_HIP
+	var bend := absf(angle_difference(bones[hip].get_rotation(), bones[hip + 1].get_rotation()))
+	return maxf(width, minf(116, bend * 135.0))
+
+static func bend_armor(point: Vector2, bones: Array[Transform2D], side: int, rigid_feet: bool, knee_blend: float) -> Vector2:
+	var pixel := (point - ORIGIN) / PIXEL_SCALE
+	var hip := REAR_HIP if side == 0 else LEAD_HIP
+	if pixel.y < 1030:
+		return _deform(point, Vector3(PELVIS, hip, clampf(inverse_lerp(846, 1040, pixel.y), 0, 1)), bones)
+	if pixel.y < 1250:
+		var weight := clampf(.5 + (pixel.y - KNEES[side].y - 2) / (2 * knee_blend), 0, 1)
+		return _deform(point, Vector3(hip, hip + 1, weight), bones)
+	var binding := _leg_binding(pixel, side)
+	return _deform(point, _rigid_foot_binding(pixel.y, binding) if rigid_feet else binding, bones)
 
 static func _rigid_foot_binding(source_y: float, binding: Vector3) -> Vector3:
 	var ankle := int(binding.y)
@@ -308,14 +370,16 @@ static func _build_mesh() -> void:
 				var binding := _skin_binding(pixel, strip, edges)
 				if (strip == 2 and y >= 480 and y < ARM_END) or (strip == 0 and y >= 432 and y <= 744):
 					_sleeve_vertices.append(_points.size())
-				if y >= 1296 and y < BOOT_REPLACEMENT_LINE:
+				if y >= 1272 and y < BOOT_REPLACEMENT_LINE:
 					_ankle_vertices.append(_points.size())
 				if y >= BOOT_REPLACEMENT_LINE:
 					_starter_shoe_vertices.append(_points.size())
-				# The tunic flares sooner on the weapon side. Leave the off hand intact.
-				var hem_top := 792.0 if pixel.x >= 630.0 else 840.0
-				if y >= hem_top and y <= 960 and (strip != 0 or y > 912):
-					_tunic_hem_vertices.append(_points.size())
+				# The armor replaces the starter trousers. Keep the shirt under
+				# the belt, the free hand at its side, and the unarmored ankles.
+				if y >= 648 and y < 864 and (strip == 1 or (strip == 2 and y >= ARM_END)):
+					_waist_vertices.append(_points.size())
+				if y >= 864 and y <= 1296 and (strip != 0 or y > 912):
+					_trouser_vertices.append(_points.size())
 				_points.append(local(pixel))
 				_uv.append(pixel / extent)
 				var shade := .24 * smoothstep(912, 1060, y) if pixel.x >= 485 else 0.0
@@ -394,7 +458,7 @@ static func _skin_binding(point: Vector2, strip: int, edges: Array) -> Vector3:
 			return Vector3(WEAPON_SHOULDER, WEAPON_ELBOW, smoothstep(-12.0, 67.0, elbow_progress))
 		return Vector3(WEAPON_ELBOW, WEAPON_WRIST, smoothstep(762.0, 832.0, x))
 	if y < 827:
-		return Vector3(SPINE, PELVIS, smoothstep(638.0, 789.0, y))
+		return _torso_binding(y)
 	return _leg_binding(point, int(x >= 485.0))
 
 static func _leg_binding(point: Vector2, side: int, knee_blend: float = 60.0) -> Vector3:
