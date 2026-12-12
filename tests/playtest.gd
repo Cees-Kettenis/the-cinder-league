@@ -1068,6 +1068,13 @@ func _check_damage_splash(data: RefCounted) -> void:
 	stage._process(stage.impact_time * .5)
 	_check(hit.critical and stage.damage_splash.amount == 300 and hit.damage == 200 and hit.health[1] == 0
 		and bout.winner == 0, "A lethal critical should show the full 300 while removing only the remaining 200 HP")
+	_check(stage.damage_splash.bloodied, "A critical hit to health should draw the blood splat")
+	target.armor = 350
+	var protected := Duel.new(data, attacker, target, 42, 1, {"rules": rules})
+	stage.animate(protected.act("attack"))
+	stage._process(stage.impact_time)
+	_check(stage.damage_splash.amount == 300 and not stage.damage_splash.bloodied,
+		"A critical absorbed by armor should clear the previous splat and still show its damage")
 	stage.free()
 	target.armor = 30
 	target.magic_shield = 15
