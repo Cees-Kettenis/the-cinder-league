@@ -1,6 +1,7 @@
 extends RefCounted
 ## Loads gear sprites and maps their placement data onto FighterRig joints.
 
+const Data = preload("res://game/catalog/data.gd")
 const Rig = preload("res://game/combat/fighter_rig.gd")
 const Content = preload("res://game/catalog/content_catalog.gd")
 const ANCHORS := {
@@ -11,11 +12,20 @@ const ANCHORS := {
 	"shoes": Rig.PELVIS,
 }
 const LEGACY_SETS := ["leather", "studded", "mail"]
+const ICON_SETS := LEGACY_SETS + ["court", "glassguard", "bastion", "crimson", "briarplate"]
+const ICON_SIZE := 96
 const DEFAULT_PALM := Vector3(426, 284, -.035)
 # The bracer ends just inside the glove, in the cuff's local frame.
 const GLOVE_CUFF := Rig.PIVOTS[Rig.WEAPON_WRIST] + Vector2(-25, 36)
 const BRACER_END := GLOVE_CUFF + Vector2(30, -15)
 const SHIELD_CENTER := Rig.ORIGIN + Vector2(196, 658) * Rig.PIXEL_SCALE
+
+# Shared by the shop and tools/build_armor_icons.gd.
+static func icon_region(item: Dictionary) -> Rect2i:
+	var row := ICON_SETS.find(str(item.id).get_slice("_", 0))
+	if row < 0:
+		row = clampi(int(item.get("tier", 0)), 0, LEGACY_SETS.size() - 1)
+	return Rect2i(Vector2i(Data.SLOTS.find(item.slot), row) * ICON_SIZE, Vector2i.ONE * ICON_SIZE)
 
 static func equipped(item: Dictionary) -> Dictionary:
 	if item.is_empty():

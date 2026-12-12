@@ -6,6 +6,7 @@ const Campaign = preload("res://game/campaign/campaign.gd")
 const Duel = preload("res://game/combat/duel.gd")
 const Simulator = preload("res://game/simulation/simulator.gd")
 const Armor = preload("res://game/combat/armor_art.gd")
+const ARMOR_ICONS = preload("res://game/screens/shops/armor-icons.webp")
 const Stage = preload("res://game/combat/stage.gd")
 const Foley = preload("res://game/audio/foley.gd")
 const FightScreen = preload("res://game/combat/fight_screen.tscn")
@@ -1843,7 +1844,7 @@ func _enter_shop(kind: String) -> void:
 	if from_town and current_screen == "shop":
 		sound.play("shop_bell")
 
-func show_shop() -> void:
+func show_shop(keep_preview: bool = false) -> void:
 	if game.is_fallen():
 		show_menu()
 		return
@@ -1851,6 +1852,9 @@ func show_shop() -> void:
 		_allocate_level()
 		return
 	_check_stock()
+	# Keep the armory room and already fitted gear alive across slot changes.
+	if keep_preview:
+		shop_stage.get_parent().remove_child(shop_stage)
 	shop_view = _arena_palette()
 	_page("shop", "", shop_view)
 	var doors := _row(content, 6)
@@ -1884,11 +1888,14 @@ func show_shop() -> void:
 		_add_stock_row(item, columns)
 		if equipped_id.is_empty() and _equipped(item):
 			equipped_id = item.id
-	shop_stage = _stage(shop_view.preview, "avatar", 180)
-	shop_stage.open_preview = true
-	shop_stage.room = Stage.ShopAmbience.new(shop_type)
-	shop_stage.clip_contents = true
-	shop_stage.town_sound_requested.connect(sound.play)
+	if keep_preview:
+		shop_view.preview.add_child(shop_stage)
+	else:
+		shop_stage = _stage(shop_view.preview, "avatar", 180)
+		shop_stage.open_preview = true
+		shop_stage.room = Stage.ShopAmbience.new(shop_type)
+		shop_stage.clip_contents = true
+		shop_stage.town_sound_requested.connect(sound.play)
 	if shop_type == "weapon":
 		var swing := _button(shop_view.preview, "Preview swing", shop_stage.preview_swing)
 		shop_view.style_button(swing)
@@ -2391,7 +2398,7 @@ func _select_armor(part: String) -> void:
 		return
 	armor_slot = part
 	selected_item = ""
-	show_shop()
+	show_shop(true)
 
 func _spell_shop_category(item: Dictionary) -> String:
 	if item.kind == "potion":
@@ -2428,15 +2435,8 @@ func _item_icon(item: Dictionary) -> Texture2D:
 				atlas.atlas = Stage.SPELLS
 				atlas.region = Stage._cell(Stage.SPELLS, 2, 2, mini(3, int(item.art)))
 	else:
-		var sprite := Armor.equipped(item)
-		atlas.atlas = sprite.texture
-		atlas.region = Rect2(Vector2.ZERO, atlas.atlas.get_size())
-		if item.slot == "shoes":
-			# Show the side profile and skip the gap between the two boots.
-			var rows: Array = sprite.mesh[1].rows
-			var top: Vector3 = rows[0][0]
-			var bottom: Vector3 = rows.back()[0]
-			atlas.region = Rect2(top.x, top.z, top.y - top.x, bottom.z - top.z)
+		atlas.atlas = ARMOR_ICONS
+		atlas.region = Armor.icon_region(item)
 	atlas.filter_clip = true
 	return atlas
 

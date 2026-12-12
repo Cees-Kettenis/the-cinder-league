@@ -1949,6 +1949,14 @@ func _check_shop_requirements() -> void:
 	root.add_child(ui)
 	ui.sound.enabled = false
 	ui.game.create(0, "Gladiator", 0, 0, ui.data.stats_empty())
+	var regions := {}
+	for item in ui.data.items.values():
+		if item.kind != "armor":
+			continue
+		var icon: AtlasTexture = ui._item_icon(item)
+		_check(icon.atlas == ui.ARMOR_ICONS and Rect2(Vector2.ZERO, icon.atlas.get_size()).encloses(icon.region)
+			and not regions.has(icon.region), "Missing or duplicate armor thumbnail for " + item.id)
+		regions[icon.region] = true
 	var warden_price: int = ui.data.items.warden_sword.price
 	ui.game.state.gold = warden_price
 	for entry in [[5, 5], [5, 11], [8, 5], [8, 11]]:
