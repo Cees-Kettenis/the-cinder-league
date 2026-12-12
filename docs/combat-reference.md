@@ -4,7 +4,7 @@ See [How to play](how-to-play.md) for your first bout. The numbers below describ
 
 ## Distance and stamina
 
-New bouts start five spaces apart in a 30-space arena. Every move uses one turn. Each Stamina point increases your stamina pool and sleep recovery.
+New bouts start six spaces apart in a 30-space arena. Fireball and Push can reach immediately. A standard leap leaves three spaces between fighters. Every move uses one turn. Each Stamina point increases your stamina pool and sleep recovery.
 
 | Move | Stamina | Distance or effect |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ A damaging Taunt starts at 4 damage and adds 1.12 per Charisma point before armo
 | Crimson Reliquary | Red Rupture hits hard within three spaces | Holdfast absorbs up to 11 damage using the same rules as Magic Shield |
 | Hollowroot Vault | Sporefall drops a glowing seed on a target within six spaces | Murk Wave reaches five spaces, costs 5 stamina, and deals half of Sporefall's damage before resistance. It shoves the rival back and raises your guard until your next turn |
 
-Push and Murk Wave shove a standing rival by five spaces or the starting gap, whichever is greater, up to the arena edge. The shove and Murk Wave's guard still apply when the damage misses.
+Push and Murk Wave shove a standing rival by five spaces or the gap when cast, whichever is greater, up to the arena edge. The shove and Murk Wave's guard still apply when the damage misses.
 
 Each fight allows one potion in a separate pouch. Drinking takes a turn. A **Health Potion** restores 12 HP plus half your Vitality, rounded down. An **Armor Potion** repairs 30% of the armor you started with, rounded up. Both stop at the missing amount. The pouch refills for the next fight.
 

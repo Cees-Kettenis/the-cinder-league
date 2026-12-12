@@ -59,7 +59,7 @@ const BLUNT_GRIP_ANGLE := deg_to_rad(-49.0)
 const SWING_TRACE_TIME := .10
 # Express clearances in fighter heights so tuning the step doesn't move the pits
 # under the boots or crowd the fighters' hands at the closest distance.
-const SPACE_PER_FIGHTER_HEIGHT := .14
+const SPACE_PER_FIGHTER_HEIGHT := .16
 const MIN_GUARD_WIDTH := .39
 const PIT_SPACE := .525 / SPACE_PER_FIGHTER_HEIGHT
 const ARENA_MARGIN := .945 / SPACE_PER_FIGHTER_HEIGHT
@@ -322,6 +322,9 @@ func animate(change: Dictionary) -> void:
 				"enchant": action_time = .85
 				_: action_time = .88
 			impact_time = action_time * SPELL_CONTACT
+			if event.get("utility") == "push":
+				# Preserve the cast cue and leave time to settle after a long shove.
+				action_time = maxf(action_time, impact_time + _shove_time(1 - event.side) + .06)
 		"advance", "retreat":
 			action_time = .37 if _step_count(int(event.side)) == 1 else .55
 			impact_time = action_time * .49
@@ -361,6 +364,11 @@ func animate(change: Dictionary) -> void:
 
 func _step_count(side: int) -> int:
 	return maxi(1, absi(int(positions[side]) - int(previous_positions[side])))
+
+func _shove_time(side: int) -> float:
+	if event.get("ring_out", false) or event.get("utility") == "pull":
+		return .32
+	return minf(.40, .18 + .04 * _step_count(side))
 
 func _swing_style(gear: Dictionary) -> String:
 	var item := _item(gear.get("weapon", ""))
@@ -1132,9 +1140,8 @@ func _draw_battle() -> void:
 		for index in 2:
 			var travel := shift
 			if pushed and index != side:
-				var push_time := .32 if event.get("ring_out", false) or utility == "pull" else (.28 if utility == "push" else .20)
-				var push_progress := clampf((elapsed - impact_time) / push_time, 0.0, 1.0)
-				travel = 1.0 - pow(1.0 - push_progress, 3.0)
+				var push_progress := clampf((elapsed - impact_time) / _shove_time(index), 0.0, 1.0)
+				travel = 1.0 - pow(1.0 - push_progress, 2.0)
 			visible_positions[index] = lerpf(float(previous_positions[index]), visible_positions[index], travel)
 	var view := _battle_view(visible_positions)
 	var marks: Array[float] = [_arena_mark(visible_positions[0], 0), _arena_mark(visible_positions[1], 1)]
@@ -1207,7 +1214,7 @@ func _draw_battle() -> void:
 		draw_set_transform(Vector2.ZERO)
 	if animating and (action in Duel.MOVEMENT or action == "lunge") and elapsed >= impact_time:
 		_draw_dust(feet[side], height, recovery)
-	if stagger > 0.0:
+	if stagger > 0.0 or (pushed and recovery > 0.0):
 		_draw_dust(feet[1 - side], height, clampf(recovery * 1.4, 0.0, 1.0))
 	if animating and action == "lunge" and approach > .22 and approach < .97:
 		_draw_lunge_lines(feet[side], height, 1.0 if side == 0 else -1.0, approach)

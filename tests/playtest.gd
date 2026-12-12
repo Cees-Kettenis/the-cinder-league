@@ -142,16 +142,16 @@ func _check_movement(data: RefCounted) -> void:
 	var fighter: Dictionary = data.fighter("Gladiator", data.stats_empty(), {"weapon": "dagger"})
 	var duel := Duel.new(data, fighter, fighter, 42)
 	var opening := duel.positions.duplicate()
-	_check(duel.distance() == 5, "New bouts should start five spaces apart")
+	_check(duel.distance() == 6 and opening == [12, 18], "New bouts should start six spaces apart at arena center")
 	for action in ["attack", "quick", "power", "lunge", "rush"]:
 		_check(not duel.act(action).valid and duel.turn == 0 and duel.positions == opening,
 			"A melee attack from the opening distance must spend no turn and move neither fighter")
 	var jump := duel.act("jump")
-	_check(jump.valid and duel.distance() == 2 and duel.active == 1 and jump.damage == 0
+	_check(jump.valid and duel.distance() == 3 and duel.active == 1 and jump.damage == 0
 		and duel.fighters[0].energy == fighter.energy - duel.cost("jump"),
 		"A jump should spend stamina and a turn on movement alone")
 	var retreat := duel.act("retreat")
-	_check(retreat.valid and duel.distance() == 3, "A retreat should reopen the gap on the defender's turn")
+	_check(retreat.valid and duel.distance() == 4, "A retreat should reopen the gap on the defender's turn")
 	duel.fighters[0].energy = duel.cost("lunge") - 1
 	_check(duel.choose("weapon") == "advance", "The AI should step when a jump would land in melee reach")
 	var approach := Duel.new(data, fighter, fighter, 42)
@@ -178,7 +178,7 @@ func _check_movement(data: RefCounted) -> void:
 
 func _check_lunge(data: RefCounted) -> void:
 	var fighter: Dictionary = data.fighter("Gladiator", data.stats_empty(), {"weapon": "dagger"})
-	var duel := Duel.new(data, fighter, fighter, 42)
+	var duel := Duel.new(data, fighter, fighter, 42, 5)
 	duel.act("advance")
 	_check(duel.distance() == 4 and duel.reason("lunge") == "Too far to lunge", "A lunge must close at most two spaces")
 	duel.act("advance")
@@ -260,7 +260,7 @@ func _check_tactical_presets(data: RefCounted) -> void:
 	escape.act("jump")
 	_check(escape.distance() == 2 and escape.choose("keepaway_mage") == "cast",
 		"Keepaway should cast from the space it bought")
-	var chase := Duel.new(data, rival, mage, 42)
+	var chase := Duel.new(data, rival, mage, 42, 5)
 	chase.act("advance")
 	chase.act("sleep")
 	chase.act("advance")
@@ -301,8 +301,10 @@ func _check_fast_melee_rival(data: RefCounted) -> void:
 		var duel := Duel.new(data, caster, rival, seed_value, -1, {"regular_bout": true})
 		duel.act("guard")
 		var action := duel.choose(rival.style)
-		_check(action == "jump" and duel.act(action).valid and duel.distance() == 1 and duel.threatens_cast(duel.fighters[1]),
-			"Fast melee rivals should leap into weapon reach against casters on their opening turn")
+		_check(action == "jump" and duel.act(action).valid and duel.distance() == 2,
+			"Fast melee rivals should close four of the six opening spaces against casters")
+		_check(duel.threatens_cast(duel.fighters[1]) == (rival.weapon.reach >= 2),
+			"Only a two-space weapon should threaten a cast after one fast leap")
 	_check(found_fast and found_other, "The seeded Amber Ring pool should mix fast pursuers with the other builds")
 
 func _check_legacy_lunge(data: RefCounted) -> void:
@@ -984,6 +986,16 @@ func _check_presentation(data: RefCounted) -> void:
 	change.spell_id = "magic_shield"
 	stage.animate(change)
 	_check(not stage.crimson_wards[0], "Magic Shield should replace the Holdfast effect")
+	stage.positions = [12, 18]
+	change.utility = "push"
+	change.spell_id = "push"
+	change.positions = [12, 24]
+	stage.animate(change)
+	var full_shove := stage._shove_time(1)
+	_check(stage.impact_time + full_shove < stage.action_time, "The opening shove should finish before control returns")
+	change.positions = [12, 25]
+	stage.animate(change)
+	_check(stage._shove_time(1) < full_shove, "A one-space shove should settle sooner than a six-space shove")
 	stage.free()
 
 func _check_ambience(data: RefCounted) -> void:
@@ -1440,6 +1452,9 @@ func _check_prepared_magic(data: RefCounted) -> void:
 	var movement := Duel.new(data, caster, enemy, 42, 2)
 	var push := Duel.slot_action(1)
 	var pull := Duel.slot_action(2)
+	var opening := Duel.new(data, caster, enemy, 42)
+	_check(opening.act(push).valid and opening.distance() == 12 and opening.positions == [12, 24],
+		"An opening Push should double the six-space gap without moving the caster")
 	var hellfire_damage := Data.spell_damage(rules, data.items.hellfire, caster.stats.Magic)
 	_check(is_equal_approx(Duel.strike_damage(rules, caster, true, false, push), .5 * hellfire_damage),
 		"Push should deal half of Blue Hellfire's damage before resistance")
@@ -1615,6 +1630,9 @@ func _check_saved_bout(data: RefCounted) -> void:
 	tied.act("guard")
 	tied.act("guard")
 	_check(tied.winner == 1, "An equal-health campaign bout should end in defeat at the turn limit")
+	var old_opening := snapshot.duplicate(true)
+	old_opening.combat.rules.starting_distance = 5
+	_check(campaign.open_bout(old_opening).positions == [12, 17], "A saved bout should keep its original five-space opening")
 	var narrow_snapshot := snapshot.duplicate(true)
 	narrow_snapshot.combat.rules.arena_size = 10
 	narrow_snapshot.combat.rules.starting_distance = 4
@@ -1749,7 +1767,7 @@ func _check_scouting(data: RefCounted) -> void:
 		var snapshot_glass := campaign.start_bout(true, 120 + round_index)
 		_check(not snapshot_glass.is_empty(), "Every Glass Crucible round should open in order")
 		var duel := campaign.open_bout(snapshot_glass) as Duel
-		_check(duel.distance() == 5, "The Glass Crucible should use the shared opening distance")
+		_check(duel.distance() == data.rules.starting_distance, "The Glass Crucible should use the shared opening distance")
 		campaign.settle(0)
 		_check(campaign.arena_index() == (2 if round_index < glass_rounds - 1 else 3) and not campaign.state.complete,
 			"Only the Crucible champion should open the Bastion")
@@ -2295,7 +2313,7 @@ func _check_game_buttons() -> void:
 	var rival_start: int = ui.fight.bout.positions[1]
 	var original_stamina := int(player.stats.Stamina)
 	player.stats.Stamina = 10
-	ui.fight.bout.positions[1] = rival_start - 1
+	ui.fight.bout.positions[1] = ui.fight.bout.positions[0] + 4
 	ui.fight.refresh()
 	_check(attack.accessibility_name == "Lunge" and not attack.disabled
 		and attack.accessibility_description.contains("26 stamina · Moves 3 spaces")
