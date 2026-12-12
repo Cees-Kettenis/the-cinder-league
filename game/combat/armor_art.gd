@@ -11,9 +11,10 @@ const ANCHORS := {
 	"shoes": Rig.PELVIS,
 }
 const LEGACY_SETS := ["leather", "studded", "mail"]
+const DEFAULT_PALM := Vector3(422, 290, .035)
 # The bracer ends just inside the glove, in the cuff's local frame.
-const GLOVE_CUFF := Rig.PIVOTS[Rig.WEAPON_WRIST] + Vector2(-29, 33)
-const BRACER_END := GLOVE_CUFF + Vector2(28, -12)
+const GLOVE_CUFF := Rig.PIVOTS[Rig.WEAPON_WRIST] + Vector2(-25, 43)
+const BRACER_END := GLOVE_CUFF + Vector2(30, -15)
 const SHIELD_CENTER := Rig.ORIGIN + Vector2(196, 658) * Rig.PIXEL_SCALE
 
 static func equipped(item: Dictionary) -> Dictionary:
@@ -101,33 +102,36 @@ static func _fit_upper_arm(section: Dictionary) -> void:
 			section.uv.append(uv)
 	_index_sleeve(section, 5)
 
-# Taper the last part of the plate into the glove. Keep the elbow rigid
-# and place the entire cut edge inside the palm, even when the wrist turns.
+# Shape the cap around the elbow hinge and taper the other end into
+# the glove. Preserve the width of the plate between the two joints.
 static func _fit_forearm(section: Dictionary, lip: Array) -> void:
 	var size: Vector2 = section.texture.get_size()
 	var start := Vector2(lip[0], lip[1])
 	var end := Vector2(lip[2], lip[3])
 	var fit: Transform2D = section.fit
 	section.socket = start.lerp(end, .5) - Vector2(lip[4], 0)
-	var axis: Vector2 = (fit * section.socket - Rig.local(Rig.PIVOTS[Rig.WEAPON_ELBOW])).normalized()
+	var elbow := Rig.local(Rig.PIVOTS[Rig.WEAPON_ELBOW])
+	var axis: Vector2 = (fit * section.socket - elbow).normalized()
 	var normal := Vector2(-axis.y, axis.x)
 	var across := fit.affine_inverse().basis_xform(normal)
 	section.vertices = PackedVector2Array()
 	section.uv = PackedVector2Array()
-	# The first part of the plate is rigid. Subdivide the curved end more
-	# finely so the painted trim stays smooth as it narrows.
-	var columns := [0.0, .4, .5, .6, .7, .8, .9, 1.0]
+	const COLUMNS := 11
 	for row in 25:
 		var y := size.y * row / 24.0
 		var t := clampf(inverse_lerp(start.y, end.y, y), 0, 1)
 		var edge := lerpf(start.x, end.x, t) - float(lip[4]) * 4.0 * t * (1.0 - t)
-		for u: float in columns:
+		for col in COLUMNS:
+			var u := float(col) / (COLUMNS - 1)
 			var texel := Vector2(edge * u, y)
 			var distance := normal.dot(fit.basis_xform(texel - section.socket))
+			var along := axis.dot(fit * texel - elbow) / Rig.PIXEL_SCALE
+			var cap := 1.0 - smoothstep(7, 50, along)
 			var taper := .52 * smoothstep(.60, 1.0, u)
+			var offset := across * ((.36 * cap + taper) * distance - cap * 6)
 			section.uv.append(texel / size)
-			section.vertices.append(texel - across * distance * taper)
-	_index_sleeve(section, columns.size())
+			section.vertices.append(texel - offset)
+	_index_sleeve(section, COLUMNS)
 
 static func _index_sleeve(section: Dictionary, columns: int) -> void:
 	section.columns = columns
@@ -136,13 +140,19 @@ static func _index_sleeve(section: Dictionary, columns: int) -> void:
 		if i % columns != 0:
 			_quad(section.indices, i - columns - 1, columns)
 
-# Trace the near lip of the open cuff. Blend vertices along the hand
-# from the fingers at the grip to the flexible cuff at the forearm.
+# Anchor the painted knuckles to the same grip as the bare fist. Both
+# the rest adjustment and the wrist bend fade out before the fingers.
 static func _fit_glove(section: Dictionary, cuff: Vector2, lip: Array) -> void:
 	var size: Vector2 = section.texture.get_size()
-	var extent: Vector2 = section.get("size", Vector2(98, 104))
-	var fit := Transform2D(.24, Rig.local(GLOVE_CUFF)).scaled_local(extent / size)
-	section.fit = fit.translated_local(-cuff)
+	var extent: Vector2 = section.get("size", Vector2(102, 108))
+	var grip := Rig.local(Rig.GRIP)
+	var palm: Vector3 = section.get("palm", DEFAULT_PALM)
+	var center := Vector2(palm.x, palm.y)
+	var hand := Transform2D(palm.z, grip).scaled_local(extent / size)
+	section.fit = hand.translated_local(-center)
+	var delta: Vector2 = Rig.local(GLOVE_CUFF) - section.fit * cuff
+	var toward := Vector2(-1, .36)
+	toward /= (cuff - center).dot(toward)
 	var top: float = section.get("trim_top", 0.0)
 	var rows := PackedVector2Array()
 	var lip_top: float = size.y if lip.is_empty() else lip[0]
@@ -155,8 +165,6 @@ static func _fit_glove(section: Dictionary, cuff: Vector2, lip: Array) -> void:
 		for i in intervals + 1:
 			rows.append(Vector2(lip[i + 2], lerpf(lip[0], lip[1], float(i) / intervals)))
 		rows.append(Vector2(lip[-1], size.y))
-	var grip := Rig.local(Rig.GRIP)
-	var axis := Rig.local(GLOVE_CUFF) - grip
 	section.vertices = PackedVector2Array()
 	section.weights = PackedFloat32Array()
 	section.uv = PackedVector2Array()
@@ -164,17 +172,11 @@ static func _fit_glove(section: Dictionary, cuff: Vector2, lip: Array) -> void:
 		for i in 17:
 			var texel := Vector2(lerpf(edge.x, size.x, i / 16.0), edge.y)
 			var point: Vector2 = section.fit * texel
-			var depth := axis.dot(point - grip) / axis.length_squared()
-			section.vertices.append(point)
-			section.weights.append(clampf((depth + .055) / 1.02, 0.0, 1.0))
+			var depth := clampf((texel - center).dot(toward), 0.0, 1.0)
+			section.vertices.append(point + delta * depth)
+			section.weights.append(depth)
 			section.uv.append(texel / size)
 	_index_sleeve(section, 17)
-
-static func _texture_coordinates(points: PackedVector2Array, size: Vector2) -> PackedVector2Array:
-	var uv := PackedVector2Array()
-	for point in points:
-		uv.append(point / size)
-	return uv
 
 # The bracer and glove share this pivot at the heel of the hand. Bend
 # toward the elbow without dragging the knuckles off the grip. Limit
@@ -185,7 +187,7 @@ static func _cuff_transform(bones: Array[Transform2D]) -> Transform2D:
 	var cuff := Rig.local(GLOVE_CUFF)
 	var heel := Rig.local(Rig.GRIP).lerp(cuff, .48)
 	var angle := wrist.basis_xform(cuff - heel).angle_to(elbow - wrist * heel)
-	var bend := clampf(sin(angle), -.69, .99)
+	var bend := clampf(sin(angle), -.60, .70)
 	return wrist * Transform2D(bend, heel).translated_local(-heel)
 
 static func glove_vertices(section: Dictionary, bones: Array[Transform2D]) -> PackedVector2Array:
@@ -227,8 +229,30 @@ static func _fit_bracer(section: Dictionary, wrist: Vector4, mirrored: bool) -> 
 	if clipped.is_empty():
 		return
 	section.fit = adjust * fit
-	section.front = clipped[0]
-	section.uv = _texture_coordinates(section.front, size)
+	# The cut runs down the right edge of the source texture. Keep its
+	# corners as mesh rows and subdivide the solid part above the wrist.
+	var edge: Array[Vector2] = []
+	for point in clipped[0]:
+		if point.x > 0:
+			edge.append(point)
+	edge.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.y < b.y)
+	var inverse: Transform2D = section.fit.affine_inverse()
+	section.vertices = PackedVector2Array()
+	section.uv = PackedVector2Array()
+	const COLUMNS := 17
+	for i in edge.size():
+		var start := edge[maxi(0, i - 1)]
+		var steps := maxi(1, ceili((edge[i].y - start.y) / 28))
+		for j in range(1, steps + 1):
+			var rim := start.lerp(edge[i], float(j) / steps)
+			for col in COLUMNS:
+				var texel := Vector2(rim.x * col / (COLUMNS - 1), rim.y)
+				var pixel: Vector2 = (section.fit * texel - Rig.ORIGIN) / Rig.PIXEL_SCALE
+				var cap := 1.0 - smoothstep(558, 690, pixel.y)
+				pixel.x = lerpf(pixel.x, elbow.x, .32 * cap)
+				section.vertices.append(inverse * Rig.local(pixel))
+				section.uv.append(texel / size)
+	_index_sleeve(section, COLUMNS)
 
 # Belt and boot lip heights are sampled at equal intervals in the painted
 # texture. Start the mesh on the near rim, leaving the tucked layer visible.
@@ -329,8 +353,6 @@ static func draw_weapon_arm(canvas: CanvasItem, chest: Dictionary, body: Transfo
 static func _draw_sleeve(canvas: CanvasItem, piece: Dictionary, source: Rect2, tint: Color) -> void:
 	if piece.has("vertices"):
 		_draw_mesh(canvas, piece.texture, piece.vertices, piece.uv, piece.indices, tint)
-	elif piece.has("front"):
-		canvas.draw_polygon(piece.front, PackedColorArray([tint]), piece.uv, piece.texture)
 	else:
 		canvas.draw_texture_rect_region(piece.texture, source, source, tint)
 

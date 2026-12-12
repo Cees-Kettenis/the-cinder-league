@@ -603,8 +603,9 @@ func _check_armor_fit() -> void:
 			_check_arm_fit(chest, family)
 		for sleeve in chest.get("shield_arm", []):
 			if sleeve.joint == Rig.OFF_ELBOW:
-				_check(sleeve.has("front") and sleeve.front.size() == sleeve.uv.size(),
+				_check(not sleeve.indices.is_empty() and sleeve.vertices.size() == sleeve.uv.size(),
 					"%s should expose the hand inside its bracer" % family)
+				_check_mesh_winding(sleeve.vertices, sleeve.indices, family + " off-arm bracer")
 		var boots := Armor.rival_piece("shoes", family)
 		var cuffs := Armor.boot_cuffs(boots)
 		for part in boots.mesh:
@@ -620,21 +621,24 @@ func _check_armor_fit() -> void:
 				var vertices := Armor.leg_vertices(part, Rig.transforms(pose), true,
 					cuffs if pose == lunge else leather, pants.get("knee_blend", 46), part.leg)
 				legs.append(vertices)
-				var indices: PackedInt32Array = part.indices
-				for i in range(0, indices.size(), 3):
-					var a := vertices[indices[i]]
-					var b := vertices[indices[i + 1]]
-					var c := vertices[indices[i + 2]]
-					if (b - a).cross(c - a) <= 0:
-						_check(false, "%s leg %d folded over at triangle %d" % [family, part.leg, i / 3])
-						break
+				_check_mesh_winding(vertices, part.indices, "%s leg %d" % [family, part.leg])
 			var columns: int = pants.mesh[0].rim.size()
 			for row in pants.mesh[0].joined_rows:
 				_check(legs[0][row * columns + columns - 1].is_equal_approx(legs[1][row * columns]),
 					"%s waist and crotch should stay joined when the legs move" % family)
 
+func _check_mesh_winding(vertices: PackedVector2Array, indices: PackedInt32Array, label: String) -> void:
+	for i in range(0, indices.size(), 3):
+		var a := vertices[indices[i]]
+		var b := vertices[indices[i + 1]]
+		var c := vertices[indices[i + 2]]
+		if (b - a).cross(c - a) <= 0:
+			_check(false, "%s folded over at triangle %d" % [label, i / 3])
+			break
+
 func _check_arm_fit(chest: Dictionary, family: String) -> void:
 	var bracer: Dictionary = chest.weapon_arm[1]
+	_check_mesh_winding(bracer.vertices, bracer.indices, family + " weapon-arm bracer")
 	var glove: Dictionary = chest.weapon_arm[2]
 	var image: Image = glove.texture.get_image()
 	if image.is_compressed():
@@ -657,22 +661,35 @@ func _check_arm_fit(chest: Dictionary, family: String) -> void:
 	_check(not edge.is_empty(), "%s should have a painted wrist edge" % family)
 	if edge.is_empty():
 		return
-	# A pinched wrist also passes an overlap test. Keep the visible plate
-	# broad through the first three quarters of its length.
+	# Keep the middle of the forearm broad while fitting the elbow cap
+	# close to the hinge. A pinched wrist can still pass an overlap test.
+	var elbow := Rig.local(Rig.PIVOTS[Rig.WEAPON_ELBOW])
+	var axis := elbow.direction_to(bracer.fit * bracer.socket)
+	var cap := Vector2(INF, -INF)
 	for i in bracer.vertices.size():
 		var source: Vector2 = bracer.uv[i] * Vector2(plate.get_size())
 		if source.y >= plate.get_height() or source.x > bracer.socket.x * .75 or plate.get_pixelv(source).a < .5:
 			continue
 		var original: Vector2 = bracer.fit * source
 		var fitted: Vector2 = bracer.fit * bracer.vertices[i]
-		_check(original.distance_to(fitted) < 6, "%s bracer should keep its width before the cuff" % family)
+		var along := axis.dot(original - elbow) / Rig.PIXEL_SCALE
+		if absf(along) < 20:
+			var across := axis.cross(fitted - elbow) / Rig.PIXEL_SCALE
+			cap.x = minf(cap.x, across)
+			cap.y = maxf(cap.y, across)
+		elif along >= 50:
+			_check(original.distance_to(fitted) < 6, "%s bracer should keep its width before the cuff" % family)
+	_check(cap.y - cap.x > 55 and cap.y - cap.x < 120, "%s elbow cap should follow the arm width" % family)
+	var palm: Vector3 = glove.get("palm", Armor.DEFAULT_PALM)
+	var anchor: Vector2 = glove.fit * Vector2(palm.x, palm.y)
+	_check(anchor.distance_to(Rig.local(Rig.GRIP)) < .01 and is_equal_approx(glove.fit.get_rotation(), palm.z),
+		"%s knuckles should line up with the bare hand's grip" % family)
 	var pose := Rig.Pose.new()
 	for step in 72:
 		var turn := TAU * step / 72.0
 		pose.weapon_arm = Vector3(-.68, .42, turn)
 		var bones := Rig.transforms(pose)
 		var forearm := Armor.forearm_transform(bracer, bones)
-		var elbow := Rig.local(Rig.PIVOTS[Rig.WEAPON_ELBOW])
 		var hinge: Vector2 = bracer.fit.affine_inverse() * elbow
 		_check((forearm * hinge).distance_to(bones[Rig.WEAPON_ELBOW] * elbow) < .01,
 			"%s forearm should stay at the elbow when the wrist turns" % family)
