@@ -241,8 +241,9 @@ func _process(delta: float) -> void:
 						if previous_elapsed < cue and elapsed >= cue:
 							var kit := left_loadout if event.side == 0 else right_loadout
 							if ambience == Ambience.FULL:
-								var mark := lerpf(previous_positions[event.side], positions[event.side], (step + plant) / steps)
-								_scuffs.append(Vector2(mark, -.018 if plant < .5 else .015))
+								var marks := [float(positions[0]), float(positions[1])]
+								marks[event.side] = lerpf(previous_positions[event.side], positions[event.side], (step + plant) / steps)
+								_scuffs.append(Vector2(_display_position(marks, event.side), -.018 if plant < .5 else .015))
 								if _scuffs.size() > 32:
 									_scuffs.pop_front()
 							foot_planted.emit(not str(kit.get("armor", {}).get("shoes", "")).is_empty())
@@ -1009,16 +1010,26 @@ func _fighter_height(view: Transform2D) -> float:
 func fighter_feet(index: int) -> Vector2:
 	return _battle_view(positions) * Vector2(_display_position(positions, index), 0)
 
-## Give adjacent fighters room for both hands. Keep the fighter at a pit
-## on their mark and fade the extra space away as they fall or separate.
+## Leave room for both fighters' resting stances. Taper the extra room
+## over three spaces so each step still visibly changes the distance.
 func _display_position(marks: Array, index: int) -> float:
 	var mark := float(marks[index])
 	if not full_arena:
 		return mark
-	var extra := .5 * (1.0 - smoothstep(1, 2, marks[1] - marks[0]))
-	var bias := .5 * (1.0 - smoothstep(0, 1, marks[0]) - smoothstep(arena_width - 1, arena_width, marks[1]))
-	var grounded := smoothstep(-1, 0, marks[0]) * (1.0 - smoothstep(arena_width, arena_width + 1, marks[1]))
-	return mark + (index - .5 + bias) * extra * grounded
+	var gap := float(marks[1]) - float(marks[0])
+	if gap >= 4.0:
+		return mark
+	var padding := .5
+	# Wide hammer heads extend past their painted contact points.
+	for kit in [left_loadout, right_loadout]:
+		if _swing_style(kit) == "hammer":
+			padding += .07
+	var extra := padding * (4.0 - gap)
+	# Near a pit, shift the padding to the fighter with room to spare.
+	var left_room := maxf(0.0, marks[0]) * .5
+	var right_room := maxf(0.0, arena_width - marks[1]) * .5
+	var left := clampf(extra * .5, extra - right_room, left_room)
+	return mark - left if index == 0 else mark + extra - left
 
 func _battle_view(fighter_positions: Array) -> Transform2D:
 	if not full_arena:
@@ -1103,9 +1114,18 @@ func _draw_battle() -> void:
 		var flooded: bool = venue.get("flooded_pits", false)
 		_draw_pit(view * Vector2(-1, 0), height, flooded)
 		_draw_pit(view * Vector2(arena_width + 1, 0), height, flooded)
+	var marks := [_display_position(visible_positions, 0), _display_position(visible_positions, 1)]
+	var gap := float(marks[1]) - float(marks[0])
+	if full_arena and animating and action in Duel.WEAPON_ACTIONS:
+		# Step into the original striking distance, then recover to the wider stance.
+		# Aim at the defender after a lunge and before any knockback.
+		var contact := previous_positions if pushed else positions
+		gap = maxf(1.5, contact[1] - contact[0])
+		var plant := _display_position(contact, 1 - side) + (-gap if side == 0 else gap)
+		marks[side] = lerpf(marks[side], plant, _strike_step(action, approach, recovery))
 	for index in 2 if show_rival else 1:
 		var distance := visible_positions[index]
-		var foot := view * Vector2(_display_position(visible_positions, index), 0)
+		var foot := view * Vector2(marks[index], 0)
 		if side >= 0 and index != side and not pushed:
 			foot.x += height * .13 * stagger * (1.0 if side == 0 else -1.0)
 		feet.append(foot)
@@ -1133,9 +1153,6 @@ func _draw_battle() -> void:
 		draw_set_transform(marker, 0.0, Vector2(1, .24))
 		draw_arc(Vector2.ZERO, height * .24, 0, TAU, 40, Color(1.0, .75, .42, .8), 2.5, true)
 		draw_set_transform(Vector2.ZERO)
-	var gap := absf(feet[1].x - feet[0].x) if feet.size() == 2 else 0.0
-	if action == "power" and animating and previous_positions.size() == 2:
-		gap = (_display_position(previous_positions, 1) - _display_position(previous_positions, 0)) * view.x.x
 	var points: Array[FighterPoints] = [null, null]
 	var draw_order := range(feet.size())
 	if feet.size() == 2 and animating:
@@ -1143,7 +1160,7 @@ func _draw_battle() -> void:
 		draw_order = [side, 1 - side] if event.blocked else [1 - side, side]
 	for index in draw_order:
 		var loadout := left_loadout if index == 0 else right_loadout
-		points[index] = _draw_fighter(feet[index], height, loadout, index, gap, approach, recovery, phase, stagger)
+		points[index] = _draw_fighter(feet[index], height, loadout, index, gap * view.x.x, approach, recovery, phase, stagger)
 	if animating and action in Duel.WEAPON_ACTIONS and approach >= float(STRIKE_RELEASE[action]) - .035:
 		_draw_swing_trace(points[side], view, height, action)
 	if action == "cast" and animating:
@@ -1207,12 +1224,6 @@ func _draw_fighter(feet: Vector2, height: float, loadout: Dictionary, index: int
 	var look := rival_look if facing_left else {}
 	var pose := _rest_pose(loadout, look)
 	var rest_hand := _rest_hand(loadout, look)
-	# Draw the elbows in and turn the blades upright at close range.
-	if full_arena and not loadout.get("weapon", "").is_empty():
-		var close := 1.0 - smoothstep(.56, .74, gap / height)
-		var ready := Vector3(748, 601, -.84 if _swing_style(loadout) in ["mace", "hammer"] else -.56)
-		rest_hand = rest_hand.lerp(ready, close)
-		pose.weapon_arm = Rig.aim_weapon_arm(Vector2(rest_hand.x, rest_hand.y), rest_hand.z)
 	var grip_angle := _weapon_rotation(loadout)
 	var root_tilt := 0.0
 	var pulse := sin(phase * PI)
@@ -1424,6 +1435,10 @@ func _victory_pose(pose: Rig.Pose, rest_hand: Vector3, grip_angle: float) -> voi
 	pose.spine += -.055 * raise_weapon
 	pose.head -= (.14 + .07 * cheer) * raise_weapon
 
+func _strike_step(action: String, approach: float, recovery: float) -> float:
+	var advance := smoothstep(.55 if action == "lunge" else .19, .94, approach)
+	return advance * (1.0 - smoothstep(.12, .92, recovery))
+
 func _close_strike(pose: Rig.Pose, action: String, approach: float, recovery: float, gap: float, gear: Dictionary,
 		rest_hand: Vector3, grip_angle: float) -> Vector2:
 	var style := _swing_style(gear)
@@ -1506,9 +1521,14 @@ func _close_strike(pose: Rig.Pose, action: String, approach: float, recovery: fl
 			follow_arm.y += 36
 	pose.weapon_arm = _swing_arm(ready_arm, hit_arm, follow_arm, swing_arc, windup, release, recovery, rest_hand, grip_angle)
 	pose.off_arm += guard_windup * backswing + Vector3(.39, -.35, .26) * drive
-	# Hold the boots on the floor as the torso loads backwards and drives forward.
-	pose.rear_leg = Rig.walk_leg(0, Vector2(-shift, -sink) * 1536.0, 0.0)
-	pose.lead_leg = Rig.walk_leg(1, Vector2(stride - shift, -sink) * 1536.0, 0.0)
+	# Lead with the front boot on the way in and the back boot on recovery.
+	var step := _strike_step(action, approach, recovery) if full_arena else 0.0
+	var lead := smoothstep(0, .65, step)
+	var trail := smoothstep(.35, 1, step)
+	var front := Vector2((lead - step) * MAX_WALK_STEP, -64.0 * sin(PI * lead))
+	var back := Vector2((trail - step) * MAX_WALK_STEP, -52.0 * sin(PI * trail))
+	pose.rear_leg = Rig.walk_leg(0, Vector2(-shift, -sink) * 1536.0 + back, 0.0)
+	pose.lead_leg = Rig.walk_leg(1, Vector2(stride - shift, -sink) * 1536.0 + front, 0.0)
 	return Vector2(shift, sink)
 
 func _swing_arm(ready_arm: Vector3, hit_arm: Vector3, follow_arm: Vector3, swing_arc: Vector3,

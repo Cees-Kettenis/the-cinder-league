@@ -49,7 +49,7 @@ You can also run the inspector directly from a source checkout with a graphical 
 godot --path . --script tools/inspect_fighter.gd
 ```
 
-Choose the player, a rival, or a champion. **Idle** shows the selected fighter alone in the opening stance. **Close range** shows both fighters one space apart with their elbows tucked in. Try **Town walk** to check the cuffs and soles, then **Attack** and **Block** to check the sleeves and grips.
+Choose the player, a rival, or a champion. **Idle** shows the selected fighter alone in the opening stance. **Close range** shows both fighters one space apart. Check that both keep their usual grip and that their weapons have room between them. Try **Town walk** to check the cuffs and soles, then **Attack** and **Block** to check the sleeves and grips.
 
 Drag the timeline to pause, use **Previous** and **Next** to step by 1/60 second, scroll to zoom, and drag to pan. In **Idle** and **Town walk**, pause and toggle equipment to compare the same frame. You can mix equipment on the player or rival and hide individual pieces on any fighter.
 
