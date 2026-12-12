@@ -11,7 +11,7 @@ const ANCHORS := {
 	"shoes": Rig.PELVIS,
 }
 const LEGACY_SETS := ["leather", "studded", "mail"]
-const DEFAULT_PALM := Vector3(422, 290, .035)
+const DEFAULT_PALM := Vector3(426, 284, -.035)
 # The bracer ends just inside the glove, in the cuff's local frame.
 const GLOVE_CUFF := Rig.PIVOTS[Rig.WEAPON_WRIST] + Vector2(-25, 36)
 const BRACER_END := GLOVE_CUFF + Vector2(30, -15)
@@ -81,7 +81,7 @@ static func load_piece(definition: Dictionary) -> Dictionary:
 			if not definition.has("shield_arm"):
 				_fit_upper_arm(section)
 		if section.joint == Rig.OFF_ELBOW and piece.has("wrist"):
-			_fit_bracer(section, piece.wrist, not definition.has("shield_arm"))
+			_fit_bracer(section, piece.wrist, not definition.has("shield_arm"), piece.get("forearm_bow", 29.0))
 	return piece
 
 # Keep the painted opening under the shoulder cap, then widen the
@@ -205,9 +205,15 @@ static func _cuff_transform(bones: Array[Transform2D]) -> Transform2D:
 	var bend := clampf(sin(angle), -.60, .70)
 	return wrist * Transform2D(bend, heel).translated_local(-heel)
 
-static func glove_vertices(section: Dictionary, bones: Array[Transform2D]) -> PackedVector2Array:
+static func glove_vertices(section: Dictionary, bones: Array[Transform2D], grip_turn: float = 0.0) -> PackedVector2Array:
 	var rest: PackedVector2Array = section.vertices
-	var points := bones[Rig.WEAPON_WRIST] * rest
+	# Turn the fingers around the same point as the handle. The cuff
+	# stays on the bracer as the angle changes between weapon types.
+	var hand := bones[Rig.WEAPON_WRIST]
+	if grip_turn != 0.0:
+		var grip := Rig.local(Rig.GRIP)
+		hand *= Transform2D(grip_turn, grip).translated_local(-grip)
+	var points := hand * rest
 	var bent := _cuff_transform(bones) * rest
 	var weights: PackedFloat32Array = section.weights
 	for i in points.size():
@@ -227,7 +233,7 @@ static func forearm_transform(section: Dictionary, bones: Array[Transform2D]) ->
 # center the lip over the wrist. Shorten the mirrored plate from that
 # fixed point so the elbow cap clears the underside of the pauldron.
 # Fit values are the lip center, slope and width multiplier in the rest pose.
-static func _fit_bracer(section: Dictionary, wrist: Vector4, mirrored: bool) -> void:
+static func _fit_bracer(section: Dictionary, wrist: Vector4, mirrored: bool, bow: float) -> void:
 	var size: Vector2 = section.texture.get_size()
 	var fit: Transform2D = section.fit
 	var elbow: Vector2 = Rig.PIVOTS[Rig.OFF_ELBOW]
@@ -265,6 +271,10 @@ static func _fit_bracer(section: Dictionary, wrist: Vector4, mirrored: bool) -> 
 				var pixel: Vector2 = (section.fit * texel - Rig.ORIGIN) / Rig.PIXEL_SCALE
 				var cap := 1.0 - smoothstep(558, 690, pixel.y)
 				pixel.x = lerpf(pixel.x, elbow.x, .32 * cap)
+				# The mirrored plate curves inwards. Bring it back over the
+				# forearm between the elbow cap and the bare wrist.
+				var middle := smoothstep(535, 635, pixel.y) * (1.0 - smoothstep(678, wrist.y + 8, pixel.y))
+				pixel.x -= bow * middle
 				section.vertices.append(inverse * Rig.local(pixel))
 				section.uv.append(texel / size)
 	_index_sleeve(section, COLUMNS)
@@ -339,7 +349,7 @@ static func draw_shield_arm(canvas: CanvasItem, chest: Dictionary, body: Transfo
 
 static func draw_weapon_arm(canvas: CanvasItem, chest: Dictionary, body: Transform2D,
 		bones: Array[Transform2D], tint: Color, skin_part: Rig.SkinPart = Rig.SkinPart.WHOLE,
-		under_chest: bool = false) -> void:
+		under_chest: bool = false, grip_turn: float = 0.0) -> void:
 	for piece in chest.get("weapon_arm", []):
 		if skin_part != Rig.SkinPart.ARM_ONLY and piece.get("under_pauldron", false) != under_chest:
 			continue
@@ -359,7 +369,7 @@ static func draw_weapon_arm(canvas: CanvasItem, chest: Dictionary, body: Transfo
 			continue
 		if joint == Rig.WEAPON_WRIST:
 			canvas.draw_set_transform_matrix(body)
-			_draw_mesh(canvas, texture, glove_vertices(piece, bones), piece.uv, piece.indices, tint)
+			_draw_mesh(canvas, texture, glove_vertices(piece, bones, grip_turn), piece.uv, piece.indices, tint)
 			continue
 		var transform := forearm_transform(piece, bones) if joint == Rig.WEAPON_ELBOW else bones[joint] * fit
 		canvas.draw_set_transform_matrix(body * transform)
@@ -372,7 +382,7 @@ static func _draw_sleeve(canvas: CanvasItem, piece: Dictionary, source: Rect2, t
 		canvas.draw_texture_rect_region(piece.texture, source, source, tint)
 
 static func draw(canvas: CanvasItem, sprite: Dictionary, slot: String, bones: Array[Transform2D],
-		tint: Color, rigid_feet: bool = false, cuffs: Array = [], walking: bool = false) -> void:
+		tint: Color, rigid_feet: bool = false, cuffs: Array = [], walking: bool = false, under_chest: bool = false) -> void:
 	if sprite.is_empty():
 		return
 	var texture: Texture2D = sprite.texture
@@ -393,10 +403,10 @@ static func draw(canvas: CanvasItem, sprite: Dictionary, slot: String, bones: Ar
 		for side in [1, 0]:
 			var part: Dictionary = sprite.mesh[1 if slot == "shoes" else side]
 			_draw_leg(canvas, texture, part, bones, tint.darkened(.24) if side == 1 else tint,
-				rigid_feet, cuffs, blend, side)
+				rigid_feet, cuffs, blend, side, under_chest)
 	else:
 		for part in sprite.mesh:
-			_draw_leg(canvas, texture, part, bones, tint, rigid_feet, cuffs, blend, part.leg)
+			_draw_leg(canvas, texture, part, bones, tint, rigid_feet, cuffs, blend, part.leg, under_chest)
 
 static func shield_center(sprite: Dictionary) -> Vector2:
 	return sprite.get("center", SHIELD_CENTER)
@@ -421,13 +431,13 @@ static func _draw_chest(canvas: CanvasItem, texture: Texture2D, origin: Vector2,
 	_draw_mesh(canvas, texture, vertices, uv, indices, tint)
 
 static func _draw_leg(canvas: CanvasItem, texture: Texture2D, part: Dictionary, bones: Array[Transform2D],
-		tint: Color, rigid_feet: bool, cuffs: Array, knee_blend: float, side: int) -> void:
-	var vertices := leg_vertices(part, bones, rigid_feet, cuffs, knee_blend, side)
+		tint: Color, rigid_feet: bool, cuffs: Array, knee_blend: float, side: int, under_chest: bool) -> void:
+	var vertices := leg_vertices(part, bones, rigid_feet, cuffs, knee_blend, side, under_chest)
 	var uv: PackedVector2Array = part.tucked_uv if not cuffs.is_empty() and part.has("tucked_uv") else part.uv
 	_draw_mesh(canvas, texture, vertices, uv, part.indices, tint)
 
 static func leg_vertices(part: Dictionary, bones: Array[Transform2D], rigid_feet: bool,
-		cuffs: Array, knee_blend: float, side: int) -> PackedVector2Array:
+		cuffs: Array, knee_blend: float, side: int, under_chest: bool = false) -> PackedVector2Array:
 	var vertices := PackedVector2Array()
 	var offset: Vector2 = Rig.ANKLES[side] - Rig.ANKLES[part.leg]
 	var joined_rows: int = part.get("joined_rows", 0)
@@ -446,6 +456,15 @@ static func leg_vertices(part: Dictionary, bones: Array[Transform2D], rigid_feet
 			var pixel := Vector2(lerpf(rest.x, rest.y, across), rest.z)
 			if row == 0:
 				pixel = rim.point
+			if under_chest and pixel.y < 908:
+				# The breastplate hem rises at the hips. Tuck the sides
+				# farther underneath and fade the lift above the thighs.
+				var edge := smoothstep(0, 200, absf(pixel.x - 484))
+				var weight := 1.0 - smoothstep(790, 908, pixel.y)
+				pixel.y -= (30 + 17 * edge) * weight
+				if row == 0:
+					pixel.y = minf(pixel.y, 788 - 29 * edge)
+				pixel.x = lerpf(pixel.x, 484, .22 * weight)
 			var point := Rig.local(pixel + offset)
 			var vertex := Rig.bend_armor(point, bones, side, rigid_feet, blend)
 			if row < joined_rows:

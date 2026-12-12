@@ -606,6 +606,7 @@ func _check_armor_fit() -> void:
 				_check(not sleeve.indices.is_empty() and sleeve.vertices.size() == sleeve.uv.size(),
 					"%s should expose the hand inside its bracer" % family)
 				_check_mesh_winding(sleeve.vertices, sleeve.indices, family + " off-arm bracer")
+				_check_off_arm(sleeve, family)
 		var boots := Armor.rival_piece("shoes", family)
 		var cuffs := Armor.boot_cuffs(boots)
 		for part in boots.mesh:
@@ -618,14 +619,42 @@ func _check_armor_fit() -> void:
 		for pose in [lunge, kneel]:
 			var legs := []
 			for part in pants.mesh:
-				var vertices := Armor.leg_vertices(part, Rig.transforms(pose), true,
-					cuffs if pose == lunge else leather, pants.get("knee_blend", 46), part.leg)
+				var transforms := Rig.transforms(pose)
+				var boots_at_ankle := cuffs if pose == lunge else leather
+				var vertices := Armor.leg_vertices(part, transforms, true, boots_at_ankle,
+					pants.get("knee_blend", 46), part.leg)
 				legs.append(vertices)
 				_check_mesh_winding(vertices, part.indices, "%s leg %d" % [family, part.leg])
+				var tucked := Armor.leg_vertices(part, transforms, true, boots_at_ankle,
+					pants.get("knee_blend", 46), part.leg, true)
+				_check_mesh_winding(tucked, part.indices, "%s tucked trousers" % family)
+				for i in part.rim.size():
+					_check(tucked[i].y < vertices[i].y - 10, "%s waistband should rise under the chest" % family)
+				_check(tucked[-1].is_equal_approx(vertices[-1]), "%s ankle should stay in the boot" % family)
 			var columns: int = pants.mesh[0].rim.size()
 			for row in pants.mesh[0].joined_rows:
 				_check(legs[0][row * columns + columns - 1].is_equal_approx(legs[1][row * columns]),
 					"%s waist and crotch should stay joined when the legs move" % family)
+
+func _check_off_arm(sleeve: Dictionary, family: String) -> void:
+	var image: Image = sleeve.texture.get_image()
+	if image.is_compressed():
+		image.decompress()
+	var elbow: Vector2 = Rig.PIVOTS[Rig.OFF_ELBOW]
+	var wrist: Vector2 = Rig.PIVOTS[Rig.OFF_WRIST]
+	var span := Vector2(INF, -INF)
+	for i in sleeve.vertices.size():
+		var uv: Vector2 = sleeve.uv[i]
+		if uv.x >= 1 or uv.y >= 1 or image.get_pixelv(uv * Vector2(image.get_size())).a < .5:
+			continue
+		var point: Vector2 = (sleeve.fit * sleeve.vertices[i] - Rig.ORIGIN) / Rig.PIXEL_SCALE
+		var depth := inverse_lerp(elbow.y, wrist.y, point.y)
+		if depth > .30 and depth < .55:
+			var offset := point.x - lerpf(elbow.x, wrist.x, depth)
+			span.x = minf(span.x, offset)
+			span.y = maxf(span.y, offset)
+	_check(span.x < 0 and span.y > 0 and absf(span.x + span.y) * .5 < 14,
+		"%s bracer should follow the bare arm between elbow and wrist" % family)
 
 func _check_mesh_winding(vertices: PackedVector2Array, indices: PackedInt32Array, label: String) -> void:
 	for i in range(0, indices.size(), 3):
@@ -690,6 +719,8 @@ func _check_arm_fit(chest: Dictionary, family: String) -> void:
 	var anchor: Vector2 = glove.fit * Vector2(palm.x, palm.y)
 	_check(anchor.distance_to(Rig.local(Rig.GRIP)) < .01 and is_equal_approx(glove.fit.get_rotation(), palm.z),
 		"%s knuckles should line up with the bare hand's grip" % family)
+	var finger: int = glove.weights.find(0.0)
+	_check(finger >= 0, "%s fingers should stay rigid when the cuff bends" % family)
 	var pose := Rig.Pose.new()
 	for step in 72:
 		var turn := TAU * step / 72.0
@@ -699,9 +730,14 @@ func _check_arm_fit(chest: Dictionary, family: String) -> void:
 		var hinge: Vector2 = bracer.fit.affine_inverse() * elbow
 		_check((forearm * hinge).distance_to(bones[Rig.WEAPON_ELBOW] * elbow) < .01,
 			"%s forearm should stay at the elbow when the wrist turns" % family)
-		var points := Armor.glove_vertices(glove, bones)
-		_check(_glove_covers_edge(glove, points, image, forearm * edge),
-			"%s gauntlet should cover the full bracer edge at wrist angle %.2f" % [family, turn])
+		for angle in [Stage.BLADE_GRIP_ANGLE, Stage.BLUNT_GRIP_ANGLE]:
+			var grip_turn: float = angle - Stage.BLADE_GRIP_ANGLE
+			var points := Armor.glove_vertices(glove, bones, grip_turn)
+			var knuckle: Vector2 = anchor + (glove.vertices[finger] - anchor).rotated(grip_turn)
+			_check(points[finger].distance_to(bones[Rig.WEAPON_WRIST] * knuckle) < .01,
+				"%s fingers should turn with the handle around the grip" % family)
+			_check(_glove_covers_edge(glove, points, image, forearm * edge),
+				"%s gauntlet should cover the bracer at wrist %.2f and grip %.2f" % [family, turn, angle])
 
 # Invert just the triangles touching the cut to sample the rendered
 # glove. A rigid palm transform misses the flexing part of the cuff.

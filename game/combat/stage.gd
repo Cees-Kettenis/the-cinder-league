@@ -772,8 +772,10 @@ func _weapon_rotation(gear: Dictionary) -> float:
 	if weapon.is_empty():
 		return 0.0
 	var sprite := _player_weapon(weapon)
-	var angle := BLUNT_GRIP_ANGLE if int(weapon.art) == 1 else BLADE_GRIP_ANGLE
-	return angle - _grip_axis(sprite).angle()
+	return _grip_angle(weapon) - _grip_axis(sprite).angle()
+
+static func _grip_angle(weapon: Dictionary) -> float:
+	return BLUNT_GRIP_ANGLE if weapon.get("art", 0) == 1 else BLADE_GRIP_ANGLE
 
 static func _grip_axis(sprite: Dictionary) -> Vector2:
 	return sprite.get("handle_top", sprite.tip) - sprite.grip
@@ -860,7 +862,7 @@ func _avatar(feet: Vector2, height: float, gear: Dictionary, facing_left: bool, 
 	# The pauldron covers the upper sleeve's opening as the arm swings.
 	Armor.draw_weapon_arm(self, chest, body, bones, armor_tint, skin_part, true)
 	draw_set_transform_matrix(body)
-	Armor.draw(self, pants, "pants", bones, armor_tint, rig_pose.rigid_feet, cuffs, walking)
+	Armor.draw(self, pants, "pants", bones, armor_tint, rig_pose.rigid_feet, cuffs, walking, not chest.is_empty())
 	Armor.draw(self, boots, "shoes", bones, armor_tint, rig_pose.rigid_feet, [], walking)
 	Armor.draw(self, chest, "chest", bones, armor_tint)
 	if skin_part != Rig.SkinPart.BODY:
@@ -874,7 +876,8 @@ func _avatar(feet: Vector2, height: float, gear: Dictionary, facing_left: bool, 
 	var shield_in_front: bool = shield.get("foreground", false)
 	if not shield_in_front:
 		_draw_shield(shield, body, bones, armor_tint, ward * tint.a, crimson)
-	Armor.draw_weapon_arm(self, chest, body, bones, armor_tint, skin_part)
+	var grip_turn := _grip_angle(_item(gear.get("weapon", ""))) - BLADE_GRIP_ANGLE
+	Armor.draw_weapon_arm(self, chest, body, bones, armor_tint, skin_part, false, grip_turn)
 	if shield_in_front:
 		_draw_shield(shield, body, bones, armor_tint, ward * tint.a, crimson)
 	if skin_part == Rig.SkinPart.BODY:

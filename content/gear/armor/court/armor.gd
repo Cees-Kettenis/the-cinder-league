@@ -15,6 +15,7 @@ const PARTS := {
 		"bracer_lip": [745, 382, 671, 526, 19],
 		"glove_cuff": Vector2(122, 552),
 		"glove_lip": [456, 640, 24, 80, 110, 132, 149, 163, 173, 178, 179],
+		"forearm_bow": 21.0,
 		"wrist": Vector4(179, 760, 0.08, 1.24),
 		"texture": "res://content/gear/armor/court/chest.webp",
 		"offset": Vector2(-213.333, -292.667),
@@ -26,7 +27,7 @@ const PARTS := {
 			{"joint": Rig.WEAPON_ELBOW, "texture": "res://content/gear/armor/court/forearm.webp",
 				"fit": Transform2D(Vector2(0.187365, -0.045244), Vector2(-0.045867, 0.257596), Vector2(79.674000, -679.568667))},
 			{"joint": Rig.WEAPON_WRIST, "texture": "res://content/gear/armor/court/gauntlet.webp",
-				"palm": Vector3(494, 256, .20), "size": Vector2(112, 118)},
+				"palm": Vector3(532, 242, -.055), "size": Vector2(112, 118)},
 		],
 	},
 	"helmet": {

@@ -15,6 +15,7 @@ const PARTS := {
 	"chest": {
 		"bracer_lip": [745, 349, 652, 475, 25],
 		"glove_cuff": Vector2(56, 550),
+		"forearm_bow": 12.0,
 		"wrist": Vector4(156, 754, 0.41, 1.62),
 		"texture": SANDHIDE.chest.texture,
 		"offset": SANDHIDE.chest.offset,
@@ -24,7 +25,7 @@ const PARTS := {
 				"fit": Transform2D(Vector2(.157, -.0046), Vector2(.0197, .1052), Vector2(59, -711))},
 			{"joint": Rig.WEAPON_ELBOW, "texture": ASSETS + "forearm.webp", "profile": Vector2(1.30, 4),
 				"fit": Transform2D(Vector2(.178, -.0442), Vector2(-.0489, .244), Vector2(80, -664))},
-			{"joint": Rig.WEAPON_WRIST, "texture": ASSETS + "gauntlet.webp", "size": Vector2(87, 99)},
+			{"joint": Rig.WEAPON_WRIST, "texture": ASSETS + "gauntlet.webp", "palm": Vector3(422, 290, .13), "size": Vector2(87, 99)},
 		],
 		"shield_arm": [
 			{"joint": Rig.OFF_SHOULDER, "texture": ASSETS + "upper-arm.webp",
