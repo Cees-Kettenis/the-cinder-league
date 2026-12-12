@@ -10,6 +10,7 @@ signal town_sound_requested(cue: String)
 const Symbol = preload("res://game/screens/ui_symbol.gd")
 const Armor = preload("res://game/combat/armor_art.gd")
 const Rig = preload("res://game/combat/fighter_rig.gd")
+const DamageSplash = preload("res://game/combat/damage_splash.gd")
 const MagicEffects = preload("res://game/combat/magic_effects.gd")
 const Duel = preload("res://game/combat/duel.gd")
 const Data = preload("res://game/catalog/data.gd")
@@ -124,6 +125,7 @@ var has_pits := false
 var impact_played := false
 var contact_hold_left := 0.0
 var contact_hold_elapsed := 0.0
+var damage_splash := DamageSplash.new()
 var impact_anchor_set := false
 var impact_anchor := Vector2.ZERO
 var wound_anchor := Vector2.ZERO
@@ -257,6 +259,7 @@ func _process(delta: float) -> void:
 				if _landed_strike():
 					elapsed = impact_time
 					contact_hold_left = .095 if event.action == "power" and not event.blocked else (.065 if event.blocked or event.critical else .040)
+				damage_splash.show_hit(event, idle_time)
 				# The controller updates the HUD and plays contact audio at this animation cue.
 				impact_reached.emit()
 			if elapsed >= action_time:
@@ -1193,6 +1196,7 @@ func _draw_battle() -> void:
 			MagicEffects.burst(self, points[1 - side].chest, height * (.55 + rank * .13), recovery, MagicEffects.ETCHING_COLORS[rank - 1])
 	if not finisher.is_empty() and recovery >= .024:
 		_draw_finisher(feet[1 - side], height, 1 - side, recovery, view)
+	damage_splash.draw(self, feet, height, idle_time)
 
 func _draw_fighter(feet: Vector2, height: float, loadout: Dictionary, index: int, gap: float, approach: float, recovery: float,
 		phase: float, recoil: float) -> FighterPoints:
@@ -1733,22 +1737,18 @@ func _draw_impact(feet: Array[Vector2], attacker: FighterPoints, defender: Fight
 			_draw_blood_drops(chest + Vector2(-direction * height * .045, 0), height, direction, particle_phase, _knockout())
 	if event.miss:
 		symbol = "miss"
-	elif event.blocked or event.armor_hit > 0 and event.damage == 0:
+	elif event.blocked and event.damage + event.armor_hit == 0:
 		symbol = "armor"
-	elif event.damage > 0 and (not weapon or event.critical):
-		symbol = "critical" if event.critical else "attack"
 	elif event.action in ["potion", "sleep", "guard"]:
 		symbol = event.action
 		at = feet[side]
-	elif event.action == "taunt":
+	elif event.action == "taunt" and event.damage + event.armor_hit == 0:
 		symbol = "taunt"
 	if _knockout() and recovery > .55:
 		return
 	if event.get("guard_on_cast", false) and recovery >= .25:
 		_draw_action_marker(feet[side], height, recovery, "guard")
 	if symbol.is_empty():
-		return
-	if weapon and not event.miss and elapsed - impact_time + contact_hold_elapsed < .12:
 		return
 	_draw_action_marker(at, height, recovery, symbol)
 

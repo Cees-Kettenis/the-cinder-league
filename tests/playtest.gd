@@ -48,6 +48,7 @@ func _run() -> void:
 	_check_armor_sprites(data)
 	_check_armor_fit()
 	_check_hit_feedback()
+	_check_damage_splash(data)
 	_check_fatality_variants(data)
 	_check_spell_damage(data)
 	_check_yield_bout(data)
@@ -1042,6 +1043,39 @@ func _check_rival_weapon_art(data: RefCounted) -> void:
 			"%s should have distinct grip and contact points inside its texture" % item.name)
 		textures[texture.resource_path] = true
 
+func _check_damage_splash(data: RefCounted) -> void:
+	var rules: Dictionary = data.rules.duplicate()
+	rules.minimum_hit = 1.0
+	rules.maximum_hit = 1.0
+	rules.base_crit = 1.0
+	rules.crit_chance_cap = 1.0
+	rules.crit_power = 2.0
+	rules.block_cap = 0.0
+	var attacker: Dictionary = data.fighter("Striker", data.stats_empty(), {"weapon": "sword"})
+	attacker.weapon = attacker.weapon.duplicate()
+	attacker.weapon.damage = 150
+	var target: Dictionary = data.fighter("Target", data.stats_empty(), {})
+	target.max_hp = 200
+	target.hp = 200
+	var bout := Duel.new(data, attacker, target, 42, 1, {"rules": rules})
+	var hit := bout.act("attack")
+	var stage := Stage.new()
+	stage.kind = "battle"
+	stage.full_arena = true
+	stage.animate(hit)
+	stage._process(stage.impact_time * .5)
+	_check(stage.damage_splash.amount == 0, "Damage should stay hidden during windup")
+	stage._process(stage.impact_time * .5)
+	_check(hit.critical and stage.damage_splash.amount == 300 and hit.damage == 200 and hit.health[1] == 0
+		and bout.winner == 0, "A lethal critical should show the full 300 while removing only the remaining 200 HP")
+	stage.free()
+	target.armor = 30
+	target.magic_shield = 15
+	var armored := Duel.new(data, attacker, target, 42, 1, {"rules": rules, "regular_bout": true})
+	var blow := armored.act("attack")
+	_check(blow.hit_damage == 285 and blow.shield_absorbed == 15 and blow.armor_hit == 30 and blow.damage == 199
+		and blow.health[1] == 1, "Count armor in the hit, exclude the ward and preserve the yield floor")
+
 func _check_hit_feedback() -> void:
 	var stage := Stage.new()
 	var guard_pose := Rig.Pose.new()
@@ -1078,7 +1112,7 @@ func _check_hit_feedback() -> void:
 	miss.damage = 0
 	stage.animate(miss)
 	stage._process(stage.impact_time + .01)
-	_check(impacts[0] == 2 and stage.contact_hold_left == 0.0 and stage.elapsed > stage.impact_time,
+	_check(impacts[0] == 2 and stage.damage_splash.amount == 0 and stage.contact_hold_left == 0.0 and stage.elapsed > stage.impact_time,
 		"A missed swing should keep moving through its follow-through")
 	strike.health = [44, 0]
 	strike.action = "quick"
@@ -1176,7 +1210,7 @@ func _check_spell_damage(data: RefCounted) -> void:
 	var mode := {"rules": legacy_rules, "first_blood": true}
 	var edge_hit := Duel.new(data, mage, rival, 42, 3, mode)
 	var chip := edge_hit.act("cast")
-	_check(chip.armor_hit == 2 and chip.damage == 0 and edge_hit.winner == -2,
+	_check(chip.hit_damage == 2 and chip.armor_hit == 2 and chip.damage == 0 and edge_hit.winner == -2,
 		"A saved armor-only ranged spell should stop at the last armor point")
 	rival.armor = 0
 	var opener := Duel.new(data, mage, rival, 42, 5, mode)
@@ -1211,7 +1245,7 @@ func _check_yield_bout(data: RefCounted) -> void:
 				var damage := Duel.taunt_damage(rules, stats.Charisma) if action == "taunt" else roundi(bout.action_damage(action, mage, rival))
 				var preview_damage := bout.health_damage(action, damage, rival)
 				var opening := bout.act(action)
-				_check(opening.armor_hit == 2 and opening.damage == preview_damage and opening.health[1] == (1 if regular else 0)
+				_check(opening.hit_damage == damage and opening.armor_hit == 2 and opening.damage == preview_damage and opening.health[1] == (1 if regular else 0)
 					and bout.winner == 0 and opening.get("yielded", -1) == (1 if regular else -1),
 					"An overwhelming %s should resolve normally at distance %d in either fight type" % [action, distance])
 	mage.weapon = mage.weapon.duplicate()

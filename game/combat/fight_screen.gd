@@ -84,6 +84,7 @@ func _configure_stage(data: RefCounted, duel: Duel, arena: int, sound: Foley) ->
 
 func start(font: Font, input_blocked: bool, item_icon: Callable) -> void:
 	_input_blocked = input_blocked
+	stage.damage_splash.font.base_font = font
 	stage.foot_planted.connect(_sound.footstep)
 	hud.local_side = local_side
 	hud.build(font, Duel.spell_actions(bout.fighters[local_side]), str(Content.arena(stage.arena).get("id", "")), item_icon)
