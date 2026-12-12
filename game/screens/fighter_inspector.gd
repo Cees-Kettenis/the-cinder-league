@@ -5,24 +5,30 @@ const Stage = preload("res://game/combat/stage.gd")
 const Data = preload("res://game/catalog/data.gd")
 const Content = preload("res://game/catalog/content_catalog.gd")
 const Duel = preload("res://game/combat/duel.gd")
-const MOTIONS := ["Idle", "Town walk", "Advance", "Retreat", "Jump", "Jump back", "Quick",
+const MOTIONS := ["Idle", "Town walk", "Close range", "Advance", "Retreat", "Jump", "Jump back", "Quick",
 	"Attack", "Power", "Lunge", "Guard", "Taunt", "Sleep", "Potion", "Block", "Dodge", "Hit", "Yield", "Defeat", "Victory"]
 
 class Preview extends Stage:
+	var solo := true
 	var walk := false
 	var subject := 0
 
 	func _draw() -> void:
-		if not walk:
+		if not solo:
 			super._draw()
 			return
 		draw_rect(Rect2(Vector2.ZERO, size), Color("#384551"))
 		var gear := left_loadout if subject == 0 else right_loadout
+		var height := minf(size.x * .82, size.y * .80)
+		var feet := size * .5 + Vector2(-.08 if subject == 0 else .08, .48) * height
+		_draw_fighter_shadow(feet, height)
+		if not walk:
+			# Use the opening stance. At melee distance the arena tucks the elbow in.
+			var gap: float = height * SPACE_PER_FIGHTER_HEIGHT * (positions[1] - positions[0])
+			_draw_fighter(feet, height, gear, subject, gap, 0, 0, 0, 0)
+			return
 		var look := {} if subject == 0 else rival_look
 		var pose := _rest_pose(gear, look)
-		var height := minf(size.x * .66, size.y * .74)
-		var feet := size * Vector2(.5, .88)
-		_draw_fighter_shadow(feet, height)
 		var phase := elapsed / action_time
 		# A level, constant-speed stretch of street for scrubbing one stride.
 		var contacts := PackedVector3Array()
@@ -32,7 +38,8 @@ class Preview extends Stage:
 			var travel := (TownAmbience.PASSING - cycle + swing) * 870
 			contacts.append(Vector3(travel, 0, 1))
 		feet.y += height * _street_step(pose, phase, contacts, 1, gear)
-		_avatar(feet, height, gear, subject == 1, skin, hair, pose, look)
+		_avatar(feet, height, gear, subject == 1, skin if subject == 0 else rival_skin,
+			hair if subject == 0 else rival_hair, pose, look)
 
 var data: Data
 var stage := Preview.new()
@@ -89,13 +96,13 @@ func _ready() -> void:
 		toggle.custom_minimum_size.x = 108
 		row.add_child(toggle)
 		visible_parts[slot] = toggle
-		toggle.toggled.connect(func(_on: bool) -> void: _restart())
+		toggle.toggled.connect(_change_gear.unbind(1))
 		var list := OptionButton.new()
 		list.fit_to_longest_item = false
 		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(list)
 		equipment[slot] = list
-		list.item_selected.connect(func(_index: int) -> void: _restart())
+		list.item_selected.connect(_change_gear.unbind(1))
 	_label("Animation")
 	controls.add_child(motion)
 	for title in MOTIONS:
@@ -184,7 +191,11 @@ func _select_model(index: int) -> void:
 			list.text = list.get_item_text(list.selected)
 	_restart()
 
-func _restart() -> void:
+func _change_gear() -> void:
+	# Keep the same frame for comparisons, but rebuild attacks from their start.
+	_restart(stage.elapsed if stage.solo else 0.0)
+
+func _restart(time: float = 0.0) -> void:
 	var kit := {"armor": {}}
 	for slot in equipment:
 		if not visible_parts[slot].button_pressed:
@@ -204,6 +215,10 @@ func _restart() -> void:
 	var reacting := action in ["block", "dodge", "hit", "defeat", "yield"]
 	var side := 1 - subject if reacting else subject
 	var spell: Dictionary = data.items.get(motion.get_selected_metadata(), {}) if motion.selected >= MOTIONS.size() else {}
+	var solo := action in ["idle", "town_walk"]
+	if solo != stage.solo:
+		_reset_view()
+	stage.solo = solo
 	stage.walk = action == "town_walk"
 	stage.event = {}
 	stage.result_winner = -2
@@ -211,11 +226,17 @@ func _restart() -> void:
 	stage.crimson_wards = [false, false]
 	var attacker := stage.left_loadout if side == 0 else stage.right_loadout
 	var reach := int(data.items.get(attacker.get("weapon", ""), {}).get("reach", 1))
-	stage.positions = [14, 14 + reach] if spell.is_empty() else [14, 17]
+	var gap := reach if spell.is_empty() else 3
+	if solo:
+		gap = int(data.rules.starting_distance)
+	elif action == "close_range":
+		gap = 1
+	var left := floori((stage.arena_width - gap) * .5)
+	stage.positions = [left, left + gap]
 	stage.action_time = 1.15 if stage.walk else 4.8
 	if action == "victory":
 		stage.celebrate(subject)
-	elif action != "idle" and not stage.walk:
+	elif not solo and action != "close_range":
 		var change := {"side": side, "action": "attack" if reacting else action, "positions": stage.positions.duplicate(),
 			"critical": false, "blocked": action == "block", "miss": action == "dodge",
 			"health": [80, 80], "armor": [30, 30], "damage": 0, "armor_hit": 0}
@@ -249,7 +270,7 @@ func _restart() -> void:
 			stage.positions[side] -= distance if forward == (side == 0) else -distance
 		stage.animate(change)
 	timeline.max_value = stage.action_time
-	_seek(0)
+	_seek(time)
 
 func _set_playing(active: bool) -> void:
 	playing = active

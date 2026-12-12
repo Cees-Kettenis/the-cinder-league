@@ -2018,6 +2018,20 @@ func _check_game_buttons() -> void:
 		inspector_button.pressed.emit()
 		var inspector = ui.content.get_child(0)
 		if _check(inspector is FighterInspector, "The menu should open the inspector"):
+			var preview = inspector.stage
+			_check(preview.solo and not preview.walk and preview.positions[1] - preview.positions[0] == ui.data.rules.starting_distance,
+				"Idle should show the selected fighter in the normal opening stance")
+			_find_button(inspector, "Next").pressed.emit()
+			var paused_at: float = preview.elapsed
+			inspector.visible_parts.chest.button_pressed = false
+			_check(not preview.left_loadout.armor.has("chest") and not inspector.playing and preview.elapsed == paused_at,
+				"Removing armour should preserve the paused frame")
+			inspector.visible_parts.chest.button_pressed = true
+			var close := FighterInspector.MOTIONS.find("Close range")
+			inspector.motion.select(close)
+			inspector.motion.item_selected.emit(close)
+			_check(not preview.solo and preview.event.is_empty() and preview.positions[1] - preview.positions[0] == 1,
+				"Close range should show the adjacent fighters without starting an attack")
 			inspector.motion.select(1)
 			inspector.motion.item_selected.emit(1)
 			_find_button(inspector, "Next").pressed.emit()
