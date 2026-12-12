@@ -639,8 +639,25 @@ func _check_arm_fit(chest: Dictionary, family: String) -> void:
 	var image: Image = glove.texture.get_image()
 	if image.is_compressed():
 		image.decompress()
+	# The centre can be hidden while a flared corner pokes through. Sample
+	# the painted part of the whole cut, including the ends beyond the lip.
+	var plate: Image = bracer.texture.get_image()
+	if plate.is_compressed():
+		plate.decompress()
+	var edge := PackedVector2Array()
+	var stride: int = bracer.columns
+	for i in range(stride * 2 - 1, bracer.vertices.size(), stride):
+		var a: Vector2 = bracer.uv[i - stride] * Vector2(plate.get_size())
+		var b: Vector2 = bracer.uv[i] * Vector2(plate.get_size())
+		var steps := ceili(a.distance_to(b))
+		for j in steps:
+			var t := float(j) / steps
+			if plate.get_pixelv(a.lerp(b, t)).a > .15:
+				edge.append(bracer.vertices[i - stride].lerp(bracer.vertices[i], t))
+	_check(not edge.is_empty(), "%s should have a painted wrist edge" % family)
 	var pose := Rig.Pose.new()
-	for turn in [-.58, 0.0, .86, 1.63]:
+	for step in 72:
+		var turn := TAU * step / 72.0
 		pose.weapon_arm = Vector3(-.68, .42, turn)
 		var bones := Rig.transforms(pose)
 		var forearm := Armor.forearm_transform(bracer, bones)
@@ -649,11 +666,15 @@ func _check_arm_fit(chest: Dictionary, family: String) -> void:
 		_check((forearm * hinge).distance_to(bones[Rig.WEAPON_ELBOW] * elbow) < .01,
 			"%s forearm should stay at the elbow when the wrist turns" % family)
 		var palm: Transform2D = bones[Rig.WEAPON_WRIST] * glove.fit
-		var join: Vector2 = palm.affine_inverse() * (forearm * bracer.socket)
-		var covered := Rect2(Vector2.ZERO, image.get_size()).has_point(join) and image.get_pixelv(join).a > .9
-		if glove.has("front"):
-			covered = covered and Geometry2D.is_point_in_polygon(join, glove.front)
-		_check(covered, "%s gauntlet should cover the bracer opening at wrist angle %.2f" % [family, turn])
+		var to_glove := palm.affine_inverse() * forearm
+		for point in edge:
+			var join := to_glove * point
+			var covered := Rect2(Vector2.ZERO, image.get_size()).has_point(join) and image.get_pixelv(join).a > .9
+			if glove.has("front"):
+				covered = covered and Geometry2D.is_point_in_polygon(join, glove.front)
+			if not covered:
+				_check(false, "%s gauntlet should cover the full bracer edge at wrist angle %.2f" % [family, turn])
+				break
 
 func _check_fighter_rig() -> void:
 	var pose := Rig.Pose.new()

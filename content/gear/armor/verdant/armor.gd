@@ -9,7 +9,7 @@ const PARTS := {
 	"chest": {
 		"bracer_lip": [749, 317, 686, 475, 23],
 		"glove_cuff": Vector2(69, 559),
-		"glove_lip": [463, 685, 11, 49, 68, 72, 59],
+		"glove_lip": [455, 687, 12, 47, 65, 77, 84, 86, 83, 76, 61],
 		"wrist": Vector4(171, 755, 0.18, 1.2),
 		"texture": "res://content/gear/armor/verdant/chest.webp",
 		"offset": Vector2(-212.000, -291.333),
