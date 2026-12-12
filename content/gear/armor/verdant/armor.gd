@@ -7,19 +7,20 @@ const RIVAL_ORDER := 5
 
 const PARTS := {
 	"chest": {
+		"bracer_lip": [749, 317, 686, 475, 23],
+		"glove_cuff": Vector2(69, 559),
+		"glove_lip": [463, 685, 11, 49, 68, 72, 59],
 		"wrist": Vector4(171, 755, 0.18, 1.2),
 		"texture": "res://content/gear/armor/verdant/chest.webp",
-		"sleeve_tint": Color(.14, .25, .20),
 		"offset": Vector2(-212.000, -291.333),
 		"size": Vector2(375.333, 403.333),
 		# Map the sleeve and plate textures onto shoulder, elbow, and wrist joints.
 		"weapon_arm": [
-			{"joint": Rig.WEAPON_SHOULDER, "texture": "res://content/gear/armor/verdant/upper-arm.webp",
+			{"joint": Rig.WEAPON_SHOULDER, "under_pauldron": true, "texture": "res://content/gear/armor/verdant/upper-arm.webp",
 				"fit": Transform2D(Vector2(0.165187, -0.004587), Vector2(0.019690, 0.105174), Vector2(57.558667, -711.313333))},
 			{"joint": Rig.WEAPON_ELBOW, "texture": "res://content/gear/armor/verdant/forearm.webp",
 				"fit": Transform2D(Vector2(0.190782, -0.044229), Vector2(-0.048989, 0.263995), Vector2(77.248667, -672.746667))},
-			{"joint": Rig.WEAPON_WRIST, "texture": "res://content/gear/armor/verdant/gauntlet.webp",
-				"fit": Transform2D(Vector2(0.135417, 0), Vector2(0, 0.154562), Vector2(175.666667, -642.666667))},
+			{"joint": Rig.WEAPON_WRIST, "texture": "res://content/gear/armor/verdant/gauntlet.webp", "trim_top": 10},
 		],
 	},
 	"helmet": {
@@ -30,6 +31,7 @@ const PARTS := {
 		"visor": Vector4(579, 117, 0.22, 16),
 	},
 	"pants": {
+		"tucked_shins": [Vector3(18, 142, 650), Vector3(458, 607, 650)],
 		"waist": [12, 22, 34, 41, 41, 28, 26, 31, 15],
 		"texture": "res://content/gear/armor/verdant/pants.webp",
 		# Sections map armor pixel rows onto the leg pose so the armor bends with the fighter.
@@ -70,13 +72,13 @@ const PARTS := {
 	},
 	"shoes": {
 		"openings": [
-			{"span": Vector2(24, 112), "lip": [14, 25, 31, 40, 35]},
+			{"span": Vector2(16, 120), "lip": [7, 23, 31, 40, 30]},
 			{"span": Vector2(466, 594), "lip": [14, 19, 26, 35, 20]},
 		],
 		"texture": "res://content/gear/armor/verdant/shoes.webp",
 		"mesh": [
 			{"leg": 0, "rows": [
-				[Vector3(0, 147, 11), Vector3(112, 264, 1285)],
+				[Vector3(0, 147, 3), Vector3(112, 264, 1277)],
 				[Vector3(0, 147, 65), Vector3(112, 264, 1339)],
 				[Vector3(0, 147, 125), Vector3(112, 264, 1400)],
 				[Vector3(0, 147, 176), Vector3(112, 264, 1452)],

@@ -13,19 +13,18 @@ const PARTS := {
 		"closed": true,
 	},
 	"chest": {
+		"bracer_lip": [745, 349, 652, 475, 25],
+		"glove_cuff": Vector2(56, 550),
 		"wrist": Vector4(156, 754, 0.41, 1.62),
 		"texture": SANDHIDE.chest.texture,
 		"offset": SANDHIDE.chest.offset,
 		"size": SANDHIDE.chest.size,
-		"sleeve_tint": Color(.40, .33, .25),
 		"weapon_arm": [
-			{"joint": Rig.WEAPON_SHOULDER, "texture": ASSETS + "upper-arm.webp",
+			{"joint": Rig.WEAPON_SHOULDER, "under_pauldron": true, "texture": ASSETS + "upper-arm.webp",
 				"fit": Transform2D(Vector2(.157, -.0046), Vector2(.0197, .1052), Vector2(59, -711))},
 			{"joint": Rig.WEAPON_ELBOW, "texture": ASSETS + "forearm.webp",
 				"fit": Transform2D(Vector2(.178, -.0442), Vector2(-.0489, .244), Vector2(80, -664))},
-			{"joint": Rig.WEAPON_WRIST, "texture": ASSETS + "gauntlet.webp",
-				# Seat the palm over the mace handle and tuck the cuff into the bracer.
-				"fit": Transform2D(Vector2(.08788, .05927), Vector2(-.05723, .12062), Vector2(205.66, -664.39))},
+			{"joint": Rig.WEAPON_WRIST, "texture": ASSETS + "gauntlet.webp", "size": Vector2(87, 99)},
 		],
 		"shield_arm": [
 			{"joint": Rig.OFF_SHOULDER, "texture": ASSETS + "upper-arm.webp",

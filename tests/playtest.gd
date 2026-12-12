@@ -599,6 +599,8 @@ func _check_armor_fit() -> void:
 		if helmet.get("closed", false) and family != "quarry-watch":
 			_check(helmet.has("visor") and helmet.visor.w > 0, "%s should show the eye through its visor" % family)
 		var chest := Armor.rival_piece("chest", family)
+		if chest.has("weapon_arm"):
+			_check_arm_fit(chest, family)
 		for sleeve in chest.get("shield_arm", []):
 			if sleeve.joint == Rig.OFF_ELBOW:
 				_check(sleeve.has("front") and sleeve.front.size() == sleeve.uv.size(),
@@ -630,6 +632,28 @@ func _check_armor_fit() -> void:
 			for row in pants.mesh[0].joined_rows:
 				_check(legs[0][row * columns + columns - 1].is_equal_approx(legs[1][row * columns]),
 					"%s waist and crotch should stay joined when the legs move" % family)
+
+func _check_arm_fit(chest: Dictionary, family: String) -> void:
+	var bracer: Dictionary = chest.weapon_arm[1]
+	var glove: Dictionary = chest.weapon_arm[2]
+	var image: Image = glove.texture.get_image()
+	if image.is_compressed():
+		image.decompress()
+	var pose := Rig.Pose.new()
+	for turn in [-.58, 0.0, .86, 1.63]:
+		pose.weapon_arm = Vector3(-.68, .42, turn)
+		var bones := Rig.transforms(pose)
+		var forearm := Armor.forearm_transform(bracer, bones)
+		var elbow := Rig.local(Rig.PIVOTS[Rig.WEAPON_ELBOW])
+		var hinge: Vector2 = bracer.fit.affine_inverse() * elbow
+		_check((forearm * hinge).distance_to(bones[Rig.WEAPON_ELBOW] * elbow) < .01,
+			"%s forearm should stay at the elbow when the wrist turns" % family)
+		var palm: Transform2D = bones[Rig.WEAPON_WRIST] * glove.fit
+		var join: Vector2 = palm.affine_inverse() * (forearm * bracer.socket)
+		var covered := Rect2(Vector2.ZERO, image.get_size()).has_point(join) and image.get_pixelv(join).a > .9
+		if glove.has("front"):
+			covered = covered and Geometry2D.is_point_in_polygon(join, glove.front)
+		_check(covered, "%s gauntlet should cover the bracer opening at wrist angle %.2f" % [family, turn])
 
 func _check_fighter_rig() -> void:
 	var pose := Rig.Pose.new()

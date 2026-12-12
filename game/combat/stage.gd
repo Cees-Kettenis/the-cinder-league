@@ -844,8 +844,8 @@ func _avatar(feet: Vector2, height: float, gear: Dictionary, facing_left: bool, 
 	var armor_tint := _armor_tint(look, tint)
 	draw_set_transform_matrix(body)
 	var near_arm := Rig.draw_skin(self, bones, skin_index, hair_index, firm_weapon_arm, skin_part, tint,
-		not boots.is_empty(), not pants.is_empty(), helmet.get("closed", false), chest.get("sleeve_tint", Color.WHITE),
-		rig_pose.rigid_feet, cuffs, walking, not chest.is_empty())
+		not boots.is_empty(), not pants.is_empty(), helmet.get("closed", false), chest.has("weapon_arm"),
+		rig_pose.rigid_feet, cuffs, walking, not chest.is_empty(), not shield.is_empty())
 	var clock := elapsed if kind == "town" else idle_time
 	var blink := fposmod(clock + 1.7 * skin_index + (.85 if facing_left else 0.0), 4.73)
 	var closure := 0.0
@@ -1805,7 +1805,7 @@ func _draw_finisher(feet: Vector2, height: float, loser: int, recovery: float, v
 		draw_set_transform_matrix(piece)
 		Rig.draw_skin(self, bones, rival_skin if loser == 1 else skin, rival_hair if loser == 1 else hair,
 			false, Rig.SkinPart.HEAD_ONLY if severed_head else Rig.SkinPart.ARM_ONLY, Color.WHITE, false, false,
-			_closed_helmet(armor, look), chest.get("sleeve_tint", Color.WHITE))
+			_closed_helmet(armor, look), chest.has("weapon_arm"))
 		_draw_cut(cut)
 		if severed_head:
 			_draw_helmet(_armor_piece(armor, look, "helmet"), bones, armor_tint, rival_skin if loser == 1 else skin, Color.WHITE)

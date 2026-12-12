@@ -12,9 +12,11 @@ const ITEMS := [
 
 const PARTS := {
 	"chest": {
+		"bracer_lip": [745, 382, 671, 526, 19],
+		"glove_cuff": Vector2(122, 552),
+		"glove_lip": [456, 641, 19, 86, 129, 167, 180],
 		"wrist": Vector4(179, 760, 0.08, 1.24),
 		"texture": "res://content/gear/armor/court/chest.webp",
-		"sleeve_tint": Color(.12, .26, .9),
 		"offset": Vector2(-213.333, -292.667),
 		"size": Vector2(374.667, 407.333),
 		# Map the sleeve and plate textures onto shoulder, elbow, and wrist joints.
@@ -23,8 +25,7 @@ const PARTS := {
 				"fit": Transform2D(Vector2(0.164614, -0.007216), Vector2(0.024002, 0.104535), Vector2(53.672667, -711.388667))},
 			{"joint": Rig.WEAPON_ELBOW, "texture": "res://content/gear/armor/court/forearm.webp",
 				"fit": Transform2D(Vector2(0.187365, -0.045244), Vector2(-0.045867, 0.257596), Vector2(79.674000, -679.568667))},
-			{"joint": Rig.WEAPON_WRIST, "texture": "res://content/gear/armor/court/gauntlet.webp",
-				"fit": Transform2D(Vector2(0.135417, 0), Vector2(0, 0.169474), Vector2(175.666667, -642.666667))},
+			{"joint": Rig.WEAPON_WRIST, "texture": "res://content/gear/armor/court/gauntlet.webp"},
 		],
 	},
 	"helmet": {

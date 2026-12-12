@@ -109,6 +109,7 @@ static var _waist_vertices := PackedInt32Array()
 static var _trouser_vertices := PackedInt32Array()
 static var _covered_head_vertices := PackedInt32Array()
 static var _sleeve_vertices := PackedInt32Array()
+static var _off_hand_vertices := PackedInt32Array()
 
 ## Convert a point in the base sprite's source pixels to fighter-local coordinates with the feet near the origin.
 static func local(point: Vector2) -> Vector2:
@@ -194,7 +195,8 @@ static func _solve_chain(upper: Vector2, lower: Vector2, target: Vector2, end_an
 static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, hair: int,
 		firm_weapon_arm: bool = false, part: SkinPart = SkinPart.WHOLE, tint: Color = Color.WHITE,
 		wearing_boots: bool = false, wearing_pants: bool = false, closed_helmet: bool = false,
-		sleeve_tint: Color = Color.WHITE, rigid_feet: bool = false, cuffs: Array = [], walking: bool = false, wearing_chest: bool = false) -> Callable:
+		plated_arms: bool = false, rigid_feet: bool = false, cuffs: Array = [], walking: bool = false,
+		wearing_chest: bool = false, holding_shield: bool = false) -> Callable:
 	if _points.is_empty():
 		_build_mesh()
 	var vertices := PackedVector2Array()
@@ -215,11 +217,15 @@ static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, 
 			vertices[index] = bones[int(binding.x)] * point
 		else:
 			vertices[index] = _deform(point, binding, bones)
-	if wearing_pants and wearing_chest:
+	if wearing_chest and (wearing_pants or plated_arms):
 		# Draw in the flared sides of the shirt beneath the breastplate.
 		for index in _waist_vertices:
 			var pixel := (_points[index] - ORIGIN) / PIXEL_SCALE
-			pixel.x = lerpf(pixel.x, 484, .055 * smoothstep(660, 810, pixel.y))
+			var tuck := .055 * smoothstep(660, 810, pixel.y) if wearing_pants else 0.0
+			if plated_arms:
+				# Keep the loose shirt fold inside the metal breastplate.
+				tuck += .16 * (1.0 - smoothstep(0, 99, absf(pixel.y - 635)))
+			pixel.x = lerpf(pixel.x, 484, tuck)
 			vertices[index] = _deform(local(pixel), bindings[index], bones)
 	if wearing_boots and cuffs.size() == 2:
 		for index in _ankle_vertices:
@@ -237,12 +243,16 @@ static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, 
 		SkinPart.WITHOUT_ARM: indices = _without_arm_indices
 		SkinPart.ARM_ONLY: indices = _arm_indices
 	var colors := _street_colors if walking else _vertex_colors
-	if tint != Color.WHITE or wearing_boots or wearing_pants or closed_helmet or sleeve_tint != Color.WHITE:
+	if tint != Color.WHITE or wearing_boots or wearing_pants or closed_helmet or plated_arms or holding_shield:
 		colors = colors.duplicate()
-	if sleeve_tint != Color.WHITE:
+	# The articulated pieces supply the arm silhouettes, including the
+	# closed gauntlet. Only an empty off hand needs the painted fist.
+	if plated_arms:
 		for index in _sleeve_vertices:
-			# Dark fitted padding remains visible between the articulated plates.
-			colors[index] = sleeve_tint
+			colors[index] = Color.TRANSPARENT
+	if holding_shield:
+		for index in _off_hand_vertices:
+			colors[index] = Color.TRANSPARENT
 	if tint != Color.WHITE:
 		for index in colors.size():
 			colors[index] *= tint
@@ -368,15 +378,17 @@ static func _build_mesh() -> void:
 			for column in columns:
 				var pixel := Vector2(lerpf(edges[strip], edges[strip + 1], float(column) / (columns - 1)), y)
 				var binding := _skin_binding(pixel, strip, edges)
-				if (strip == 2 and y >= 480 and y < ARM_END) or (strip == 0 and y >= 432 and y <= 744):
+				if (strip == 2 and y >= 456 and y <= ARM_END) or (strip == 0 and y >= 408 and y <= 696):
 					_sleeve_vertices.append(_points.size())
+				if strip == 0 and y >= 720 and y <= 912:
+					_off_hand_vertices.append(_points.size())
 				if y >= 1272 and y < BOOT_REPLACEMENT_LINE:
 					_ankle_vertices.append(_points.size())
 				if y >= BOOT_REPLACEMENT_LINE:
 					_starter_shoe_vertices.append(_points.size())
 				# The armor replaces the starter trousers. Keep the shirt under
 				# the belt, the free hand at its side, and the unarmored ankles.
-				if y >= 648 and y < 864 and (strip == 1 or (strip == 2 and y >= ARM_END)):
+				if y >= 552 and y < 864 and (strip == 1 or (strip == 2 and y >= ARM_END)):
 					_waist_vertices.append(_points.size())
 				if y >= 864 and y <= 1296 and (strip != 0 or y > 912):
 					_trouser_vertices.append(_points.size())

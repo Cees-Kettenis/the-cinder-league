@@ -16,21 +16,26 @@ const PARTS := {
 	"helmet": {"texture": ASSETS + "helmet.webp", "offset": BASE.helmet.offset, "size": BASE.helmet.size, "closed": true,
 		"visor": Vector4(577, 133, 0.15, 13)},
 	"chest": {
+		"bracer_lip": BASE.chest.bracer_lip,
+		"glove_cuff": BASE.chest.glove_cuff,
+		"glove_lip": BASE.chest.glove_lip,
 		"wrist": Vector4(171, 756, 0.23, 1.2),
 		"texture": ASSETS + "chest.webp",
 		"offset": BASE.chest.offset,
 		"size": BASE.chest.size,
-		"sleeve_tint": Color(.14, .19, .14),
 		"weapon_arm": [
 			{"joint": BASE.chest.weapon_arm[0].joint, "under_pauldron": true, "fit": BASE.chest.weapon_arm[0].fit, "texture": ASSETS + "upper-arm.webp"},
 			{"joint": BASE.chest.weapon_arm[1].joint, "fit": BASE.chest.weapon_arm[1].fit, "texture": ASSETS + "forearm.webp"},
-			{"joint": BASE.chest.weapon_arm[2].joint, "fit": BASE.chest.weapon_arm[2].fit, "texture": ASSETS + "gauntlet.webp"},
+			{"joint": BASE.chest.weapon_arm[2].joint, "texture": ASSETS + "gauntlet.webp"},
 		],
 	},
-	"pants": {"texture": ASSETS + "pants.webp", "waist": BASE.pants.waist, "mesh": BASE.pants.mesh},
-	"shoes": {"texture": ASSETS + "shoes.webp", "mesh": BASE.shoes.mesh,
+	"pants": {
+		"tucked_shins": [Vector3(24, 123, 650), Vector3(500, 602, 650)],"texture": ASSETS + "pants.webp", "waist": BASE.pants.waist, "mesh": BASE.pants.mesh,
+	},
+	"shoes": {
+		"texture": ASSETS + "shoes.webp", "mesh": BASE.shoes.mesh,
 		"openings": [
-			{"span": Vector2(74, 136), "lip": [21, 35, 43, 48, 44]},
+			{"span": Vector2(75, 145), "lip": [11, 32, 43, 48, 41]},
 			{"span": Vector2(463, 601), "lip": [11, 16, 24, 27, 15]},
 		],
 	},

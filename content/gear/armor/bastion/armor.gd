@@ -12,9 +12,11 @@ const ITEMS := [
 
 const PARTS := {
 	"chest": {
+		"bracer_lip": [750, 313, 697, 476, 24],
+		"glove_cuff": Vector2(91, 563),
+		"glove_lip": [445, 685, 17, 61, 92, 101, 83],
 		"wrist": Vector4(171, 758, 0.22, 1.2),
 		"texture": "res://content/gear/armor/bastion/chest.webp",
-		"sleeve_tint": Color(.22, .20, .17),
 		"offset": Vector2(-212.000, -291.333),
 		"size": Vector2(375.333, 403.333),
 		# Map the sleeve and plate textures onto shoulder, elbow, and wrist joints.
@@ -23,8 +25,7 @@ const PARTS := {
 				"fit": Transform2D(Vector2(0.165187, -0.004587), Vector2(0.019690, 0.105174), Vector2(57.558667, -711.313333))},
 			{"joint": Rig.WEAPON_ELBOW, "texture": "res://content/gear/armor/bastion/forearm.webp",
 				"fit": Transform2D(Vector2(0.190782, -0.044229), Vector2(-0.048989, 0.263995), Vector2(77.248667, -672.746667))},
-			{"joint": Rig.WEAPON_WRIST, "texture": "res://content/gear/armor/bastion/gauntlet.webp",
-				"fit": Transform2D(Vector2(0.135417, 0), Vector2(0, 0.154562), Vector2(175.666667, -642.666667))},
+			{"joint": Rig.WEAPON_WRIST, "texture": "res://content/gear/armor/bastion/gauntlet.webp"},
 		],
 	},
 	"helmet": {
@@ -75,13 +76,13 @@ const PARTS := {
 	},
 	"shoes": {
 		"openings": [
-			{"span": Vector2(29, 120), "lip": [14, 29, 34, 41, 36]},
+			{"span": Vector2(24, 124), "lip": [8, 28, 32, 42, 30]},
 			{"span": Vector2(467, 583), "lip": [18, 27, 20, 28, 19]},
 		],
 		"texture": "res://content/gear/armor/bastion/shoes.webp",
 		"mesh": [
 			{"leg": 0, "rows": [
-				[Vector3(0, 147, 11), Vector3(112, 264, 1285)],
+				[Vector3(0, 147, 3), Vector3(112, 264, 1277)],
 				[Vector3(0, 147, 65), Vector3(112, 264, 1339)],
 				[Vector3(0, 147, 125), Vector3(112, 264, 1400)],
 				[Vector3(0, 147, 176), Vector3(112, 264, 1452)],
