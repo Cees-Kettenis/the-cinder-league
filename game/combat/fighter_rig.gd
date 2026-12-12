@@ -222,7 +222,7 @@ static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, 
 		# Draw in the flared sides of the shirt beneath the breastplate.
 		for index in _waist_vertices:
 			var pixel := (_points[index] - ORIGIN) / PIXEL_SCALE
-			var tuck := .055 * smoothstep(660, 810, pixel.y) if wearing_pants else 0.0
+			var tuck := .30 * smoothstep(660, 790, pixel.y) if wearing_pants else 0.0
 			if plated_arms:
 				# Keep the loose shirt fold inside the metal breastplate.
 				tuck += .16 * (1.0 - smoothstep(0, 99, absf(pixel.y - 635)))
@@ -272,7 +272,7 @@ static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, 
 		if wearing_chest:
 			for index in _waist_vertices:
 				var y := (_points[index].y - ORIGIN.y) / PIXEL_SCALE
-				colors[index] = tint.darkened(.48 * smoothstep(630, 790, y))
+				colors[index] = Color.TRANSPARENT if y >= 816 else tint.darkened(.48 * smoothstep(630, 790, y))
 		if wearing_boots:
 			for index in _ankle_vertices:
 				colors[index] = Color(colors[index], 0.0)
