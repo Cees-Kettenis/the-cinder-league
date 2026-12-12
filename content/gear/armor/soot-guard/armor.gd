@@ -10,16 +10,20 @@ const PARTS := {
 	"helmet": {"texture": ASSETS + "helmet.webp", "offset": BASE.helmet.offset, "size": BASE.helmet.size, "closed": true,
 		"barred": true, "visor": Vector4(564, 126, 0.12, 18)},
 	"chest": {
+		"bracer_lip": [749, 390, 595, 480, 22],
+		"glove_cuff": Vector2(30, 555),
 		"wrist": Vector4(197, 750, -0.34, 1.24),
 		"texture": ASSETS + "chest.webp", "offset": BASE.chest.offset, "size": BASE.chest.size,
-		"sleeve_tint": Color(.20, .18, .19),
 		"weapon_arm": [
-			{"joint": BASE.chest.weapon_arm[0].joint, "fit": BASE.chest.weapon_arm[0].fit, "texture": ASSETS + "upper-arm.webp"},
+			{"joint": BASE.chest.weapon_arm[0].joint, "under_pauldron": true, "fit": BASE.chest.weapon_arm[0].fit, "texture": ASSETS + "upper-arm.webp"},
 			{"joint": BASE.chest.weapon_arm[1].joint, "fit": BASE.chest.weapon_arm[1].fit, "texture": ASSETS + "forearm.webp"},
-			{"joint": BASE.chest.weapon_arm[2].joint, "fit": BASE.chest.weapon_arm[2].fit, "texture": ASSETS + "gauntlet.webp"},
+			{"joint": BASE.chest.weapon_arm[2].joint, "texture": ASSETS + "gauntlet.webp"},
 		],
 	},
-	"pants": {"texture": ASSETS + "pants.webp", "waist": BASE.pants.waist, "mesh": BASE.pants.mesh},
+	"pants": {
+		"texture": ASSETS + "pants.webp", "waist": BASE.pants.waist, "mesh": BASE.pants.mesh,
+		"tucked_shins": BASE.pants.tucked_shins,
+	},
 	"shoes": {"texture": ASSETS + "shoes.webp", "openings": BASE.shoes.openings, "mesh": BASE.shoes.mesh},
 	"shield": {"texture": ASSETS + "shield.webp", "size": BASE.shield.size},
 }

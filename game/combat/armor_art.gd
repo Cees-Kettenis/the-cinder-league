@@ -11,6 +11,9 @@ const ANCHORS := {
 	"shoes": Rig.PELVIS,
 }
 const LEGACY_SETS := ["leather", "studded", "mail"]
+# The bracer ends just inside the glove, in the wrist's local frame.
+const GLOVE_CUFF := Rig.PIVOTS[Rig.WEAPON_WRIST] + Vector2(-29, 33)
+const BRACER_END := GLOVE_CUFF + Vector2(21, -7)
 const SHIELD_CENTER := Rig.ORIGIN + Vector2(196, 658) * Rig.PIXEL_SCALE
 
 static func equipped(item: Dictionary) -> Dictionary:
@@ -55,10 +58,73 @@ static func load_piece(definition: Dictionary) -> Dictionary:
 			var mirror := Transform2D(off.angle(), b).scaled_local(Vector2(off.length() / arm.length(), -1.0))
 			var fit: Transform2D = mirror * Transform2D(arm.angle(), a).affine_inverse() * section.fit
 			piece.shield_arm.append({"joint": other, "texture": section.texture, "fit": fit})
+	# Fit the two sides independently after mirroring the original artwork.
+	for section in piece.get("weapon_arm", []):
+		match section.joint:
+			Rig.WEAPON_SHOULDER:
+				# Extend into the shoulder cap, keeping the elbow end in place.
+				var extra := Vector2(10, 37)
+				section.fit.origin -= extra
+				section.fit.y += extra / section.texture.get_height()
+			Rig.WEAPON_ELBOW:
+				_fit_forearm(section, piece.bracer_lip)
+			Rig.WEAPON_WRIST:
+				_fit_glove(section, piece.glove_cuff, piece.get("glove_lip", []))
 	for section in piece.get("shield_arm", []):
+		if section.joint == Rig.OFF_SHOULDER:
+			var middle: Vector2 = section.fit.x * section.texture.get_width() * .5
+			section.fit.origin -= middle * .32
+			section.fit.x *= 1.32
 		if section.joint == Rig.OFF_ELBOW and piece.has("wrist"):
 			_fit_bracer(section, piece.wrist)
 	return piece
+
+# Trace the front edge of the slanted bracer opening in texture pixels.
+# The rear wall would otherwise appear in front of the gauntlet.
+static func _fit_forearm(section: Dictionary, lip: Array) -> void:
+	var size: Vector2 = section.texture.get_size()
+	var start := Vector2(lip[0], lip[1])
+	var end := Vector2(lip[2], lip[3])
+	section.front = PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), Vector2(size.x, start.y - 12)])
+	for i in 13:
+		var t := i / 12.0
+		var point := start.lerp(end, t)
+		point.x -= lip[4] * 4.0 * t * (1.0 - t)
+		section.front.append(point)
+	section.socket = start.lerp(end, .5) - Vector2(lip[4], 0)
+	section.front.append(Vector2(end.x, size.y))
+	section.front.append(Vector2(0, size.y))
+	section.uv = _texture_coordinates(section.front, size)
+
+# The palm and fingers stay rigid. Only the fitted forearm changes length
+# as the cuff travels around the wrist pivot.
+static func _fit_glove(section: Dictionary, cuff: Vector2, lip: Array) -> void:
+	var size: Vector2 = section.texture.get_size()
+	var extent: Vector2 = section.get("size", Vector2(98, 104))
+	var fit := Transform2D(.24, Rig.local(GLOVE_CUFF)).scaled_local(extent / size)
+	section.fit = fit.translated_local(-cuff)
+	if lip.is_empty():
+		return
+	var top: float = section.get("trim_top", 0.0)
+	section.front = PackedVector2Array([Vector2(0, top), Vector2(size.x, top), size, Vector2(0, size.y)])
+	for i in range(4, -1, -1):
+		section.front.append(Vector2(lip[i + 2], lerpf(lip[0], lip[1], i / 4.0)))
+	section.uv = _texture_coordinates(section.front, size)
+
+static func _texture_coordinates(points: PackedVector2Array, size: Vector2) -> PackedVector2Array:
+	var uv := PackedVector2Array()
+	for point in points:
+		uv.append(point / size)
+	return uv
+
+static func forearm_transform(section: Dictionary, bones: Array[Transform2D]) -> Transform2D:
+	var elbow := Rig.local(Rig.PIVOTS[Rig.WEAPON_ELBOW])
+	var start := bones[Rig.WEAPON_ELBOW] * elbow
+	var end := bones[Rig.WEAPON_WRIST] * Rig.local(BRACER_END)
+	var arm: Vector2 = section.fit * section.socket - elbow
+	var posed := Transform2D((end - start).angle(), start)
+	posed = posed.scaled_local(Vector2(start.distance_to(end) / arm.length(), 1))
+	return posed * Transform2D(arm.angle(), elbow).affine_inverse() * section.fit
 
 # The off hand is bare. Cut away the inside of the mirrored bracer and
 # center the remaining lip over the wrist without moving the elbow.
@@ -80,9 +146,7 @@ static func _fit_bracer(section: Dictionary, wrist: Vector4) -> void:
 		return
 	section.fit = adjust * fit
 	section.front = clipped[0]
-	section.uv = PackedVector2Array()
-	for point in section.front:
-		section.uv.append(point / size)
+	section.uv = _texture_coordinates(section.front, size)
 
 # Belt and boot lip heights are sampled at equal intervals in the painted
 # texture. Start the mesh on the near rim, leaving the tucked layer visible.
@@ -128,6 +192,16 @@ static func _fit_opening(piece: Dictionary, part: Dictionary) -> void:
 			if row > 0 and column > 0:
 				_quad(part.indices, part.uv.size() - columns - 2, columns)
 
+	# Some shin plates have a painted lower rim. Keep it inside the boot
+	# while preserving the full hem when the fighter wears trousers alone.
+	if piece.has("tucked_shins"):
+		part.tucked_uv = part.uv.duplicate()
+		for row in range(part.rows.size() - 2, part.rows.size()):
+			var source: Vector3 = piece.tucked_shins[side] if row == part.rows.size() - 2 else part.rows[-2][0]
+			for column in columns:
+				var x := lerpf(source.x, source.y, part.rim[column].across)
+				part.tucked_uv[row * columns + column] = Vector2(x, source.z) / extent
+
 static func boot_cuffs(boots: Dictionary) -> Array:
 	var cuffs := []
 	for part in boots.get("mesh", []):
@@ -165,9 +239,12 @@ static func draw_weapon_arm(canvas: CanvasItem, chest: Dictionary, body: Transfo
 				source.size.y *= 1.0 - cut
 		elif skin_part == Rig.SkinPart.WITHOUT_ARM:
 			continue
-		# Apply the sprite fit in joint coordinates, then place that joint in the scene.
-		canvas.draw_set_transform_matrix(body * bones[joint] * fit)
-		canvas.draw_texture_rect_region(texture, source, source, tint)
+		var transform := forearm_transform(piece, bones) if joint == Rig.WEAPON_ELBOW else bones[joint] * fit
+		canvas.draw_set_transform_matrix(body * transform)
+		if piece.has("front"):
+			canvas.draw_polygon(piece.front, PackedColorArray([tint]), piece.uv, texture)
+		else:
+			canvas.draw_texture_rect_region(texture, source, source, tint)
 
 static func draw(canvas: CanvasItem, sprite: Dictionary, slot: String, bones: Array[Transform2D],
 		tint: Color, rigid_feet: bool = false, cuffs: Array = [], walking: bool = false) -> void:
@@ -221,7 +298,8 @@ static func _draw_chest(canvas: CanvasItem, texture: Texture2D, origin: Vector2,
 static func _draw_leg(canvas: CanvasItem, texture: Texture2D, part: Dictionary, bones: Array[Transform2D],
 		tint: Color, rigid_feet: bool, cuffs: Array, knee_blend: float, side: int) -> void:
 	var vertices := leg_vertices(part, bones, rigid_feet, cuffs, knee_blend, side)
-	_draw_mesh(canvas, texture, vertices, part.uv, part.indices, tint)
+	var uv: PackedVector2Array = part.tucked_uv if not cuffs.is_empty() and part.has("tucked_uv") else part.uv
+	_draw_mesh(canvas, texture, vertices, uv, part.indices, tint)
 
 static func leg_vertices(part: Dictionary, bones: Array[Transform2D], rigid_feet: bool,
 		cuffs: Array, knee_blend: float, side: int) -> PackedVector2Array:

@@ -12,9 +12,10 @@ const ITEMS := [
 
 const PARTS := {
 	"chest": {
+		"bracer_lip": [757, 315, 698, 481, 22],
+		"glove_cuff": Vector2(65, 562),
 		"wrist": Vector4(171, 759, 0.22, 1.2),
 		"texture": "res://content/gear/armor/glassguard/chest.webp",
-		"sleeve_tint": Color(.29, .125, .85),
 		"offset": Vector2(-212.000, -291.333),
 		"size": Vector2(375.333, 403.333),
 		# Map the sleeve and plate textures onto shoulder, elbow, and wrist joints.
@@ -23,8 +24,7 @@ const PARTS := {
 				"fit": Transform2D(Vector2(0.165187, -0.004587), Vector2(0.019690, 0.105174), Vector2(57.558667, -711.313333))},
 			{"joint": Rig.WEAPON_ELBOW, "texture": "res://content/gear/armor/glassguard/forearm.webp",
 				"fit": Transform2D(Vector2(0.190782, -0.044229), Vector2(-0.048989, 0.263995), Vector2(77.248667, -672.746667))},
-			{"joint": Rig.WEAPON_WRIST, "texture": "res://content/gear/armor/glassguard/gauntlet.webp",
-				"fit": Transform2D(Vector2(0.135417, 0), Vector2(0, 0.154562), Vector2(175.666667, -642.666667))},
+			{"joint": Rig.WEAPON_WRIST, "texture": "res://content/gear/armor/glassguard/gauntlet.webp"},
 		],
 	},
 	"helmet": {
@@ -75,7 +75,7 @@ const PARTS := {
 	},
 	"shoes": {
 		"openings": [
-			{"span": Vector2(33, 119), "lip": [16, 30, 42, 53, 45]},
+			{"span": Vector2(28, 126), "lip": [14, 31, 42, 52, 36]},
 			{"span": Vector2(466, 574), "lip": [14, 25, 12, 26, 14]},
 		],
 		"texture": "res://content/gear/armor/glassguard/shoes.webp",

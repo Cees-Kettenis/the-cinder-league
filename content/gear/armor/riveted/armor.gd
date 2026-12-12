@@ -7,19 +7,19 @@ const RIVAL_ORDER := 4
 
 const PARTS := {
 	"chest": {
+		"bracer_lip": [748, 306, 683, 475, 23],
+		"glove_cuff": Vector2(61, 560),
 		"wrist": Vector4(168, 751, 0.22, 1.15),
 		"texture": "res://content/gear/armor/riveted/chest.webp",
-		"sleeve_tint": Color(.13, .19, .23),
 		"offset": Vector2(-212.000, -291.333),
 		"size": Vector2(375.333, 403.333),
 		# Map the sleeve and plate textures onto shoulder, elbow, and wrist joints.
 		"weapon_arm": [
-			{"joint": Rig.WEAPON_SHOULDER, "texture": "res://content/gear/armor/riveted/upper-arm.webp",
+			{"joint": Rig.WEAPON_SHOULDER, "under_pauldron": true, "texture": "res://content/gear/armor/riveted/upper-arm.webp",
 				"fit": Transform2D(Vector2(0.165187, -0.004587), Vector2(0.019690, 0.105174), Vector2(57.558667, -711.313333))},
 			{"joint": Rig.WEAPON_ELBOW, "texture": "res://content/gear/armor/riveted/forearm.webp",
 				"fit": Transform2D(Vector2(0.190782, -0.044229), Vector2(-0.048989, 0.263995), Vector2(77.248667, -672.746667))},
-			{"joint": Rig.WEAPON_WRIST, "texture": "res://content/gear/armor/riveted/gauntlet.webp",
-				"fit": Transform2D(Vector2(0.135417, 0), Vector2(0, 0.154562), Vector2(175.666667, -642.666667))},
+			{"joint": Rig.WEAPON_WRIST, "texture": "res://content/gear/armor/riveted/gauntlet.webp"},
 		],
 	},
 	"helmet": {

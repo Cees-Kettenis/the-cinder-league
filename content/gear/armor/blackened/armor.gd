@@ -7,19 +7,19 @@ const RIVAL_ORDER := 3
 
 const PARTS := {
 	"chest": {
+		"bracer_lip": [742, 316, 682, 477, 19],
+		"glove_cuff": Vector2(60, 590),
 		"wrist": Vector4(171, 752, 0.12, 1.2),
 		"texture": "res://content/gear/armor/blackened/chest.webp",
-		"sleeve_tint": Color(.22, .14, .13),
 		"offset": Vector2(-212.000, -291.333),
 		"size": Vector2(375.333, 403.333),
 		# Map the sleeve and plate textures onto shoulder, elbow, and wrist joints.
 		"weapon_arm": [
-			{"joint": Rig.WEAPON_SHOULDER, "texture": "res://content/gear/armor/blackened/upper-arm.webp",
+			{"joint": Rig.WEAPON_SHOULDER, "under_pauldron": true, "texture": "res://content/gear/armor/blackened/upper-arm.webp",
 				"fit": Transform2D(Vector2(0.165187, -0.004587), Vector2(0.019690, 0.105174), Vector2(57.558667, -711.313333))},
 			{"joint": Rig.WEAPON_ELBOW, "texture": "res://content/gear/armor/blackened/forearm.webp",
 				"fit": Transform2D(Vector2(0.190782, -0.044229), Vector2(-0.048989, 0.263995), Vector2(77.248667, -672.746667))},
-			{"joint": Rig.WEAPON_WRIST, "texture": "res://content/gear/armor/blackened/gauntlet.webp",
-				"fit": Transform2D(Vector2(0.135417, 0), Vector2(0, 0.154562), Vector2(175.666667, -642.666667))},
+			{"joint": Rig.WEAPON_WRIST, "texture": "res://content/gear/armor/blackened/gauntlet.webp"},
 		],
 	},
 	"helmet": {
@@ -30,6 +30,7 @@ const PARTS := {
 		"visor": Vector4(567, 130, 0.18, 22),
 	},
 	"pants": {
+		"tucked_shins": [Vector3(20, 143, 650), Vector3(468, 598, 650)],
 		"waist": [10, 16, 21, 26, 29, 30, 22, 23, 14],
 		"texture": "res://content/gear/armor/blackened/pants.webp",
 		# Sections map armor pixel rows onto the leg pose so the armor bends with the fighter.
@@ -70,13 +71,13 @@ const PARTS := {
 	},
 	"shoes": {
 		"openings": [
-			{"span": Vector2(30, 121), "lip": [15, 24, 30, 34, 32]},
+			{"span": Vector2(24, 130), "lip": [10, 23, 30, 34, 27]},
 			{"span": Vector2(469, 586), "lip": [13, 22, 26, 23, 15]},
 		],
 		"texture": "res://content/gear/armor/blackened/shoes.webp",
 		"mesh": [
 			{"leg": 0, "rows": [
-				[Vector3(0, 147, 11), Vector3(112, 264, 1285)],
+				[Vector3(0, 147, 3), Vector3(112, 264, 1277)],
 				[Vector3(0, 147, 65), Vector3(112, 264, 1339)],
 				[Vector3(0, 147, 125), Vector3(112, 264, 1400)],
 				[Vector3(0, 147, 176), Vector3(112, 264, 1452)],
