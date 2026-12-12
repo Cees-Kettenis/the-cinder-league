@@ -14,7 +14,7 @@ const PARTS := {
 	"chest": {
 		"bracer_lip": [746, 325, 695, 478, 23],
 		"glove_cuff": Vector2(81, 560),
-		"glove_lip": [439, 680, 13, 57, 77, 82, 65],
+		"glove_lip": [439, 679, 16, 60, 78, 90, 96, 99, 95, 85, 68],
 		"wrist": Vector4(171, 757, 0.23, 1.2),
 		"texture": "res://content/gear/armor/crimson/chest.webp",
 		"offset": Vector2(-212.000, -291.333),

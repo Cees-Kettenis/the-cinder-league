@@ -14,7 +14,7 @@ const PARTS := {
 	"chest": {
 		"bracer_lip": [745, 382, 671, 526, 19],
 		"glove_cuff": Vector2(122, 552),
-		"glove_lip": [456, 641, 19, 86, 129, 167, 180],
+		"glove_lip": [456, 640, 24, 80, 110, 132, 149, 163, 173, 178, 179],
 		"wrist": Vector4(179, 760, 0.08, 1.24),
 		"texture": "res://content/gear/armor/court/chest.webp",
 		"offset": Vector2(-213.333, -292.667),

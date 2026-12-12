@@ -13,7 +13,7 @@ const ANCHORS := {
 const LEGACY_SETS := ["leather", "studded", "mail"]
 # The bracer ends just inside the glove, in the wrist's local frame.
 const GLOVE_CUFF := Rig.PIVOTS[Rig.WEAPON_WRIST] + Vector2(-29, 33)
-const BRACER_END := GLOVE_CUFF + Vector2(21, -7)
+const BRACER_END := GLOVE_CUFF + Vector2(26, -12)
 const SHIELD_CENTER := Rig.ORIGIN + Vector2(196, 658) * Rig.PIXEL_SCALE
 
 static func equipped(item: Dictionary) -> Dictionary:
@@ -75,26 +75,66 @@ static func load_piece(definition: Dictionary) -> Dictionary:
 			var middle: Vector2 = section.fit.x * section.texture.get_width() * .5
 			section.fit.origin -= middle * .32
 			section.fit.x *= 1.32
+			if not definition.has("shield_arm"):
+				_fit_upper_arm(section)
 		if section.joint == Rig.OFF_ELBOW and piece.has("wrist"):
 			_fit_bracer(section, piece.wrist)
 	return piece
 
-# Trace the front edge of the slanted bracer opening in texture pixels.
-# The rear wall would otherwise appear in front of the gauntlet.
+# Keep the painted opening under the shoulder cap, then widen the
+# mirrored sleeve around the arm as it approaches the elbow.
+static func _fit_upper_arm(section: Dictionary) -> void:
+	var size: Vector2 = section.texture.get_size()
+	var shoulder := Rig.local(Rig.PIVOTS[Rig.OFF_SHOULDER])
+	var elbow := Rig.local(Rig.PIVOTS[Rig.OFF_ELBOW])
+	var fit: Transform2D = section.fit
+	section.vertices = PackedVector2Array()
+	section.uv = PackedVector2Array()
+	var inverse := fit.affine_inverse()
+	for row in 7:
+		for col in 5:
+			var uv := Vector2(col / 4.0, row / 6.0)
+			var point := fit * (uv * size)
+			var depth := inverse_lerp(shoulder.y, elbow.y, point.y)
+			point.x += ((point.x - shoulder.x) * .32 - 11 * depth) * smoothstep(.32, .62, depth)
+			section.vertices.append(inverse * point)
+			section.uv.append(uv)
+	_index_sleeve(section, 5)
+
+# Taper the last part of the plate into the glove. Keep the elbow rigid
+# and place the entire cut edge inside the palm, even when the wrist turns.
 static func _fit_forearm(section: Dictionary, lip: Array) -> void:
 	var size: Vector2 = section.texture.get_size()
 	var start := Vector2(lip[0], lip[1])
 	var end := Vector2(lip[2], lip[3])
-	section.front = PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), Vector2(size.x, start.y - 12)])
-	for i in 13:
-		var t := i / 12.0
-		var point := start.lerp(end, t)
-		point.x -= lip[4] * 4.0 * t * (1.0 - t)
-		section.front.append(point)
+	var fit: Transform2D = section.fit
 	section.socket = start.lerp(end, .5) - Vector2(lip[4], 0)
-	section.front.append(Vector2(end.x, size.y))
-	section.front.append(Vector2(0, size.y))
-	section.uv = _texture_coordinates(section.front, size)
+	var axis: Vector2 = (fit * section.socket - Rig.local(Rig.PIVOTS[Rig.WEAPON_ELBOW])).normalized()
+	var normal := Vector2(-axis.y, axis.x)
+	var across := fit.affine_inverse().basis_xform(normal)
+	section.vertices = PackedVector2Array()
+	section.uv = PackedVector2Array()
+	# The first part of the plate is rigid. Subdivide the curved end more
+	# finely so the painted trim stays smooth as it narrows.
+	var columns := [0.0, .4, .5, .6, .7, .8, .9, 1.0]
+	for row in 25:
+		var y := size.y * row / 24.0
+		var t := clampf(inverse_lerp(start.y, end.y, y), 0, 1)
+		var edge := lerpf(start.x, end.x, t) - float(lip[4]) * 4.0 * t * (1.0 - t)
+		for u: float in columns:
+			var texel := Vector2(edge * u, y)
+			var distance := normal.dot(fit.basis_xform(texel - section.socket))
+			var taper := .60 * smoothstep(.44, .97, u)
+			section.uv.append(texel / size)
+			section.vertices.append(texel - across * distance * taper)
+	_index_sleeve(section, columns.size())
+
+static func _index_sleeve(section: Dictionary, columns: int) -> void:
+	section.columns = columns
+	section.indices = PackedInt32Array()
+	for i in range(columns, section.vertices.size()):
+		if i % columns != 0:
+			_quad(section.indices, i - columns - 1, columns)
 
 # The palm and fingers stay rigid. Only the fitted forearm changes length
 # as the cuff travels around the wrist pivot.
@@ -106,9 +146,10 @@ static func _fit_glove(section: Dictionary, cuff: Vector2, lip: Array) -> void:
 	if lip.is_empty():
 		return
 	var top: float = section.get("trim_top", 0.0)
-	section.front = PackedVector2Array([Vector2(0, top), Vector2(size.x, top), size, Vector2(0, size.y)])
-	for i in range(4, -1, -1):
-		section.front.append(Vector2(lip[i + 2], lerpf(lip[0], lip[1], i / 4.0)))
+	section.front = PackedVector2Array([Vector2(0, top), Vector2(size.x, top), size, Vector2(lip[-1], size.y)])
+	var intervals := lip.size() - 3
+	for i in range(intervals, -1, -1):
+		section.front.append(Vector2(lip[i + 2], lerpf(lip[0], lip[1], float(i) / intervals)))
 	section.uv = _texture_coordinates(section.front, size)
 
 static func _texture_coordinates(points: PackedVector2Array, size: Vector2) -> PackedVector2Array:
@@ -214,10 +255,7 @@ static func draw_shield_arm(canvas: CanvasItem, chest: Dictionary, body: Transfo
 		bones: Array[Transform2D], tint: Color) -> void:
 	for piece in chest.get("shield_arm", []):
 		canvas.draw_set_transform_matrix(body * bones[piece.joint] * piece.fit)
-		if piece.has("front"):
-			canvas.draw_polygon(piece.front, PackedColorArray([tint]), piece.uv, piece.texture)
-		else:
-			canvas.draw_texture(piece.texture, Vector2.ZERO, tint)
+		_draw_sleeve(canvas, piece, Rect2(Vector2.ZERO, piece.texture.get_size()), tint)
 
 static func draw_weapon_arm(canvas: CanvasItem, chest: Dictionary, body: Transform2D,
 		bones: Array[Transform2D], tint: Color, skin_part: Rig.SkinPart = Rig.SkinPart.WHOLE,
@@ -241,10 +279,15 @@ static func draw_weapon_arm(canvas: CanvasItem, chest: Dictionary, body: Transfo
 			continue
 		var transform := forearm_transform(piece, bones) if joint == Rig.WEAPON_ELBOW else bones[joint] * fit
 		canvas.draw_set_transform_matrix(body * transform)
-		if piece.has("front"):
-			canvas.draw_polygon(piece.front, PackedColorArray([tint]), piece.uv, texture)
-		else:
-			canvas.draw_texture_rect_region(texture, source, source, tint)
+		_draw_sleeve(canvas, piece, source, tint)
+
+static func _draw_sleeve(canvas: CanvasItem, piece: Dictionary, source: Rect2, tint: Color) -> void:
+	if piece.has("vertices"):
+		_draw_mesh(canvas, piece.texture, piece.vertices, piece.uv, piece.indices, tint)
+	elif piece.has("front"):
+		canvas.draw_polygon(piece.front, PackedColorArray([tint]), piece.uv, piece.texture)
+	else:
+		canvas.draw_texture_rect_region(piece.texture, source, source, tint)
 
 static func draw(canvas: CanvasItem, sprite: Dictionary, slot: String, bones: Array[Transform2D],
 		tint: Color, rigid_feet: bool = false, cuffs: Array = [], walking: bool = false) -> void:
