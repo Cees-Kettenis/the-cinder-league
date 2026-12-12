@@ -583,8 +583,11 @@ func _injure(damage: int, target: Dictionary, event: Dictionary) -> void:
 		damage -= int(event.shield_absorbed)
 		target.magic_shield = 0
 	event.armor_hit = mini(damage, int(target.armor))
+	# Keep the full hit after mitigation, before remaining HP or a yield floor limits the loss.
+	var armor_only := is_spell_action(event.action) and spell_armor_only(target)
+	event.hit_damage = event.armor_hit if armor_only else damage
 	event.damage = health_damage(event.action, damage, target)
-	if first_blood and damage > event.armor_hit and not (is_spell_action(event.action) and spell_armor_only(target)):
+	if first_blood and damage > event.armor_hit and not armor_only:
 		event.first_blood = true
 	target.armor -= event.armor_hit
 	target.hp -= event.damage
