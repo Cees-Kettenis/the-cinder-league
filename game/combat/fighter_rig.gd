@@ -14,6 +14,9 @@ class Pose:
 	var rear_leg := Vector3.ZERO
 	var lead_leg := Vector3.ZERO
 	var rigid_feet := true
+	# The painted arena stance is wide. Pedestrians turn their hips into profile.
+	var hip_shift := Vector2.ZERO
+	var ground_depth := Vector2.ZERO
 
 enum {PELVIS, SPINE, NECK, HEAD, WEAPON_SHOULDER, WEAPON_ELBOW, WEAPON_WRIST,
 	OFF_SHOULDER, OFF_ELBOW, OFF_WRIST, REAR_HIP, REAR_KNEE, REAR_ANKLE, LEAD_HIP, LEAD_KNEE, LEAD_ANKLE}
@@ -82,6 +85,9 @@ static var _sprite: Texture2D
 static var _points := PackedVector2Array()
 static var _uv := PackedVector2Array()
 static var _indices := PackedInt32Array()
+static var _street_colors := PackedColorArray()
+static var _street_indices := PackedInt32Array()
+static var _street_arm := PackedInt32Array()
 static var _head_indices := PackedInt32Array()
 static var _body_indices := PackedInt32Array()
 static var _arm_indices := PackedInt32Array()
@@ -118,6 +124,21 @@ static func transforms(pose: Pose) -> Array[Transform2D]:
 		# Rotate around the painted joint position before composing with its parent.
 		var joint := Transform2D(angle, pivot - pivot.rotated(angle))
 		bones.append(joint if PARENTS[bone] < 0 else bones[PARENTS[bone]] * joint)
+	if pose.hip_shift != Vector2.ZERO:
+		for side in 2:
+			var hip := REAR_HIP if side == 0 else LEAD_HIP
+			var shift := Vector2(pose.hip_shift[side], 0) * PIXEL_SCALE
+			var depth := pose.ground_depth[side] * PIXEL_SCALE
+			var pivot := local(HIPS[side])
+			var ankle := bones[hip + 2] * local(ANKLES[side])
+			# Project the leg toward the contact point on the sloping street.
+			# Keep the shoe rigid and let the shin and thigh share the change.
+			var projection := Transform2D.IDENTITY
+			projection.y.y += depth / (ankle.y - pivot.y)
+			projection.origin = pivot + shift - projection * pivot
+			bones[hip] = projection * bones[hip]
+			bones[hip + 1] = projection * bones[hip + 1]
+			bones[hip + 2].origin += shift + Vector2(0, depth)
 	return bones
 
 static func walk_leg(side: int, offset: Vector2, foot_angle: float) -> Vector3:
@@ -137,6 +158,19 @@ static func street_leg(side: int, offset: Vector2, pitch: float) -> Vector3:
 	var calf: Vector2 = ANKLES[side] - KNEES[side]
 	var target: Vector2 = ANKLES[side] - HIPS[side] + offset
 	return _solve_chain(thigh, calf, target, pitch, true)
+
+# Pose the knees in profile, then account for the ground plane in transforms().
+# The two painted legs have different lengths, so use the same amount of flex
+# on each side instead of making the longer one walk in a permanent crouch.
+static func pedestrian_leg(pose: Pose, side: int, ankle: Vector2, flex: float, pitch: float) -> Vector3:
+	# The pelvis turns a little with the reaching thigh.
+	var hip := lerpf(447.0 if side == 0 else 506.0, ankle.x, .245)
+	pose.hip_shift[side] = hip - HIPS[side].x
+	var length: float = HIPS[side].distance_to(KNEES[side]) + KNEES[side].distance_to(ANKLES[side])
+	var dx := clampf(ankle.x - hip, -290, 290)
+	var dy := sqrt(pow(length - flex, 2) - dx * dx)
+	pose.ground_depth[side] = ankle.y - HIPS[side].y - dy
+	return street_leg(side, HIPS[side] + Vector2(dx, dy) - ANKLES[side], pitch)
 
 static func aim_weapon_arm(wrist: Vector2, weapon_angle: float) -> Vector3:
 	var shoulder: Vector2 = PIVOTS[WEAPON_SHOULDER]
@@ -159,7 +193,7 @@ static func _solve_chain(upper: Vector2, lower: Vector2, target: Vector2, end_an
 static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, hair: int,
 		firm_weapon_arm: bool = false, part: SkinPart = SkinPart.WHOLE, tint: Color = Color.WHITE,
 		wearing_boots: bool = false, wearing_pants: bool = false, closed_helmet: bool = false,
-		sleeve_tint: Color = Color.WHITE, rigid_feet: bool = false, cuffs: Array = []) -> void:
+		sleeve_tint: Color = Color.WHITE, rigid_feet: bool = false, cuffs: Array = [], walking: bool = false) -> Callable:
 	if _points.is_empty():
 		_build_mesh()
 	var vertices := PackedVector2Array()
@@ -189,13 +223,13 @@ static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, 
 			var tucked := cuff.x + (source.x - center) * cuff.y / 110.0
 			source.x = lerpf(source.x, tucked, smoothstep(1284, 1344, source.y))
 			vertices[index] = _deform(local(source), bindings[index], bones)
-	var indices := _indices
+	var indices := _street_indices if walking else _indices
 	match part:
 		SkinPart.BODY: indices = _body_indices
 		SkinPart.HEAD_ONLY: indices = _head_indices
 		SkinPart.WITHOUT_ARM: indices = _without_arm_indices
 		SkinPart.ARM_ONLY: indices = _arm_indices
-	var colors := _vertex_colors
+	var colors := _street_colors if walking else _vertex_colors
 	if tint != Color.WHITE or wearing_boots or wearing_pants or closed_helmet or sleeve_tint != Color.WHITE:
 		colors = colors.duplicate()
 	if sleeve_tint != Color.WHITE:
@@ -217,10 +251,26 @@ static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, 
 	var texture := _skin_texture(skin)
 	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), indices, vertices, colors, _uv,
 		PackedInt32Array(), PackedFloat32Array(), texture.get_rid())
+	if walking and not wearing_boots:
+		# The original near shoe points at the camera. Fit the profile shoe
+		# to this ankle too, with its own UV seam across the cuff.
+		var shoe := PackedVector2Array()
+		var uv := PackedVector2Array()
+		for corner in [Vector2(590, 1362), Vector2(914, 1362), Vector2(914, 1536), Vector2(590, 1536)]:
+			shoe.append(bones[REAR_ANKLE] * local(corner - ANKLES[1] + ANKLES[0]))
+			uv.append(corner / texture.get_size())
+		canvas.draw_polygon(shoe, PackedColorArray([tint]), uv, texture)
 	if hair > 0 and not closed_helmet and part != SkinPart.BODY and part != SkinPart.ARM_ONLY:
 		var hair_texture := _hair_texture(hair)
 		RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), _head_indices, vertices,
 			colors, _hair_uv, PackedInt32Array(), PackedFloat32Array(), hair_texture.get_rid())
+
+	# Reuse the posed mesh for the near arm after the town walker is dressed.
+	if walking:
+		return func() -> void:
+			RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), _street_arm, vertices,
+				colors, _uv, PackedInt32Array(), PackedFloat32Array(), texture.get_rid())
+	return Callable()
 
 static func bend_armor(point: Vector2, bones: Array[Transform2D], side: int, rigid_feet: bool = false, knee_blend: float = 60.0) -> Vector2:
 	var source := (point - ORIGIN) / PIXEL_SCALE
@@ -246,6 +296,7 @@ static func _build_mesh() -> void:
 	var extent := _sprite.get_size()
 	var image := _sprite.get_image()
 	var rows := floori(extent.y / ROW_HEIGHT) + 1
+	var strips := [PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
 	for strip in 3:
 		var columns: int = [12, 19, 12][strip]
 		var first_vertex := _points.size()
@@ -267,6 +318,8 @@ static func _build_mesh() -> void:
 					_tunic_hem_vertices.append(_points.size())
 				_points.append(local(pixel))
 				_uv.append(pixel / extent)
+				var shade := .24 * smoothstep(912, 1060, y) if pixel.x >= 485 else 0.0
+				_street_colors.append(Color.WHITE.darkened(shade))
 				_hair_uv.append((pixel - Vector2(HAIR_BOUNDS.position)) / Vector2(HAIR_BOUNDS.size))
 				_vertex_colors.append(Color.WHITE)
 				_bindings.append(binding)
@@ -281,6 +334,19 @@ static func _build_mesh() -> void:
 				var triangles := PackedInt32Array([corner, corner + 1, corner + columns,
 					corner + 1, corner + columns + 1, corner + columns])
 				_indices.append_array(triangles)
+				# Keep the two legs on separate layers below the hem. The strip
+				# bridging the gap in the arena stance folds over when feet pass.
+				if strip == 0 and row * ROW_HEIGHT >= 480 and row * ROW_HEIGHT < 912:
+					_street_arm.append_array(triangles)
+				elif row * ROW_HEIGHT >= 960:
+					var split := 485.0 / extent.x
+					if _uv[corner + 1].x < split:
+						if row * ROW_HEIGHT < BOOT_REPLACEMENT_LINE:
+							strips[0].append_array(triangles)
+					elif _uv[corner].x >= split:
+						strips[2].append_array(triangles)
+				else:
+					strips[strip].append_array(triangles)
 				if row * ROW_HEIGHT < NECK_CUT.y:
 					_head_indices.append_array(triangles)
 				else:
@@ -289,6 +355,10 @@ static func _build_mesh() -> void:
 					_arm_indices.append_array(triangles)
 				else:
 					_without_arm_indices.append_array(triangles)
+
+	# In profile the free hand swings across the tunic and the far arm passes behind it.
+	for strip in [2, 1, 0]:
+		_street_indices.append_array(strips[strip])
 
 static func _cut_at(cut: Array, y: float) -> float:
 	for index in range(1, cut.size()):

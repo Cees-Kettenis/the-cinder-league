@@ -29,15 +29,21 @@ const GUARD_HELMET := [
 ]
 const BRIDGE_PERCHES := [Vector2(855, 221.5), Vector2(925, 214.7), Vector2(1019, 204.1)]
 const HORIZON := 540.0
+# Fraction of the stride in contact with the street. Both feet support the
+# body briefly at each landing.
+const SUPPORT := .58
+# At heel strike the ankle lands ahead of the hips. It passes underneath
+# before mid-stance, leaving room for the heel to rise behind the body.
+const PASSING := .265
 const WALK_BACK_Y := 690.0
 const WALK_FRONT_Y := 836.0
 # Feet enter at the alley, shop thresholds or arena gate. A bend in
 # each route takes them out onto the square rather than through the stalls.
 const WALK_ROUTES := [
-	[Vector2(741, 647), Vector2(1390, 634), 120.0],
-	[Vector2(1390, 634), Vector2(612, 674), 176.0],
-	[Vector2(743, 647), Vector2(1061, 660), 78.0],
-	[Vector2(615, 674), Vector2(1061, 660), 132.0],
+	[Vector2(741, 683), Vector2(1390, 674), 46.0],
+	[Vector2(1390, 674), Vector2(612, 701), 74.0],
+	[Vector2(743, 683), Vector2(1061, 686), 23.0],
+	[Vector2(615, 701), Vector2(1061, 686), 36.0],
 ]
 const CLOTHING := [Color("#c2b1a1"), Color("#b5b0ca"), Color("#bac7bb"), Color("#d7c09d")]
 const BIRD_ARRIVAL := 2.1
@@ -125,7 +131,10 @@ func _schedule_walk(start: float, occupied_route: int, fully_armed: bool = false
 		route = 0
 		from = WALK_ROUTES[0][1]
 		to = WALK_ROUTES[0][0]
-	var duration := from.distance_to(to) / (94.0 if scene == "chase" else _rng.randf_range(39.0, 51.0))
+	# Approximate the curve by the two stretches either side of the square.
+	var middle: Vector2 = (from + to) * .5 + Vector2.DOWN * WALK_ROUTES[route][2]
+	var distance := from.distance_to(middle) + middle.distance_to(to)
+	var duration := distance / (151.0 if scene == "chase" else _rng.randf_range(82.0, 94.0))
 	var stature := _rng.randf_range(.92, 1.07)
 	var outfit := _walker_outfit(fully_armed)
 	if scene in ["carry", "chase"]:
@@ -136,13 +145,13 @@ func _schedule_walk(start: float, occupied_route: int, fully_armed: bool = false
 	if scene == "walk" and not fully_armed and route == 3 and start >= _meeting:
 		# Two neighbours walk out from opposite shops and chat before passing.
 		scene = "chat"
-		stop = duration * .39
+		stop = duration * .405 - .24
 		pause = 2.9
 		_meeting = start + 42
 		outfit = {"loadout": {}, "look": {"build": 100}}
 	return {
 		"scene": scene, "route": route, "start": start, "duration": duration + pause,
-		"pause": pause, "stop": stop, "speed": absf(to.x - from.x) / duration,
+		"pause": pause, "stop": stop, "period": (.68 if scene == "chase" else 1.13) * stature,
 		"from": from, "to": to, "stature": stature,
 		"skin": _rng.randi_range(0, Appearance.SKIN.size() - 1), "hair": _rng.randi_range(0, Appearance.HAIR.size() - 1),
 		"loadout": outfit.loadout, "look": outfit.look,
@@ -173,10 +182,70 @@ func _walker_outfit(fully_armed: bool = false) -> Dictionary:
 		loadout.weapon = _weapons[_rng.randi_range(0, _weapons.size() - 1)]
 	return {"loadout": loadout, "look": look}
 
-# Integral of a linear speed ramp, so the step clock stops with the walker.
+# Integral of a linear speed ramp into and out of a stop.
 static func _ramp_distance(time: float) -> float:
 	var ramp := clampf(time, 0, .48)
 	return ramp * ramp / .96 + maxf(0, time - .48)
+
+static func _street_position(walk: Dictionary, age: float, lane_depth: float, companion: bool) -> Vector2:
+	var since: float = age - walk.stop
+	var travel := age - _ramp_distance(since) + _ramp_distance(since - walk.pause)
+	var t := clampf(travel / (walk.duration - walk.pause), 0, 1)
+	# Cover more of the painting per second near the camera, where the same step looks longer.
+	var progress := t + .34 * lane_depth * t * (1 - t) * (2 * t - 1)
+	var feet: Vector2 = walk.from.lerp(walk.to, progress)
+	feet.y += WALK_ROUTES[walk.route][2] * sin(progress * PI) * lane_depth
+	if walk.scene == "stumble":
+		feet.y += 5 * sin(3.4 * age)
+	if companion:
+		if walk.scene == "chat":
+			feet.x = walk.from.x + walk.to.x - feet.x
+			feet.y -= 21
+		else:
+			feet += Vector2(84 if walk.scene == "carry" else 76 + 23 * sin(age * 1.4), 5)
+	return feet
+
+static func _pace(walk: Dictionary, age: float) -> float:
+	var since: float = age - walk.stop
+	return 1.0 - clampf(since / .48, 0, 1) + clampf((since - walk.pause) / .48, 0, 1)
+
+static func _footprint(walk: Dictionary, age: float, lane_depth: float, companion: bool, side: int) -> Vector2:
+	var point := _street_position(walk, age, lane_depth, companion)
+	# Set the feet apart when stopping. Choose the stance at the instant of
+	# the footprint so an already planted shoe never slides out sideways.
+	var facing_left: bool = (walk.to.x < walk.from.x) != (companion and walk.scene == "chat")
+	var spread := (point.y - HORIZON) * .055 * (1.0 - _pace(walk, age))
+	point.x += spread if facing_left == (side == 0) else -spread
+	return point
+
+static func swing_progress(cycle: float) -> float:
+	# Let the knee pull the foot through early, leaving the last part of
+	# the swing to extend the shin and ease the heel onto the street.
+	var t := smoothstep(SUPPORT, 1, cycle)
+	return t + .30 * t * (1 - t)
+
+static func _place_feet(actor: Dictionary, walk: Dictionary, lane_depth: float, companion: bool) -> void:
+	var age: float = actor.age
+	var period: float = walk.period * lerpf(.82, 1.0, lane_depth)
+	if companion and walk.scene == "chat":
+		period *= .92
+	var phase := age / period + (.32 if companion and walk.scene != "carry" else 0.0)
+	actor.feet = _street_position(walk, age, lane_depth, companion)
+	actor.phase = fposmod(phase, 1.0)
+	var contacts := PackedVector3Array()
+	for side in 2:
+		var cycle := fposmod(phase + .5 * side, 1.0)
+		var middle := age + (PASSING - cycle) * period
+		var contact := _footprint(walk, middle, lane_depth, companion, side)
+		# Drive the heel roll from the incoming stride, then the outgoing
+		# one. During flat support the changeover has no effect on the shoe.
+		var adjacent := middle + (-period if cycle < .25 else period)
+		var other := _footprint(walk, adjacent, lane_depth, companion, side)
+		var stride := smoothstep(0, .34, contact.distance_to(other) / (actor.feet.y - HORIZON))
+		if cycle > SUPPORT:
+			contact = contact.lerp(other, swing_progress(cycle))
+		contacts.append(Vector3(contact.x - actor.feet.x, contact.y - actor.feet.y, stride))
+	actor.contacts = contacts
 
 func pedestrians(now: float, nearest_y: float = WALK_FRONT_Y) -> Array[Dictionary]:
 	var visible: Array[Dictionary] = []
@@ -186,40 +255,20 @@ func pedestrians(now: float, nearest_y: float = WALK_FRONT_Y) -> Array[Dictionar
 		var age: float = now - walk.start
 		if age <= 0.0 or age >= walk.duration:
 			continue
-		var travel_time := age
-		var pace := 1.0
-		if walk.pause > 0.0:
-			var since: float = age - walk.stop
-			travel_time -= _ramp_distance(since) - _ramp_distance(since - walk.pause)
-			pace -= clampf(since / .48, 0, 1) - clampf((since - walk.pause) / .48, 0, 1)
-		var progress: float = travel_time / (walk.duration - walk.pause)
-		var feet: Vector2 = walk.from.lerp(walk.to, progress)
-		feet.y += WALK_ROUTES[walk.route][2] * sin(progress * PI) * lane_depth
-		# Integrate inverse depth along the curved route. Using just the
-		# endpoints makes the planted foot slide as the walker turns back.
-		var inverse_depth := 0.0
-		for sample in 12:
-			var u := progress * (sample + .5) / 12
-			var y: float = lerpf(walk.from.y, walk.to.y, u) + WALK_ROUTES[walk.route][2] * sin(PI * u) * lane_depth
-			inverse_depth += 1.0 / (y - HORIZON)
 		var fade := smoothstep(0.0, .36, age) * (1.0 - smoothstep(walk.duration - .36, walk.duration, age))
-		if walk.scene == "stumble":
-			feet.y += 5 * sin(3.4 * age)
-		visible.append({
-			"scene": walk.scene, "feet": feet, "mean_depth": 12 / inverse_depth,
-			"stature": walk.stature, "speed": walk.speed, "age": travel_time, "pace": pace,
+		var actor := {
+			"scene": walk.scene, "stature": walk.stature, "age": age, "pace": _pace(walk, age),
 			"facing_left": walk.to.x < walk.from.x,
 			"skin": walk.skin, "hair": walk.hair, "tint": Color(walk.tint, fade), "loadout": walk.loadout, "look": walk.look,
-		})
+		}
+		_place_feet(actor, walk, lane_depth, false)
+		visible.append(actor)
 		if walk.scene in ["chase", "carry", "chat"]:
-			var extra: Dictionary = visible.back().duplicate()
+			var extra := actor.duplicate()
+			_place_feet(extra, walk, lane_depth, true)
 			if walk.scene == "chat":
-				extra.feet.x = walk.from.x + walk.to.x - feet.x
-				extra.feet.y -= 21
 				extra.facing_left = not extra.facing_left
-				extra.scene = "chat"
 			else:
-				extra.feet += Vector2(84 if walk.scene == "carry" else 76 + 23 * sin(age * 1.4), 5)
 				extra.scene = "porter" if walk.scene == "carry" else "helper"
 				if walk.scene == "chase":
 					extra.loadout = {"armor": {"chest":"leather_chest", "helmet":"mail_helmet"}}

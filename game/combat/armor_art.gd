@@ -121,7 +121,7 @@ static func draw_weapon_arm(canvas: CanvasItem, chest: Dictionary, body: Transfo
 		canvas.draw_texture_rect_region(texture, source, source, tint)
 
 static func draw(canvas: CanvasItem, sprite: Dictionary, slot: String, bones: Array[Transform2D],
-		tint: Color, rigid_feet: bool = false, cuffs: Array = []) -> void:
+		tint: Color, rigid_feet: bool = false, cuffs: Array = [], walking: bool = false) -> void:
 	if sprite.is_empty():
 		return
 	var texture: Texture2D = sprite.texture
@@ -133,8 +133,16 @@ static func draw(canvas: CanvasItem, sprite: Dictionary, slot: String, bones: Ar
 		var origin: Vector2 = Rig.local(Rig.PIVOTS[ANCHORS[slot]]) + sprite.offset
 		canvas.draw_texture_rect(texture, Rect2(origin, size), false, tint)
 		return
-	for part in sprite.mesh:
-		_draw_leg(canvas, texture, part, bones, tint, rigid_feet, cuffs, sprite.get("knee_blend", 46.0))
+	var blend: float = sprite.get("knee_blend", 46.0)
+	if walking:
+		# Draw the far leg first. Use the profile boot mesh for both ankles.
+		for side in [1, 0]:
+			var part: Dictionary = sprite.mesh[1 if slot == "shoes" else side]
+			_draw_leg(canvas, texture, part, bones, tint.darkened(.24) if side == 1 else tint,
+				rigid_feet, cuffs, blend, side)
+	else:
+		for part in sprite.mesh:
+			_draw_leg(canvas, texture, part, bones, tint, rigid_feet, cuffs, blend, part.leg)
 
 static func shield_center(sprite: Dictionary) -> Vector2:
 	return sprite.get("center", SHIELD_CENTER)
@@ -143,12 +151,12 @@ static func shield_joint(sprite: Dictionary) -> int:
 	return sprite.get("joint", Rig.OFF_WRIST)
 
 static func _draw_leg(canvas: CanvasItem, texture: Texture2D, part: Dictionary, bones: Array[Transform2D],
-		tint: Color, rigid_feet: bool, cuffs: Array, knee_blend: float) -> void:
+		tint: Color, rigid_feet: bool, cuffs: Array, knee_blend: float, side: int) -> void:
 	var vertices := PackedVector2Array()
 	var uv := PackedVector2Array()
 	var indices := PackedInt32Array()
 	var extent := texture.get_size()
-	var side: int = part.leg
+	var offset: Vector2 = Rig.ANKLES[side] - Rig.ANKLES[part.leg]
 	var joined_rows: int = part.get("joined_rows", 0)
 	for row_index in part.rows.size():
 		# Each row pairs two edges in the armor texture with two edges in the base fighter pose.
@@ -160,7 +168,7 @@ static func _draw_leg(canvas: CanvasItem, texture: Texture2D, part: Dictionary, 
 			if cuffs.size() == 2 and rest.z > 1270:
 				var cuff: Vector2 = cuffs[side]
 				x = lerpf(x, cuff.x + (edge - .5) * cuff.y, smoothstep(1270, 1345, rest.z))
-			var point := Rig.local(Vector2(x, rest.z))
+			var point := Rig.local(Vector2(x, rest.z) + offset)
 			# The inner edges of the waistband meet on the pelvis as the legs move apart.
 			var vertex := Rig.bend_armor(point, bones, side, rigid_feet, knee_blend)
 			if row_index < joined_rows and edge != side:
