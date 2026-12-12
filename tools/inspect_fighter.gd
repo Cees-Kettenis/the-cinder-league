@@ -24,7 +24,15 @@ class Preview extends Stage:
 		var height := minf(size.x * .66, size.y * .74)
 		var feet := size * Vector2(.5, .88)
 		_draw_fighter_shadow(feet, height)
-		feet.y += height * _street_step(pose, elapsed / action_time, TOWN_WALK_STEP, 1, gear.has("weapon"))
+		var phase := elapsed / action_time
+		# A level, constant-speed stretch of street for scrubbing one stride.
+		var contacts := PackedVector3Array()
+		for side in 2:
+			var cycle := fposmod(phase + side * .5, 1.0)
+			var swing := TownAmbience.swing_progress(cycle)
+			var travel := (TownAmbience.PASSING - cycle + swing) * 870
+			contacts.append(Vector3(travel, 0, 1))
+		feet.y += height * _street_step(pose, phase, contacts, 1, gear)
 		_avatar(feet, height, gear, subject == 1, skin, hair, pose, look)
 
 var data := Data.new()

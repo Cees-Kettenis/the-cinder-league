@@ -23,7 +23,6 @@ const SPELLS = preload("res://content/spells/shared/projectiles.png")
 const TOWN_DESIGN_SIZE := TownAmbience.DESIGN_SIZE
 const TOWN_GROUND_HORIZON := TownAmbience.HORIZON
 const TOWN_BACKGROUND_GAP := 27.0
-const TOWN_WALK_STEP := 324.0
 const MAX_WALK_STEP := 490.0
 const GLASSGUARD = preload("res://content/spells/shared/glass-crucible-icons.png")
 const POCKET_ANVIL = preload("res://content/spells/pocket-anvil/icon.png")
@@ -612,39 +611,60 @@ func _idle_pose(gear: Dictionary, look: Dictionary, time: float) -> Rig.Pose:
 				pose.off_arm += Vector3(2.37, 1.84, .16) * wipe
 	return pose
 
-## Each foot travels backwards at ground speed during its support half.
-## The recovery arc brings it forward with zero change of speed at touchdown.
-static func _street_leg(side: int, phase: float, stride: float, sink: float, pace: float) -> Vector3:
-	var cycle := fposmod(phase + side * .5, 1.0)
-	var swing := maxf(0.0, cycle * 2.0 - 1.0)
-	var lift := pow(sin(PI * swing), 2.0)
-	var travel := (.25 - cycle + smoothstep(0, 1, swing)) * stride * pace
-	var stance := 142.0 if side == 0 else -115.0
-	return Rig.street_leg(side, Vector2(stance + travel, -sink - 36 * lift * pace), -.09 * sin(TAU * swing) * pace)
+# Source-pixel contact points on the profile shoe relative to the ankle.
+const STREET_HEEL := Vector2(-42, 119)
+const STREET_TOE := Vector2(166, 125)
 
-func _street_step(pose: Rig.Pose, phase: float, stride: float, pace: float, armed: bool) -> float:
-	var sink := 4.0 + 5.0 * cos(phase * TAU * 2) * pace
-	pose.rear_leg = _street_leg(0, phase, stride, sink, pace)
-	pose.lead_leg = _street_leg(1, phase, stride, sink, pace)
-	var swing := cos(phase * TAU) * pace
-	pose.spine += .035 * pace + .024 * swing
-	pose.neck -= .026 * pace
-	pose.head += .022 * sin(phase * TAU * 2) * pace
-	pose.off_arm += Vector3(-.18, -.06, .08) * swing
-	pose.weapon_arm += Vector3(.10, -.09, .03) * swing
-	if not armed:
-		pose.weapon_arm += Vector3(.18, .48, -.21) + Vector3(.15, .08, -.04) * swing
+static func _street_leg(pose: Rig.Pose, side: int, phase: float, contact: Vector3, sink: float, pace: float) -> Vector3:
+	var cycle := fposmod(phase + side * .5, 1.0)
+	var stride := contact.z
+	# Settle onto the heel, roll over the toe, then let the shin swing through.
+	var heel := 1.0 - smoothstep(0, .095, cycle) + smoothstep(.82, .975, cycle)
+	var toe := smoothstep(.36, .64, cycle) * (1.0 - smoothstep(.64, .82, cycle))
+	var pitch := (.70 * toe - .21 * heel) * stride
+	var pivot := STREET_TOE if pitch > 0 else STREET_HEEL
+	var roll := pivot - pivot.rotated(pitch)
+	var swing := TownAmbience.swing_progress(cycle)
+	var clearance := sin(PI * swing) * stride
+	var ankle := Vector2(467 + contact.x, Rig.ANKLES[side].y + contact.y - sink - 42 * clearance) + roll
+	var landing := smoothstep(0, .115, cycle) * (1 - smoothstep(.115, .32, cycle))
+	var bend := smoothstep(.47, .69, cycle) * (1 - smoothstep(.69, .94, cycle))
+	var flex := 2.5 + 16.0 * landing * pace + 68.0 * bend * stride
+	return Rig.pedestrian_leg(pose, side, ankle, flex, pitch)
+
+func _street_step(pose: Rig.Pose, phase: float, contacts: PackedVector3Array, pace: float, gear: Dictionary) -> float:
+	var sink := 5.0 + (12.0 + 22.0 * cos((phase - .065) * TAU * 2)) * pace
+	pose.rear_leg = _street_leg(pose, 0, phase, contacts[0], sink, pace)
+	pose.lead_leg = _street_leg(pose, 1, phase, contacts[1], sink, pace)
+	var swing := cos((phase - .015) * TAU) * pace
+	pose.spine += .035 * pace + .009 * swing + .012 * sin(phase * TAU * 2) * pace
+	pose.neck -= .035 * pace
+	pose.head -= .009 * swing + .019 * sin(phase * TAU * 2) * pace
+	if gear.get("armor", {}).get("shield", "") != "":
+		pose.off_arm += Vector3(-.12, -.08, .08) + Vector3(.12, .03, -.09) * swing
+	else:
+		pose.off_arm += Vector3(-.18, -.21, .13) + Vector3(.31, .10, -.12) * swing
+		pose.off_arm.y += .055 * sin(phase * TAU) * pace
+	if gear.get("weapon", "") != "":
+		pose.weapon_arm += Vector3(-.13, .06, .03) * swing
+	else:
+		pose.weapon_arm += Vector3(.32, .85, -.33) + Vector3(-.34, -.13, .12) * swing
 	return sink / 1536.0
+
+# Convert the two ground offsets into source pixels. The stride weight
+# is independent of perspective and facing direction.
+static func _street_contacts(passerby: Dictionary, height: float) -> PackedVector3Array:
+	var width := float(passerby.look.get("build", 100)) / 100.0
+	var units := 1536.0 / height
+	var to_rig := Vector3((-units if passerby.facing_left else units) / width, units, 1)
+	return PackedVector3Array([passerby.contacts[0] * to_rig, passerby.contacts[1] * to_rig])
 
 func _draw_passerby(passerby: Dictionary, feet: Vector2, scale: float, player_height: float, player_depth: float) -> void:
 	var depth: float = passerby.feet.y - TOWN_GROUND_HORIZON
 	var height: float = player_height * passerby.stature * depth / player_depth
-	var average_depth: float = passerby.mean_depth
-	var width := float(passerby.look.get("build", 100)) / 100.0
-	var stride := height * average_depth / depth * width * TOWN_WALK_STEP / 1536.0
-	var phase := fposmod(passerby.age * passerby.speed * scale / stride, 1.0)
+	var contacts := _street_contacts(passerby, height / scale)
 	var pose := _idle_pose(passerby.loadout, passerby.look, elapsed)
-	var crouch := _street_step(pose, phase, TOWN_WALK_STEP, passerby.pace, passerby.loadout.has("weapon"))
+	var crouch := _street_step(pose, passerby.phase, contacts, passerby.pace, passerby.loadout)
 	var greeting := maxf(1.0 - passerby.pace, passerby.get("greeting", 0.0))
 	pose.head += .19 * greeting
 	pose.off_arm.x += .37 * greeting
@@ -660,7 +680,7 @@ func _draw_passerby(passerby: Dictionary, feet: Vector2, scale: float, player_he
 		pose.spine += .16
 		pose.head -= .17
 		draw_circle(feet + Vector2(-.17, -.44) * height, height * .058, Color("#b3712c", passerby.tint.a))
-	_draw_fighter_shadow(feet, height, passerby.tint.a)
+	_draw_fighter_shadow(feet - Vector2(0, height * .023), height * .82, passerby.tint.a)
 	feet.y += height * crouch
 	_avatar(feet, height, passerby.loadout, passerby.facing_left, passerby.skin, passerby.hair, pose, passerby.look,
 		0.0, false, Rig.SkinPart.WHOLE, passerby.tint)
@@ -791,10 +811,15 @@ func _avatar(feet: Vector2, height: float, gear: Dictionary, facing_left: bool, 
 	var body := Transform2D(-root_tilt if facing_left else root_tilt, feet).scaled_local(Vector2(-width if facing_left else width, scale_value))
 	var rig_pose := _rest_pose(gear, look) if pose == null else pose
 	var bones := Rig.transforms(rig_pose)
+	var walking := rig_pose.hip_shift != Vector2.ZERO
 	if skin_part == Rig.SkinPart.WHOLE and absf(root_tilt) < .2:
 		for side in 2:
 			var joint := Rig.REAR_ANKLE if side == 0 else Rig.LEAD_ANKLE
-			var sole := Rig.local(Rig.ANKLES[side] + Vector2(15 if side == 0 else 57, 145))
+			var underfoot := Vector2(15 if side == 0 else 57, 145)
+			if walking:
+				var pitch := bones[joint].get_rotation()
+				underfoot = STREET_HEEL.lerp(STREET_TOE, .5 * (smoothstep(-.21, 0, pitch) + smoothstep(0, .5, pitch)))
+			var sole := Rig.local(Rig.ANKLES[side] + underfoot)
 			var contact := body * bones[joint] * sole
 			var rise := sole.y - (bones[joint] * sole).y
 			var opacity := .29 * (1.0 - smoothstep(16, 70, rise)) * tint.a
@@ -810,14 +835,16 @@ func _avatar(feet: Vector2, height: float, gear: Dictionary, facing_left: bool, 
 	var armor: Dictionary = gear.get("armor", {})
 	var boots := _armor_piece(armor, look, "shoes")
 	var cuffs := Armor.boot_cuffs(boots)
+	if walking and cuffs.size() == 2:
+		cuffs = [cuffs[1] + Vector2(Rig.ANKLES[0].x - Rig.ANKLES[1].x, 0), cuffs[1]]
 	var pants := _armor_piece(armor, look, "pants")
 	var chest := _armor_piece(armor, look, "chest")
 	var shield := _armor_piece(armor, look, "shield")
 	var armor_tint := _armor_tint(look, tint)
 	draw_set_transform_matrix(body)
-	Rig.draw_skin(self, bones, skin_index, hair_index, firm_weapon_arm, skin_part, tint,
+	var near_arm := Rig.draw_skin(self, bones, skin_index, hair_index, firm_weapon_arm, skin_part, tint,
 		not boots.is_empty(), not pants.is_empty(), _closed_helmet(armor, look), chest.get("sleeve_tint", Color.WHITE),
-		rig_pose.rigid_feet, cuffs)
+		rig_pose.rigid_feet, cuffs, walking)
 	var clock := elapsed if kind == "town" else idle_time
 	if not _closed_helmet(armor, look) and skin_part == Rig.SkinPart.WHOLE:
 		var blink := fposmod(clock + 1.7 * skin_index + (.85 if facing_left else 0.0), 4.73)
@@ -826,10 +853,15 @@ func _avatar(feet: Vector2, height: float, gear: Dictionary, facing_left: bool, 
 			var eye := Rig.local(Vector2(560, 144))
 			var closure := sin((blink - 4.59) * PI / .14)
 			draw_line(eye - Vector2(7, -1), eye + Vector2(7, -1), Color("#39231f") * tint, 6.5 * closure, true)
-	Armor.draw_shield_arm(self, chest, body, bones, armor_tint)
+	if not near_arm.is_valid():
+		Armor.draw_shield_arm(self, chest, body, bones, armor_tint)
 	# The pauldron covers the upper sleeve's opening as the arm swings.
 	Armor.draw_weapon_arm(self, chest, body, bones, armor_tint, skin_part, true)
-	_draw_armor(armor, look, body, bones, skin_part == Rig.SkinPart.BODY, armor_tint, rig_pose.rigid_feet, cuffs)
+	_draw_armor(armor, look, body, bones, skin_part == Rig.SkinPart.BODY, armor_tint, rig_pose.rigid_feet, cuffs, walking)
+	if near_arm.is_valid():
+		draw_set_transform_matrix(body)
+		near_arm.call()
+		Armor.draw_shield_arm(self, chest, body, bones, armor_tint)
 	var crimson: bool = preview_spell.get("id", "") == "holdfast" if kind == "spell" else crimson_wards[int(facing_left)]
 	var shield_in_front: bool = shield.get("foreground", false)
 	if not shield_in_front:
@@ -873,13 +905,13 @@ func _armor_tint(look: Dictionary, tint: Color) -> Color:
 	return look.get("tint", RIVAL_PALETTES[palette]) * tint
 
 func _draw_armor(armor: Dictionary, look: Dictionary, body: Transform2D, bones: Array[Transform2D], headless: bool,
-		tint: Color, rigid_feet: bool, cuffs: Array) -> void:
+		tint: Color, rigid_feet: bool, cuffs: Array, walking: bool) -> void:
 	for slot in ["pants", "shoes", "chest", "helmet"]:
 		if slot == "helmet" and headless:
 			continue
 		var piece := _armor_piece(armor, look, slot)
 		draw_set_transform_matrix(body if slot in ["pants", "shoes"] else body * bones[Armor.ANCHORS[slot]])
-		Armor.draw(self, piece, slot, bones, tint, rigid_feet, cuffs if slot == "pants" else [])
+		Armor.draw(self, piece, slot, bones, tint, rigid_feet, cuffs if slot == "pants" else [], walking)
 
 func _draw_shield(shield: Dictionary, body: Transform2D, bones: Array[Transform2D], tint: Color, ward: float, crimson: bool) -> void:
 	draw_set_transform_matrix(body * bones[Armor.shield_joint(shield)])

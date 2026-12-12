@@ -610,20 +610,63 @@ func _check_fighter_rig() -> void:
 	_check(is_equal_approx((posed[Rig.REAR_ANKLE] * Rig.local(Rig.ANKLES[0])).y, Rig.local(Rig.ANKLES[0] - Vector2(0, 30)).y),
 		"A stride beyond the leg's reach should still keep the planted foot at its floor height")
 
+func _check_street_walk(stage: Control, data: RefCounted) -> void:
+	var town := Stage.TownAmbience.new(data, 1729)
+	var walk: Dictionary = town._walks[0]
+	var route: Array = Stage.TownAmbience.WALK_ROUTES[0]
+	walk.merge({"start": 0.0, "duration": 10.0, "stop": 4.0, "pause": 2.0, "period": 1.0,
+		"route": 0, "from": route[0], "to": route[1]}, true)
+	for direction in 2:
+		var previous := [Vector2.ZERO, Vector2.ZERO]
+		var planted := [-1, -1]
+		var heel_strike := false
+		var push_off := false
+		var lead := [0.0, 0.0]
+		var drift := 0.0
+		for frame in range(30, 240):
+			var actor: Dictionary = town.pedestrians(frame / 30.0)[0]
+			var height: float = (actor.feet.y - Stage.TOWN_GROUND_HORIZON) * actor.stature
+			var width: float = actor.look.build * .01 * (-1 if actor.facing_left else 1)
+			var pose := Rig.Pose.new()
+			var contacts := Stage._street_contacts(actor, height)
+			var sink: float = stage._street_step(pose, actor.phase, contacts, actor.pace, actor.loadout)
+			var bones := Rig.transforms(pose)
+			var feet := PackedVector2Array()
+			for side in 2:
+				var bone := bones[Rig.REAR_ANKLE if side == 0 else Rig.LEAD_ANKLE]
+				var cycle := fposmod(actor.phase + side * .5, 1)
+				var world := Transform2D(0, actor.feet + Vector2.DOWN * height * sink)
+				world = world.scaled_local(Vector2(width, 1) * height / 1024) * bone
+				feet.append(world * Rig.local(Rig.ANKLES[side]))
+				if cycle > Stage.TownAmbience.SUPPORT:
+					planted[side] = -1
+					continue
+				# The heel stays put as the shoe settles. After mid-stance
+				# the toe is the fixed point while the heel rolls up.
+				var pivot := int(cycle > .25)
+				var point := Stage.STREET_HEEL if pivot == 0 else Stage.STREET_TOE
+				var contact := world * Rig.local(Rig.ANKLES[side] + point)
+				if planted[side] == pivot:
+					drift = maxf(drift, previous[side].distance_to(contact))
+				else:
+					previous[side] = contact
+					planted[side] = pivot
+				heel_strike = heel_strike or (cycle < .05 and bone.get_rotation() < -.12)
+				push_off = push_off or (cycle > .5 and bone.get_rotation() > .32)
+			var gap := (feet[0].x - feet[1].x) / (height * width)
+			lead[0] = maxf(lead[0], gap)
+			lead[1] = maxf(lead[1], -gap)
+		_check(heel_strike and push_off, "A town step should land heel first and push off the toe")
+		_check(drift < 1.0, "Heel and toe pivots should stay on their cobblestone through bends and stops")
+		_check(minf(lead[0], lead[1]) > .09, "Both feet should pass each other during a town stride")
+		var start: Vector2 = walk.from
+		walk.from = walk.to
+		walk.to = start
+
 func _check_presentation(data: RefCounted) -> void:
 	var stage := Stage.new()
 	stage.data = data
-	for side in 2:
-		var ankle := Rig.local(Rig.ANKLES[side])
-		var planted: Array[Vector2] = []
-		for offset in [.10, .35]:
-			var phase: float = side * .5 + offset
-			var pose := Rig.Pose.new()
-			var sink := stage._street_step(pose, phase, Stage.TOWN_WALK_STEP, 1.0, false)
-			var bone := Rig.transforms(pose)[Rig.REAR_ANKLE if side == 0 else Rig.LEAD_ANKLE]
-			var travel := Vector2(phase * Stage.TOWN_WALK_STEP, sink * 1536)
-			planted.append((bone * ankle - ankle) / Rig.PIXEL_SCALE + travel)
-		_check(planted[0].distance_to(planted[1]) < 1, "The planted foot should stay still as a pedestrian moves")
+	_check_street_walk(stage, data)
 	stage.full_arena = true
 	stage.kind = "battle"
 	stage.positions = [12, 17]
@@ -669,7 +712,7 @@ func _check_ambience(data: RefCounted) -> void:
 		town.advance(time)
 		for walker in town.pedestrians(time):
 			scenes[walker.scene] = true
-			_check(walker.mean_depth > 0 and walker.feet.is_finite() and walker.pace >= 0 and walker.pace <= 1,
+			_check(walker.feet.y > Stage.TOWN_GROUND_HORIZON and walker.feet.is_finite() and walker.pace >= 0 and walker.pace <= 1,
 				"A pedestrian should stay inside the street perspective and ease to a stop")
 	_check(scenes.size() >= 3, "Long visits should include encounters beyond ordinary foot traffic")
 	var stage := Stage.new()
