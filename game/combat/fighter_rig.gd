@@ -109,6 +109,7 @@ static var _waist_vertices := PackedInt32Array()
 static var _trouser_vertices := PackedInt32Array()
 static var _covered_head_vertices := PackedInt32Array()
 static var _sleeve_vertices := PackedInt32Array()
+static var _off_wrist_vertices := PackedInt32Array()
 static var _off_hand_vertices := PackedInt32Array()
 
 ## Convert a point in the base sprite's source pixels to fighter-local coordinates with the feet near the origin.
@@ -250,6 +251,14 @@ static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, 
 	if plated_arms:
 		for index in _sleeve_vertices:
 			colors[index] = Color.TRANSPARENT
+		if not holding_shield:
+			# Tuck the base of the hand inside the narrow part of the
+			# bracer. Leave the fist below the wrist at its painted width.
+			for index in _off_wrist_vertices:
+				var pixel := (_points[index] - ORIGIN) / PIXEL_SCALE
+				var tuck := 1.0 - smoothstep(712, PIVOTS[OFF_WRIST].y, pixel.y)
+				pixel.x = lerpf(pixel.x, 182, .50 * tuck)
+				vertices[index] = _deform(local(pixel), bindings[index], bones)
 	if holding_shield:
 		for index in _off_hand_vertices:
 			colors[index] = Color.TRANSPARENT
@@ -380,6 +389,8 @@ static func _build_mesh() -> void:
 				var binding := _skin_binding(pixel, strip, edges)
 				if (strip == 2 and y >= 456 and y <= ARM_END) or (strip == 0 and y >= 408 and y <= 696):
 					_sleeve_vertices.append(_points.size())
+				if strip == 0 and y >= 696 and y < PIVOTS[OFF_WRIST].y:
+					_off_wrist_vertices.append(_points.size())
 				if strip == 0 and y >= 720 and y <= 912:
 					_off_hand_vertices.append(_points.size())
 				if y >= 1272 and y < BOOT_REPLACEMENT_LINE:

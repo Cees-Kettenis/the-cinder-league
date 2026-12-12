@@ -655,6 +655,17 @@ func _check_arm_fit(chest: Dictionary, family: String) -> void:
 			if plate.get_pixelv(a.lerp(b, t)).a > .15:
 				edge.append(bracer.vertices[i - stride].lerp(bracer.vertices[i], t))
 	_check(not edge.is_empty(), "%s should have a painted wrist edge" % family)
+	if edge.is_empty():
+		return
+	# A pinched wrist also passes an overlap test. Keep the visible plate
+	# broad through the first three quarters of its length.
+	for i in bracer.vertices.size():
+		var source: Vector2 = bracer.uv[i] * Vector2(plate.get_size())
+		if source.y >= plate.get_height() or source.x > bracer.socket.x * .75 or plate.get_pixelv(source).a < .5:
+			continue
+		var original: Vector2 = bracer.fit * source
+		var fitted: Vector2 = bracer.fit * bracer.vertices[i]
+		_check(original.distance_to(fitted) < 6, "%s bracer should keep its width before the cuff" % family)
 	var pose := Rig.Pose.new()
 	for step in 72:
 		var turn := TAU * step / 72.0
@@ -665,16 +676,38 @@ func _check_arm_fit(chest: Dictionary, family: String) -> void:
 		var hinge: Vector2 = bracer.fit.affine_inverse() * elbow
 		_check((forearm * hinge).distance_to(bones[Rig.WEAPON_ELBOW] * elbow) < .01,
 			"%s forearm should stay at the elbow when the wrist turns" % family)
-		var palm: Transform2D = bones[Rig.WEAPON_WRIST] * glove.fit
-		var to_glove := palm.affine_inverse() * forearm
-		for point in edge:
-			var join := to_glove * point
-			var covered := Rect2(Vector2.ZERO, image.get_size()).has_point(join) and image.get_pixelv(join).a > .9
-			if glove.has("front"):
-				covered = covered and Geometry2D.is_point_in_polygon(join, glove.front)
-			if not covered:
-				_check(false, "%s gauntlet should cover the full bracer edge at wrist angle %.2f" % [family, turn])
-				break
+		var points := Armor.glove_vertices(glove, bones)
+		_check(_glove_covers_edge(glove, points, image, forearm * edge),
+			"%s gauntlet should cover the full bracer edge at wrist angle %.2f" % [family, turn])
+
+# Invert just the triangles touching the cut to sample the rendered
+# glove. A rigid palm transform misses the flexing part of the cuff.
+func _glove_covers_edge(glove: Dictionary, points: PackedVector2Array, image: Image,
+		edge: PackedVector2Array) -> bool:
+	var indices: PackedInt32Array = glove.indices
+	var uv: PackedVector2Array = glove.uv
+	var bounds := Rect2(edge[0], Vector2.ZERO)
+	for point in edge:
+		bounds = bounds.expand(point)
+	for i in range(0, indices.size(), 3):
+		var a := indices[i]
+		var b := indices[i + 1]
+		var c := indices[i + 2]
+		var triangle := Rect2(points[a], Vector2.ZERO).expand(points[b]).expand(points[c])
+		if not triangle.intersects(bounds, true):
+			continue
+		var basis := Transform2D(points[b] - points[a], points[c] - points[a], points[a])
+		if basis.determinant() <= 0:
+			return false
+		var to_uv := Transform2D(uv[b] - uv[a], uv[c] - uv[a], uv[a]) * basis.affine_inverse()
+		for j in range(edge.size() - 1, -1, -1):
+			if Geometry2D.point_is_inside_triangle(edge[j], points[a], points[b], points[c]):
+				var pixel := (to_uv * edge[j]) * Vector2(image.get_size())
+				if image.get_pixelv(pixel).a > .9:
+					edge.remove_at(j)
+		if edge.is_empty():
+			return true
+	return false
 
 func _check_fighter_rig() -> void:
 	var pose := Rig.Pose.new()
