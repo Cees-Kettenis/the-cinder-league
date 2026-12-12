@@ -18,6 +18,7 @@ const Appearance = preload("res://game/catalog/appearance.gd")
 const BackdropArt = preload("res://game/screens/backdrop_art.gd")
 const ShopView = preload("res://game/screens/shops/shop_view.gd")
 const CharacterView = preload("res://game/screens/character/character_view.gd")
+const FighterInspector = preload("res://game/screens/fighter_inspector.gd")
 const HallOfFame = preload("res://game/screens/hall_of_fame.gd")
 const ArenaView = preload("res://game/screens/arena/arena_view.gd")
 const ResultCoinStack = preload("res://game/screens/arena/result_coin_stack.gd")
@@ -340,7 +341,7 @@ func _input(event: InputEvent) -> void:
 		return
 	match current_screen:
 		"menu", "town": _show_pause()
-		"slots", "hall": show_menu()
+		"slots", "hall", "inspector": show_menu()
 		"create": _show_title(true)
 		"character": _close_character()
 		"training": _character_sheet()
@@ -1060,7 +1061,7 @@ func _music_for_screen() -> AudioStream:
 			"arena", "scout", "tournament": return _arena_menu_music(character_return) if venue_music_enabled else null
 	if town_music_enabled and current_screen in ["town", "allocate", "character", "training"]:
 		return TOWN_THEME
-	if music_enabled and current_screen in ["menu", "slots", "hall", "create"]:
+	if music_enabled and current_screen in ["menu", "slots", "hall", "inspector", "create"]:
 		return TITLE_THEME
 	if current_screen == "multiplayer" and lan.state.is_empty():
 		return TITLE_THEME if music_enabled else null
@@ -1275,13 +1276,9 @@ func _show_title(selecting_slot: bool) -> void:
 		multiplayer.custom_minimum_size = Vector2(244, 46)
 		multiplayer.size_flags_horizontal = SIZE_SHRINK_CENTER
 		ShopView.new("amber-ring").style_button(multiplayer)
-		var hall := _button(lockup, "Hall of Fame", show_hall_of_fame)
-		hall.custom_minimum_size = Vector2(244, 46)
-		hall.size_flags_horizontal = SIZE_SHRINK_CENTER
-		hall.add_theme_color_override("font_color", Color("#dec7a8"))
-		hall.add_theme_stylebox_override("normal", _style(Color("#1c1819", .94), Color("#705742"), 9))
-		hall.add_theme_stylebox_override("hover", _style(Color("#382a23"), SAND, 9))
-		hall.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		_title_menu_button(lockup, "Hall of Fame", show_hall_of_fame)
+		if OS.is_debug_build():
+			_title_menu_button(lockup, "Fighter Inspector", _show_fighter_inspector)
 		return
 	var slots := _row(content)
 	for number in range(1, Campaign.SLOT_COUNT + 1):
@@ -1311,6 +1308,21 @@ func _show_title(selecting_slot: bool) -> void:
 			else:
 				_button(card, "Continue", _resume.bind(number), true)
 			_button(card, "Replace save", _confirm_replace.bind(number))
+
+func _title_menu_button(parent: Control, caption: String, action: Callable) -> void:
+	var button := _button(parent, caption, action)
+	button.custom_minimum_size = Vector2(244, 46)
+	button.size_flags_horizontal = SIZE_SHRINK_CENTER
+	button.add_theme_color_override("font_color", Color("#dec7a8"))
+	button.add_theme_stylebox_override("normal", _style(Color("#1c1819", .94), Color("#705742"), 9))
+	button.add_theme_stylebox_override("hover", _style(Color("#382a23"), SAND, 9))
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+func _show_fighter_inspector() -> void:
+	_page("inspector", "Fighter Inspector")
+	var inspector := FighterInspector.new(data)
+	_fill(inspector, true)
+	content.add_child(inspector)
 
 func show_hall_of_fame() -> void:
 	_page("hall", "")

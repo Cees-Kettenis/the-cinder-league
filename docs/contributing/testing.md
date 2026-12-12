@@ -41,7 +41,9 @@ XDG_DATA_HOME="$test_data" godot --headless --path . --script tests/lan_multipla
 
 ## Inspect a fighter
 
-Run the inspector from a source checkout with a graphical display.
+In the Godot editor or a debug build, choose **Fighter Inspector** below **Hall of Fame** on the main menu. Press **Esc** or click the home icon to return. Release builds hide this button.
+
+You can also run the inspector directly from a source checkout with a graphical display.
 
 ```bash
 godot --path . --script tools/inspect_fighter.gd

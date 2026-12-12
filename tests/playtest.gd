@@ -6,6 +6,7 @@ const FightScreen = preload("res://game/combat/fight_screen.tscn")
 const Duel = preload("res://game/combat/duel.gd")
 const Campaign = preload("res://game/campaign/campaign.gd")
 const HallOfFame = preload("res://game/screens/hall_of_fame.gd")
+const FighterInspector = preload("res://game/screens/fighter_inspector.gd")
 const Simulator = preload("res://game/simulation/simulator.gd")
 const Game = preload("res://game/screens/cinder_league.tscn")
 const Stage = preload("res://game/combat/stage.gd")
@@ -1858,6 +1859,23 @@ func _check_game_buttons() -> void:
 	root.add_child(ui)
 	ui.sound.enabled = false
 	ui.game.create(0, "Gladiator", 0, 0, ui.data.build_stats("weapon", 10))
+	var inspector_button := _find_button(ui, "Fighter Inspector")
+	_check((inspector_button != null) == OS.is_debug_build(), "Only debug builds should offer the Fighter Inspector")
+	if inspector_button != null:
+		_check(inspector_button.get_index() == _find_button(ui, "Hall of Fame").get_index() + 1,
+			"The Fighter Inspector should follow the Hall of Fame")
+		var before: Dictionary = ui.game.state.duplicate(true)
+		inspector_button.pressed.emit()
+		var inspector = ui.content.get_child(0)
+		if _check(inspector is FighterInspector, "The menu should open the inspector"):
+			inspector.motion.select(1)
+			inspector.motion.item_selected.emit(1)
+			_find_button(inspector, "Next").pressed.emit()
+			_check(inspector.stage.walk and not inspector.playing and inspector.stage.elapsed > 0,
+				"The inspector should step through a town walk")
+		_press_key(KEY_ESCAPE)
+		_check(ui.current_screen == "menu" and ui.game.state == before,
+			"Leaving the inspector should restore the title menu without changing the campaign")
 	_find_button(ui, "Play").pressed.emit()
 	_check(ui.current_screen == "slots" and _find_button(ui, "Create gladiator") != null, "Play should open the save slots")
 	ui.show_town()
