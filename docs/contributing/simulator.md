@@ -24,6 +24,35 @@ The terminal outputs JSON after Godot’s startup banner. Matchup batches advanc
 
 A matchup with `--death-match` applies tournament combat rules to the chosen builds. Use a campaign or a live test career to face a particular arena champion.
 
+## Compare decision quality
+
+In **Settings → Simulator**, **Player skill** controls the left fighter in a duel or the player in a campaign. The interface defaults to **Competent**. Old command lines default to **Classic** for reproducible scenarios. The opponent always uses its normal tactics. All skills share the build's stat allocation, purchases and gear budget.
+
+- **Classic** keeps the original preset AI.
+- **Beginner** uses straightforward attacks, prepared spells in slot order, and simple movement and potion priorities. A Charisma beginner favours Taunt.
+- **Competent** follows the build's tactics and takes an available direct damage cast outside melee range. In one in five fights on average, the policy tries one plausible alternative decision. A separate seeded random stream chooses when to try it.
+- **Expert** compares legal attacks and spells for expected damage, reliable finishes, ring outs and stamina left for the next attack. It cannot see future rolls. This is a heuristic, so a simpler tactic can outperform it.
+
+Select **Compare skills** for a single campaign. Only the competent result advances the career. Each comparison replays the same starting gear, rival, rules and fight seed with a beginner, an expert, and a pair of competent players who differ at one decision. One side of that pair is the original competent fight. Once actions diverge, the fighters can respond differently and consume different numbers of random rolls.
+
+The mistake test starts looking on the first, second or third player turn. It changes one legal move involving positioning, defence, spending stamina needed for another attack, drinking a potion early or choosing another spell. The player then resumes the same tactics. Bouts without an eligible choice are excluded from the paired figures. An alternative can improve the result. The comparison line shows the planned action and outcome followed by the alternative and its outcome.
+
+Set **Retries per tournament round** above zero to use Revive & retry and measure later arenas. **Bouts** limits total attempts, including retries. Regular losses continue under the campaign rules. Single campaigns default to no retries.
+
+```bash
+godot --headless --path . --script tools/simulate.gd -- --left=mage --right=guard --skill=expert --level=12 --bouts=100
+godot --headless --path . --script tools/simulate.gd -- --campaign --left=mage --compare --seed=42 --bouts=350 --revivals=20
+godot --headless --path . --script tools/simulate.gd -- --benchmark --seed=42 --careers=100
+```
+
+**Benchmark** defaults to 10 careers per build, 350 attempts per career and 20 retries per round. Add `--left=guard` to measure one preset. The default pool includes the eight distinct stat patterns other than All Attack. It leaves out aliases that reuse another build's stats. Starting seeds advance by the greater of 1,000 or the attempt limit to avoid overlapping fight seeds.
+
+Use the `first` counts for campaign balance and `retries` for the cost of getting stuck. Divide each skill's wins by `fights`. The groups overlap. Each attempt contributes to `all`, an arena number, a fight type and the corresponding arena/type. The types are `regular`, `round` (before the final) and `champion`. Named tournament opponents and individual mistake categories have their own groups. The arena is recorded before a win can promote the player.
+
+- `clean` counts competent wins with no injected lapse. `lapses` counts actual deviations on the progressing path.
+- For the `tested` pairs, the original win rate is `(kept + lost) / tested`. After changing the move it is `(kept + gained) / tested`. Recovery among original wins is `kept / (kept + lost)`. An empty denominator means no observations.
+- `completed`, `fallen` and `limited` describe competent careers. A retry cap or bout limit can stop a career. Only the competent policy has a campaign completion rate.
+
 ## Reproduce a matchup
 
 Save a scenario as JSON. Give either fighter a stat spread or a loadout, set the opening distance, or script some moves. After the scripted turns, the selected AI presets continue. List each prepared spell once in `spells`. An empty string leaves that slot empty. Script a cast with `cast_slot_0` for the first slot, `cast_slot_1` for the second, and so on. Set `draught` to `potion` or `armor_potion` to fill the potion pouch. Older scenarios with `spell` and `reserve_spell` still accept `cast` and `cast_reserve`.

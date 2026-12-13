@@ -8,6 +8,7 @@ const Campaign = preload("res://game/campaign/campaign.gd")
 const HallOfFame = preload("res://game/screens/hall_of_fame.gd")
 const FighterInspector = preload("res://game/screens/fighter_inspector.gd")
 const Simulator = preload("res://game/simulation/simulator.gd")
+const Benchmark = preload("res://game/simulation/benchmark.gd")
 const Game = preload("res://game/screens/cinder_league.tscn")
 const Stage = preload("res://game/combat/stage.gd")
 const Rig = preload("res://game/combat/fighter_rig.gd")
@@ -32,6 +33,7 @@ func _run() -> void:
 	_check_lunge(data)
 	_check_stamina_mobility(data)
 	_check_tactical_presets(data)
+	_check_simulation_skills(data)
 	_check_fast_melee_rival(data)
 	_check_legacy_lunge(data)
 	_check_strength_damage(data)
@@ -274,6 +276,56 @@ func _check_tactical_presets(data: RefCounted) -> void:
 		var sample := simulator.batch(variant, Simulator.BUILD_PRESETS[variant], 4, 42, 1)
 		_check(not sample.has("error") and sample.left_stats == sample.right_stats and sample.left_loadout == sample.right_loadout,
 			"The %s simulator preset should keep its original build and gear" % variant)
+
+func _check_simulation_skills(data: RefCounted) -> void:
+	var sim := Simulator.new(data)
+	var plain := sim.campaign("mage", 42, 40, {"skill": "competent", "revivals": 2})
+	var paired := sim.campaign("mage", 42, 40, {"compare": true, "revivals": 2})
+	if not _check(not paired.has("error") and plain.bouts.size() == paired.bouts.size(),
+			"Paired replays should leave a competent career unchanged"):
+		return
+	_check(plain.trace == paired.trace and paired == sim.campaign("mage", 42, 40, {"compare": true, "revivals": 2}),
+		"Comparisons and the first trace should be reproducible from the same seed")
+	var tested := 0
+	var retries := 0
+	for i in paired.bouts.size():
+		var entry: Dictionary = paired.bouts[i]
+		var pair: Dictionary = entry.comparison
+		var original: Dictionary = entry.duplicate()
+		original.comparison = {}
+		_check(original == plain.bouts[i] and pair.competent == entry.winner, "Replays must not alter rewards or opponents")
+		if entry.retry > 0:
+			retries += 1
+			var last: Dictionary = paired.bouts[i - 1]
+			_check(entry.tournament and entry.retry <= 2 and entry.opponent_seed == last.opponent_seed
+				and entry.seed != last.seed and last.winner != 0, "Retry should reroll combat against the same rival")
+		if pair.has("changed"):
+			tested += 1
+			_check(pair.mistake.actual != pair.mistake.planned and pair.mistake.turn % 2 == 1,
+				"One legal player decision should differ in the paired replay")
+			_check((pair.clean if entry.mistake.is_empty() else pair.changed) == entry.winner,
+				"Competent result should match its side of the pair")
+	var report := Benchmark.new_report()
+	Benchmark.add_career(report, paired)
+	_check(retries > 0 and report.first.all.fights == paired.bouts.size() - retries
+		and report.retries.all.fights == retries and retries == paired.revivals,
+		"Initial attempts and revivals should have separate denominators")
+	_check(report.first.has("1/champion") and report.first["1/champion"].fights == 1,
+		"The first champion should count once in its own arena, before promotion")
+	var counted := 0
+	for groups in [report.first, report.retries]:
+		if groups.has("all"):
+			var total: Dictionary = groups.all
+			counted += total.kept + total.lost + total.gained + total.both_lost
+			_check(total.tested == total.kept + total.lost + total.gained + total.both_lost,
+				"Every tested choice should have exactly one paired outcome")
+	_check(tested > 0 and counted == tested, "Skip bouts without a legal alternative in recovery statistics")
+	_check(sim.campaign("guard", 42, 2, {"skill": "unknown"}).has("error"), "Unknown skills must not silently use a default")
+	for skill in Simulator.PlayerPolicy.SKILLS:
+		var sample := sim.batch("weapon", "mage", 4, 42, 2, {"skill": skill, "actions": ["guard"]})
+		_check(not sample.has("error") and sample.trace[0].action == "guard", "Scripted actions should override every skill")
+	var trace := sim.batch("mage", "guard", 8, 42, 1)
+	_check(trace == sim.batch("mage", "guard", 8, 42, 1, {"skill": "classic"}), "Old command lines should retain classic AI")
 
 func _check_fast_melee_rival(data: RefCounted) -> void:
 	var weapon: Dictionary = data.build_stats("weapon", 40)
@@ -2142,6 +2194,14 @@ func _check_game_buttons() -> void:
 	root.add_child(ui)
 	ui.sound.enabled = false
 	ui.game.create(0, "Gladiator", 0, 0, ui.data.build_stats("weapon", 10))
+	var before_sim: Dictionary = ui.game.state.duplicate(true)
+	ui.show_simulator()
+	_find_button(ui, "Compare skills").pressed.emit()
+	_check("First attempts" in ui.sim_output.text and "One mistake" in ui.sim_output.text
+		and before_sim == ui.game.state, "Comparisons should show recovery without touching the player save")
+	_find_button(ui, "Run regular bout").pressed.emit()
+	_check("Competent play" in ui.sim_output.text, "Duel controls should use the selected player skill")
+	ui.show_menu()
 	var inspector_button := _find_button(ui, "Fighter Inspector")
 	_check((inspector_button != null) == OS.is_debug_build(), "Only debug builds should offer the Fighter Inspector")
 	if inspector_button != null:

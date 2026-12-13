@@ -3,6 +3,8 @@ extends RefCounted
 
 const Duel = preload("res://game/combat/duel.gd")
 const Campaign = preload("res://game/campaign/campaign.gd")
+const PlayerPolicy = preload("res://game/simulation/player_policy.gd")
+const BENCHMARK_BUILDS := ["weapon", "guard", "mage", "skirmish", "charisma", "hybrid", "brute", "fast_melee"]
 const STYLES: Array[String] = ["weapon", "guard", "mage", "skirmish", "charisma", "hybrid", "all_attack", "brute",
 	"keepaway_mage", "melee_hunter", "adaptive_hybrid", "fast_melee"]
 const BUILD_PRESETS := {"keepaway_mage": "mage", "melee_hunter": "weapon", "adaptive_hybrid": "hybrid"}
@@ -12,6 +14,9 @@ func _init(rules_data: RefCounted) -> void:
 	data = rules_data
 
 func batch(left: String, right: String, level: int, start_seed: int, count: int, options: Dictionary = {}) -> Dictionary:
+	var skill: String = options.get("skill", "classic")
+	if skill not in PlayerPolicy.SKILLS:
+		return {"error": "Unknown skill: " + skill}
 	var points := int(data.rules.starting_points + (level - 1) * data.rules.points_per_level)
 	var problem := _validate_scenario(options, level, points)
 	if not problem.is_empty():
@@ -31,21 +36,29 @@ func batch(left: String, right: String, level: int, start_seed: int, count: int,
 	var summary := {"mode": "duel", "left": left, "right": right, "seed": str(start_seed), "level": level,
 		"bouts": count, "left_wins": 0, "right_wins": 0, "draws": 0, "turns": 0, "damage": 0, "blocks": 0, "misses": 0,
 		"left_stats": left_stats, "right_stats": right_stats, "left_loadout": left_items, "right_loadout": right_items,
-		"regular_bout": regular_bout, "trace": []}
+		"regular_bout": regular_bout, "skill": skill, "mistakes": 0, "trace": []}
 	# Use consecutive seeds and retain the first full trace so a batch result is reproducible.
 	for index in count:
 		var match_seed := start_seed + index
 		var bout := Duel.new(data, left_fighter, right_fighter, match_seed, int(options.get("distance", -1)), {"regular_bout": regular_bout})
 		# Scenario actions can script the opening turns. AI takes over when they run out.
 		var scripted: Array = options.get("actions", [])
+		var policy := PlayerPolicy.new(match_seed)
 		while bout.winner == -2:
-			var action := str(scripted[bout.turn]) if bout.turn < scripted.size() else bout.choose(left if bout.active == 0 else right)
+			var action: String
+			if bout.turn < scripted.size():
+				action = str(scripted[bout.turn])
+			elif bout.active == 0:
+				action = policy.choose(bout, left, skill)
+			else:
+				action = bout.choose(right)
 			var event := bout.act(action)
 			if not event.valid:
 				return {"error": "Seed %s, turn %d, %s: %s" % [match_seed, bout.turn + 1, action, event.message]}
 			summary.damage += event.damage + event.armor_hit
 			summary.blocks += int(event.blocked)
 			summary.misses += int(event.miss)
+		summary.mistakes += int(not policy.mistake.is_empty())
 		summary.turns += bout.turn
 		if bout.winner == 0:
 			summary.left_wins += 1
@@ -57,7 +70,44 @@ func batch(left: String, right: String, level: int, start_seed: int, count: int,
 			summary.trace = bout.history
 	return summary
 
-func campaign(style: String, seed_value: int, limit: int) -> Dictionary:
+# All branches start from the same saved duel. Only the primary result advances
+# the campaign. Replays never buy gear, settle rewards or alter the rival AI.
+func _play(run: Campaign, snapshot: Dictionary, style: String, skill: String,
+		lapse: PlayerPolicy.Lapse = PlayerPolicy.Lapse.OCCASIONAL) -> Dictionary:
+	var bout: Duel = run.open_bout(snapshot)
+	var policy := PlayerPolicy.new(int(snapshot.seed), lapse)
+	while bout.winner == -2:
+		var action := policy.choose(bout, style, skill) if bout.active == 0 else bout.choose(bout.fighters[1].style)
+		var event := bout.act(action)
+		if not event.valid:
+			return {"error": "Seed %s, turn %d, %s: %s" % [snapshot.seed, bout.turn + 1, action, event.message]}
+	return {"winner": bout.winner, "turns": bout.turn, "history": bout.history, "mistake": policy.mistake}
+
+func _compare(run: Campaign, snapshot: Dictionary, style: String, primary: Dictionary) -> Dictionary:
+	var outcomes := {"competent": primary.winner}
+	for skill in ["beginner", "expert"]:
+		var replay := _play(run, snapshot, style, skill)
+		if replay.has("error"):
+			return replay
+		outcomes[skill] = replay.winner
+	# One of the paired outcomes is already available from the competent run.
+	var clean: bool = primary.mistake.is_empty()
+	var other := _play(run, snapshot, style, "competent", PlayerPolicy.Lapse.ONCE if clean else PlayerPolicy.Lapse.NEVER)
+	if other.has("error"):
+		return other
+	var changed := other if clean else primary
+	outcomes.clean = primary.winner if clean else other.winner
+	if not changed.mistake.is_empty():
+		outcomes.changed = changed.winner
+		outcomes.mistake = changed.mistake
+	return outcomes
+
+func campaign(style: String, seed_value: int, limit: int, options: Dictionary = {}) -> Dictionary:
+	var compare: bool = options.get("compare", false)
+	var skill: String = options.get("skill", "competent" if compare else "classic")
+	var retries: int = options.get("revivals", 0)
+	if skill not in PlayerPolicy.SKILLS or retries < 0 or (compare and skill != "competent"):
+		return {"error": "Choose a valid skill and retry limit. Comparisons require competent play."}
 	# Campaign simulations measure the release rules even when run from the editor.
 	var run := Campaign.new(data, false)
 	var build: String = BUILD_PRESETS.get(style, style)
@@ -65,17 +115,27 @@ func campaign(style: String, seed_value: int, limit: int) -> Dictionary:
 	run.create(0, style.capitalize(), 0, 0, data.build_stats(build, int(data.rules.starting_points)))
 	var results: Array[Dictionary] = []
 	var first_trace: Array[Dictionary] = []
+	var retry := 0
 	for step in limit:
-		_shop(run, build)
-		var snapshot := run.start_bout(run.can_tournament(), seed_value + step)
-		var bout: RefCounted = run.open_bout(snapshot)
-		while bout.winner == -2:
-			var action: String = bout.choose(style if bout.active == 0 else str(bout.fighters[1].style))
-			var event: Dictionary = bout.act(action)
-			if not event.valid:
-				return {"error": "Seed %s, turn %d, %s: %s" % [snapshot.seed, bout.turn + 1, action, event.message]}
+		var snapshot: Dictionary
+		if run.is_fallen():
+			retry += 1
+			snapshot = run.revive(seed_value + step)
+		else:
+			retry = 0
+			_shop(run, build)
+			snapshot = run.start_bout(run.can_tournament(), seed_value + step)
+		if snapshot.is_empty():
+			return {"error": "Could not start campaign bout %d." % (step + 1)}
+		var bout := _play(run, snapshot, style, skill)
+		if bout.has("error"):
+			return bout
+		var comparison := _compare(run, snapshot, style, bout) if compare else {}
+		if comparison.has("error"):
+			return comparison
 		if step == 0:
 			first_trace = bout.history
+		var champion: bool = snapshot.tournament and run.state.tournament == snapshot.rewards.tournament_size - 1
 		var result := run.settle(bout.winner)
 		while run.state.pending:
 			var invested := 0
@@ -86,11 +146,12 @@ func campaign(style: String, seed_value: int, limit: int) -> Dictionary:
 				return {"error": "Could not allocate the earned points."}
 		results.append({"bout": step + 1, "seed": snapshot.seed, "opponent_seed": snapshot.opponent_seed,
 			"opponent": snapshot.opponent, "opponent_level": snapshot.fighters[1].level, "winner": bout.winner,
-			"arena": run.state.arena + 1, "tournament": snapshot.tournament, "level": run.state.level, "turns": bout.turn,
-			"gold": run.state.gold, "xp": run.state.xp, "result": result})
-		if run.state.complete or run.is_fallen():
+			"arena": run.state.arena + 1, "tournament": snapshot.tournament, "level": run.state.level, "turns": bout.turns,
+			"fight_arena": snapshot.arena + 1, "champion": champion, "retry": retry,
+			"mistake": bout.mistake, "comparison": comparison, "gold": run.state.gold, "xp": run.state.xp, "result": result})
+		if run.state.complete or (run.is_fallen() and retry >= retries):
 			break
-	return {"mode": "campaign", "style": style, "seed": str(seed_value), "complete": run.state.complete,
+	return {"mode": "campaign", "style": style, "skill": skill, "revivals": run.state.revivals, "seed": str(seed_value), "complete": run.state.complete,
 		"fallen": run.is_fallen(),
 		"level": run.state.level, "arena": run.state.arena + 1, "gold": run.state.gold, "xp": run.state.xp,
 		"bouts": results, "trace": first_trace}

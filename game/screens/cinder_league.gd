@@ -5,6 +5,7 @@ const Data = preload("res://game/catalog/data.gd")
 const Campaign = preload("res://game/campaign/campaign.gd")
 const Duel = preload("res://game/combat/duel.gd")
 const Simulator = preload("res://game/simulation/simulator.gd")
+const Benchmark = preload("res://game/simulation/benchmark.gd")
 const Armor = preload("res://game/combat/armor_art.gd")
 const ARMOR_ICONS = preload("res://game/screens/shops/armor-icons.webp")
 const Stage = preload("res://game/combat/stage.gd")
@@ -3121,41 +3122,96 @@ func _styles(parent: Node, label: String, initial: int) -> OptionButton:
 
 func show_simulator() -> void:
 	_page("simulator", "Simulator")
-	var buttons := _row(content, 9)
-	var left := _styles(buttons, "Fighter", 0)
-	var right := _styles(buttons, "Opponent", 2)
-	var level := _number(buttons, "Level", 1, data.max_level(), int(data.rules.arena_caps.front()))
-	var seeds := _number(buttons, "Seed", 0, 99999999, 42)
-	var runs := _number(buttons, "Bouts", 1, 500, 20)
+	var fighters := _row(content, 9)
+	var left := _styles(fighters, "Fighter", 0)
+	_label(fighters, "Player skill", 13, MUTED)
+	var skill := OptionButton.new()
+	for name in Simulator.PlayerPolicy.SKILLS:
+		skill.add_item(name.capitalize())
+	fighters.add_child(skill)
+	skill.select(Simulator.PlayerPolicy.SKILLS.find("competent"))
+	var right := _styles(fighters, "Opponent", 2)
+	var level := _number(fighters, "Level", 1, data.max_level(), int(data.rules.arena_caps.front()))
+	var settings := _row(content)
+	var seeds := _number(settings, "Seed", 0, 99999999, 42)
+	var runs := _number(settings, "Bouts", 1, 500, 20)
+	var retries := _number(settings, "Retries per tournament round", 0, 100, 0)
 	var actions := _row(content)
-	_button(actions, "Run regular bout", _simulate.bind(left, right, level, seeds, runs, false), true)
-	_button(actions, "Run death match", _simulate.bind(left, right, level, seeds, runs, false, true))
-	_button(actions, "Run campaign", _simulate.bind(left, right, level, seeds, runs, true))
+	var simulate := func(mode: String) -> void:
+		var style := Simulator.STYLES[left.selected]
+		var options := {"skill": Simulator.PlayerPolicy.SKILLS[skill.selected]}
+		if mode in ["campaign", "compare"]:
+			options.revivals = int(retries.value)
+			if mode == "compare":
+				options.skill = "competent"
+				options.compare = true
+			_simulation_results(simulations.campaign(style, int(seeds.value), int(runs.value), options))
+		else:
+			options.death_match = mode == "death"
+			_simulation_results(simulations.batch(style, Simulator.STYLES[right.selected], int(level.value),
+				int(seeds.value), int(runs.value), options))
+	_button(actions, "Run regular bout", simulate.bind("regular"), true)
+	_button(actions, "Run death match", simulate.bind("death"))
+	_button(actions, "Run campaign", simulate.bind("campaign"))
+	_button(actions, "Compare skills", simulate.bind("compare"))
 	_button(actions, "Playtest balance", show_balance)
 	sim_output = TextEdit.new()
 	sim_output.editable = false
+	sim_output.add_theme_color_override("font_readonly_color", TEXT)
+	sim_output.add_theme_color_override("font_placeholder_color", MUTED)
+	sim_output.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	sim_output.placeholder_text = "Compare skills replays one competent campaign with the same gear, rivals and dice seeds. Set more bouts and retries to reach later arenas."
 	content.add_child(sim_output)
 	_fill(sim_output, true)
 
-func _simulate(left: OptionButton, right: OptionButton, level: SpinBox, seeds: SpinBox, runs: SpinBox, campaign: bool, death_match: bool = false) -> void:
-	var style := Simulator.STYLES[left.selected]
-	var result: Dictionary
-	if campaign:
-		result = simulations.campaign(style, int(seeds.value), int(runs.value))
-	else:
-		result = simulations.batch(style, Simulator.STYLES[right.selected], int(level.value), int(seeds.value), int(runs.value),
-			{"death_match": death_match})
+func _comparison_lines(groups: Dictionary, title: String) -> Array[String]:
+	var lines: Array[String] = []
+	if groups.is_empty():
+		return lines
+	lines.append(title + "   ·   Beginner / Competent / Expert")
+	var labels := {"all": "All fights", "regular": "Regular", "round": "Tournament before final", "champion": "Champion"}
+	for index in data.arenas.size():
+		labels[str(index + 1)] = data.arenas[index].name
+	for key in labels:
+		if not groups.has(key):
+			continue
+		var row: Dictionary = groups[key]
+		var label: String = labels[key]
+		var scale := 100.0 / float(row.fights)
+		lines.append("%s (%d)   ·   %.1f%% / %.1f%% / %.1f%%" % [
+			label, row.fights, row.beginner * scale, row.competent * scale, row.expert * scale])
+	var total: Dictionary = groups.all
+	lines.append("One mistake   ·   %d tested   ·   %d wins kept   ·   %d lost   ·   %d gained" % [
+		total.tested, total.kept, total.lost, total.gained])
+	return lines
+
+func _simulation_results(result: Dictionary) -> void:
 	var lines: Array[String] = []
 	if result.has("error"):
 		lines.append(result.error)
-	elif campaign:
+	elif result.mode == "campaign":
 		var status := "All tournaments won" if result.complete else ("Gladiator fell" if result.fallen else "Run ended at the bout limit")
 		lines.append("%s  ·  Level %d  ·  Arena %d" % [status, result.level, result.arena])
+		if not result.bouts.is_empty() and not result.bouts[0].comparison.is_empty():
+			var report := Benchmark.new_report()
+			Benchmark.add_career(report, result)
+			lines.append_array(_comparison_lines(report.first, "First attempts"))
+			lines.append_array(_comparison_lines(report.retries, "Retries"))
+		lines.append("%s · %s play · %d revivals" % [result.style.capitalize(), result.skill.capitalize(), result.revivals])
 		for entry in result.bouts:
 			var bout_status := "win" if entry.winner == 0 else "draw" if entry.winner == -1 else "loss"
-			lines.append("%02d  %s  ·  %s  ·  Lv. %d  ·  %d turns  ·  %d gold" % [
-				entry.bout, entry.opponent, bout_status, entry.level, entry.turns, entry.gold])
+			var round_label := "Champion" if entry.champion else ("Tournament" if entry.tournament else "Regular")
+			if entry.retry > 0:
+				round_label += " retry %d" % entry.retry
+			lines.append("%02d  Arena %d  ·  %s  ·  %s  ·  %s  ·  Lv. %d  ·  %d turns  ·  %d gold" % [
+				entry.bout, entry.fight_arena, round_label, entry.opponent, bout_status, entry.level, entry.turns, entry.gold])
+			if entry.comparison.has("mistake"):
+				var pair: Dictionary = entry.comparison
+				lines.append("      Turn %d comparison  ·  %s (%s) → %s (%s)" % [pair.mistake.turn,
+					pair.mistake.planned_label, "win" if pair.clean == 0 else "loss",
+					pair.mistake.actual_label, "win" if pair.changed == 0 else "loss"])
 	else:
+		lines.append("%s play   ·   %.1f%% wins   ·   %d mistakes" % [result.skill.capitalize(), 100.0 * result.left_wins / result.bouts, result.mistakes])
 		lines.append("%s %d wins  ·  %s %d wins  ·  %d draws" % [result.left.capitalize(), result.left_wins, result.right.capitalize(), result.right_wins, result.draws])
 		lines.append("%.1f turns per bout  ·  %d blocks  ·  %d misses" % [float(result.turns) / result.bouts, result.blocks, result.misses])
 	if result.has("trace"):
