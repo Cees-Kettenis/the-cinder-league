@@ -589,10 +589,8 @@ func _check_armor_fit() -> void:
 	_check(Rig.bend_torso(hem, bones).is_equal_approx(bones[Rig.PELVIS] * hem)
 		and Rig.bend_torso(shoulder, bones).is_equal_approx(bones[Rig.SPINE] * shoulder),
 		"The breastplate should meet the belt while its shoulders follow a lean")
-	var kneel := Rig.Pose.new()
-	kneel.rear_leg = Vector3(-.49, 1.86, -.55)
-	kneel.lead_leg = Vector3(-1.78, 1.88, -.10)
-	var leather := Armor.boot_cuffs(Armor.rival_piece("shoes", "leather"))
+	_check_kneeling_boot({}, "starter")
+	var leather := Armor.boot_cuffs(Armor.rival_piece("shoes", "leather"), true)
 	for family in DirAccess.get_directories_at(Content.ARMOR_DIR):
 		if family == "rival":
 			continue
@@ -609,6 +607,7 @@ func _check_armor_fit() -> void:
 				_check_mesh_winding(sleeve.vertices, sleeve.indices, family + " off-arm bracer")
 				_check_off_arm(sleeve, family)
 		var boots := Armor.rival_piece("shoes", family)
+		var kneel := _check_kneeling_boot(boots, family)
 		var cuffs := Armor.boot_cuffs(boots)
 		for part in boots.mesh:
 			for sample in part.rim:
@@ -636,6 +635,25 @@ func _check_armor_fit() -> void:
 			for row in pants.mesh[0].joined_rows:
 				_check(legs[0][row * columns + columns - 1].is_equal_approx(legs[1][row * columns]),
 					"%s waist and crotch should stay joined when the legs move" % family)
+
+func _check_kneeling_boot(boots: Dictionary, family: String) -> Rig.Pose:
+	var toe := Armor.profile_toe(boots)
+	var floor_y := Rig.local(Vector2(0, Rig.SOLE_Y)).y
+	var front := Rig.local(Rig.ANKLES[1])
+	var pose: Rig.Pose
+	for frame in 11:
+		pose = Rig.Pose.new()
+		Rig.kneel_legs(pose, frame / 10.0, toe)
+		var bones := Rig.transforms(pose)
+		var lead := bones[Rig.LEAD_ANKLE]
+		_check((lead * front).distance_to(front) < .1 and absf(lead.get_rotation()) < .001,
+			"%s should keep the lead foot planted while yielding" % family)
+		var tip: Vector2 = bones[Rig.REAR_ANKLE] * Rig.local(Rig.ANKLES[0] + toe)
+		_check(tip.y <= floor_y + .1, "%s rear toe should clear the floor while turning" % family)
+		if frame == 10:
+			_check(pose.rear_profile and absf(tip.y - floor_y) < .1,
+				"%s should land on the profile toe when kneeling" % family)
+	return pose
 
 func _check_off_arm(sleeve: Dictionary, family: String) -> void:
 	var image: Image = sleeve.texture.get_image()

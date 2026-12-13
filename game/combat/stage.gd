@@ -819,6 +819,8 @@ func _avatar(feet: Vector2, height: float, gear: Dictionary, facing_left: bool, 
 	var width := scale_value * clampf(float(look.get("build", 100)) / 100.0, .85, 1.2)
 	var body := Transform2D(-root_tilt if facing_left else root_tilt, feet).scaled_local(Vector2(-width if facing_left else width, scale_value))
 	var rig_pose := _rest_pose(gear, look) if pose == null else pose
+	var armor: Dictionary = gear.get("armor", {})
+	var boots := _armor_piece(armor, look, "shoes")
 	var bones := Rig.transforms(rig_pose)
 	var walking := rig_pose.hip_shift != Vector2.ZERO
 	if skin_part == Rig.SkinPart.WHOLE and absf(root_tilt) < .2:
@@ -828,12 +830,18 @@ func _avatar(feet: Vector2, height: float, gear: Dictionary, facing_left: bool, 
 			if walking:
 				var pitch := bones[joint].get_rotation()
 				underfoot = STREET_HEEL.lerp(STREET_TOE, .5 * (smoothstep(-.21, 0, pitch) + smoothstep(0, .5, pitch)))
+			elif side == 0 and rig_pose.rear_profile:
+				underfoot = Armor.profile_toe(boots)
 			var sole := Rig.local(Rig.ANKLES[side] + underfoot)
-			var contact := body * bones[joint] * sole
-			var rise := sole.y - (bones[joint] * sole).y
+			var contact := bones[joint] * sole
+			var rise := sole.y - contact.y
+			if side == 0 and rig_pose.kneel > 0.0:
+				var floor_y := Rig.local(Vector2(0, Rig.SOLE_Y)).y
+				rise = floor_y - contact.y
+				contact.y = floor_y
 			var opacity := .29 * (1.0 - smoothstep(16, 70, rise)) * tint.a
 			if not (event.get("action", "") in ["jump", "jump_back"] and event.side == int(facing_left) and elapsed < impact_time):
-				draw_set_transform(contact, 0, Vector2(1, .19))
+				draw_set_transform(body * contact, 0, Vector2(1, .19))
 				draw_circle(Vector2.ZERO, height * (.064 if side == 0 else .091), Color("#1c1013", opacity), true, -1, true)
 	var hand := body * bones[Rig.WEAPON_WRIST]
 	var grip := hand.translated_local(Rig.local(Rig.GRIP))
@@ -841,11 +849,7 @@ func _avatar(feet: Vector2, height: float, gear: Dictionary, facing_left: bool, 
 	var tip := grip.origin
 	if skin_part != Rig.SkinPart.WITHOUT_ARM:
 		tip = _draw_weapon(gear, grip, tint, facing_left, etching, etching_rank, look.get("champion_weapon", {}))
-	var armor: Dictionary = gear.get("armor", {})
-	var boots := _armor_piece(armor, look, "shoes")
-	var cuffs := Armor.boot_cuffs(boots)
-	if walking and cuffs.size() == 2:
-		cuffs = [cuffs[1] + Vector2(Rig.ANKLES[0].x - Rig.ANKLES[1].x, 0), cuffs[1]]
+	var cuffs := Armor.boot_cuffs(boots, walking or rig_pose.rear_profile)
 	var pants := _armor_piece(armor, look, "pants")
 	var chest := _armor_piece(armor, look, "chest")
 	var shield := _armor_piece(armor, look, "shield")
@@ -854,7 +858,7 @@ func _avatar(feet: Vector2, height: float, gear: Dictionary, facing_left: bool, 
 	draw_set_transform_matrix(body)
 	var near_arm := Rig.draw_skin(self, bones, skin_index, hair_index, firm_weapon_arm, skin_part, tint,
 		not boots.is_empty(), not pants.is_empty(), helmet.get("closed", false), chest.has("weapon_arm"),
-		rig_pose.rigid_feet, cuffs, walking, not chest.is_empty(), not shield.is_empty())
+		rig_pose.rigid_feet, cuffs, walking, not chest.is_empty(), not shield.is_empty(), rig_pose.rear_profile)
 	var clock := elapsed if kind == "town" else idle_time
 	var blink := fposmod(clock + 1.7 * skin_index + (.85 if facing_left else 0.0), 4.73)
 	var closure := 0.0
@@ -870,7 +874,7 @@ func _avatar(feet: Vector2, height: float, gear: Dictionary, facing_left: bool, 
 	Armor.draw_weapon_arm(self, chest, body, bones, armor_tint, skin_part, true)
 	draw_set_transform_matrix(body)
 	Armor.draw(self, pants, "pants", bones, armor_tint, rig_pose.rigid_feet, cuffs, walking, not chest.is_empty())
-	Armor.draw(self, boots, "shoes", bones, armor_tint, rig_pose.rigid_feet, [], walking)
+	Armor.draw(self, boots, "shoes", bones, armor_tint, rig_pose.rigid_feet, [], walking, false, rig_pose.rear_profile)
 	Armor.draw(self, chest, "chest", bones, armor_tint)
 	if skin_part != Rig.SkinPart.BODY:
 		draw_set_transform_matrix(body * bones[Rig.HEAD])
@@ -1399,13 +1403,12 @@ func _draw_fighter(feet: Vector2, height: float, loadout: Dictionary, index: int
 			pose.lead_leg += Vector3(-.20, .42, -.18) * dodge
 	if yielding:
 		var kneel := smoothstep(.05, .72, recovery)
-		feet += Vector2(-direction * .14, .195) * (height * kneel)
+		var boots := _armor_piece(loadout.get("armor", {}), look, "shoes")
+		Rig.kneel_legs(pose, kneel, Armor.profile_toe(boots))
 		root_tilt = lerpf(root_tilt, 0.0, kneel)
 		pose.spine = lerpf(pose.spine, .18, kneel)
 		pose.neck = lerpf(pose.neck, .22, kneel)
 		pose.head = lerpf(pose.head, .31, kneel)
-		pose.rear_leg = pose.rear_leg.lerp(Vector3(-.49, 1.86, -.55), kneel)
-		pose.lead_leg = pose.lead_leg.lerp(Vector3(-1.78, 1.88, -.10), kneel)
 		pose.weapon_arm = pose.weapon_arm.lerp(Rig.aim_weapon_arm(Vector2(758, 754), 1.15 - grip_angle), kneel)
 		pose.off_arm = pose.off_arm.lerp(Vector3(.18, -.06, -.01), kneel)
 	var etching := .82 + sin(idle_time * 5.0) * .12 if enchantments[index] > 0 else 0.0

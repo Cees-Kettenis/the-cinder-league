@@ -343,12 +343,19 @@ static func _fit_opening(piece: Dictionary, part: Dictionary) -> void:
 				var x := lerpf(source.x, source.y, part.rim[column].across)
 				part.tucked_uv[row * columns + column] = Vector2(x, source.z) / extent
 
-static func boot_cuffs(boots: Dictionary) -> Array:
+# The right edge of the profile mesh marks the toe, just above the sole.
+static func profile_toe(boots: Dictionary) -> Vector2:
+	var edge: float = boots.mesh[1].rows[-1][1].y if boots.has("mesh") else 890.0
+	return Vector2(edge - Rig.ANKLES[1].x, 105.0)
+
+static func boot_cuffs(boots: Dictionary, rear_profile: bool = false) -> Array:
 	var cuffs := []
 	for part in boots.get("mesh", []):
 		var left: float = part.rim[1].point.x
 		var right: float = part.rim[-2].point.x
 		cuffs.append(Vector2((left + right) * .5, right - left))
+	if rear_profile and cuffs.size() == 2:
+		cuffs[0] = cuffs[1] + Vector2(Rig.ANKLES[0].x - Rig.ANKLES[1].x, 0)
 	return cuffs
 
 static func draw_shield_arm(canvas: CanvasItem, chest: Dictionary, body: Transform2D,
@@ -392,7 +399,8 @@ static func _draw_sleeve(canvas: CanvasItem, piece: Dictionary, source: Rect2, t
 		canvas.draw_texture_rect_region(piece.texture, source, source, tint)
 
 static func draw(canvas: CanvasItem, sprite: Dictionary, slot: String, bones: Array[Transform2D],
-		tint: Color, rigid_feet: bool = false, cuffs: Array = [], walking: bool = false, under_chest: bool = false) -> void:
+		tint: Color, rigid_feet: bool = false, cuffs: Array = [], walking: bool = false, under_chest: bool = false,
+		rear_profile: bool = false) -> void:
 	if sprite.is_empty():
 		return
 	var texture: Texture2D = sprite.texture
@@ -416,7 +424,8 @@ static func draw(canvas: CanvasItem, sprite: Dictionary, slot: String, bones: Ar
 				rigid_feet, cuffs, blend, side, under_chest)
 	else:
 		for part in sprite.mesh:
-			_draw_leg(canvas, texture, part, bones, tint, rigid_feet, cuffs, blend, part.leg, under_chest)
+			var mesh: Dictionary = sprite.mesh[1] if rear_profile and slot == "shoes" else part
+			_draw_leg(canvas, texture, mesh, bones, tint, rigid_feet, cuffs, blend, part.leg, under_chest)
 
 static func shield_center(sprite: Dictionary) -> Vector2:
 	return sprite.get("center", SHIELD_CENTER)

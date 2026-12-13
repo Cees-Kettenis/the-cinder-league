@@ -14,6 +14,8 @@ class Pose:
 	var rear_leg := Vector3.ZERO
 	var lead_leg := Vector3.ZERO
 	var rigid_feet := true
+	var kneel := 0.0
+	var rear_profile := false
 	# The painted arena stance is wide. Pedestrians turn their hips into profile.
 	var hip_shift := Vector2.ZERO
 	var ground_depth := Vector2.ZERO
@@ -28,6 +30,10 @@ const GRIP := Vector2(855, 649)
 const HIPS := [Vector2(362, 935), Vector2(592, 932)]
 const KNEES := [Vector2(259, 1127), Vector2(648, 1122)]
 const ANKLES := [Vector2(179, 1362), Vector2(679, 1359)]
+const KNEEL_SHIFT := Vector2(-96, 284)
+const KNEEL_BOOT_TURN := .17
+const SOLE_Y := 1497.0
+const KNEEL_TOE_DROP := 153.0
 const PIVOTS := [
 	Vector2(493, 709), Vector2(493, 675), Vector2(490, 311), Vector2(494, 251),
 	Vector2(672, 462), Vector2(665, 575), Vector2(801, 642),
@@ -126,6 +132,12 @@ static func transforms(pose: Pose) -> Array[Transform2D]:
 		var angle: float = angles[bone]
 		# Rotate around the painted joint position before composing with its parent.
 		var joint := Transform2D(angle, pivot - pivot.rotated(angle))
+		if bone == PELVIS and pose.kneel > 0.0:
+			joint.origin += KNEEL_SHIFT * (pose.kneel * PIXEL_SCALE)
+		elif bone == REAR_ANKLE and pose.kneel > 0.0:
+			# Foreshorten the boot as it turns through the front view.
+			joint.x *= lerpf(.6, 1.0, smoothstep(0, .14, absf(pose.kneel - KNEEL_BOOT_TURN)))
+			joint.origin = pivot - joint.basis_xform(pivot)
 		bones.append(joint if PARENTS[bone] < 0 else bones[PARENTS[bone]] * joint)
 	if pose.hip_shift != Vector2.ZERO:
 		for side in 2:
@@ -143,6 +155,25 @@ static func transforms(pose: Pose) -> Array[Transform2D]:
 			bones[hip + 1] = projection * bones[hip + 1]
 			bones[hip + 2].origin += shift + Vector2(0, depth)
 	return bones
+
+static func kneel_legs(pose: Pose, amount: float, toe: Vector2) -> void:
+	if amount <= 0.0:
+		return
+	pose.kneel = amount
+	pose.rear_profile = amount >= KNEEL_BOOT_TURN
+	var shift := KNEEL_SHIFT * amount
+	# Keep the front sole flat while the hips descend.
+	pose.lead_leg = pose.lead_leg * (1.0 - amount) + walk_leg(1, -shift, 0.0)
+	# Lift the heel as the knee folds, then land on the toe. Longer boots
+	# need a little more roll to reach the same floor with the same shin.
+	var thigh := -.49 * amount
+	var knee: Vector2 = HIPS[0] + (KNEES[0] - HIPS[0]).rotated(thigh)
+	var calf: Vector2 = ANKLES[0] - KNEES[0]
+	var lift := (86.0 + .65 * (toe.x - KNEEL_TOE_DROP)) * sin(PI * amount)
+	var ankle_y := lerpf(ANKLES[0].y, SOLE_Y - KNEEL_TOE_DROP, amount) - lift
+	var turn := acos(clampf((ankle_y - shift.y - knee.y) / calf.length(), -1.0, 1.0)) - calf.angle() + PI / 2.0
+	var pitch := PI / 2.0 - toe.angle() + acos(clampf(KNEEL_TOE_DROP / toe.length(), 0.0, 1.0))
+	pose.rear_leg = pose.rear_leg * (1.0 - amount) + Vector3(thigh, turn - thigh, pitch * amount - turn)
 
 static func walk_leg(side: int, offset: Vector2, foot_angle: float) -> Vector3:
 	var thigh: Vector2 = KNEES[side] - HIPS[side]
@@ -197,7 +228,7 @@ static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, 
 		firm_weapon_arm: bool = false, part: SkinPart = SkinPart.WHOLE, tint: Color = Color.WHITE,
 		wearing_boots: bool = false, wearing_pants: bool = false, closed_helmet: bool = false,
 		plated_arms: bool = false, rigid_feet: bool = false, cuffs: Array = [], walking: bool = false,
-		wearing_chest: bool = false, holding_shield: bool = false) -> Callable:
+		wearing_chest: bool = false, holding_shield: bool = false, rear_profile: bool = false) -> Callable:
 	if _points.is_empty():
 		_build_mesh()
 	var vertices := PackedVector2Array()
@@ -244,7 +275,7 @@ static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, 
 		SkinPart.WITHOUT_ARM: indices = _without_arm_indices
 		SkinPart.ARM_ONLY: indices = _arm_indices
 	var colors := _street_colors if walking else _vertex_colors
-	if tint != Color.WHITE or wearing_boots or wearing_pants or closed_helmet or plated_arms or holding_shield:
+	if tint != Color.WHITE or wearing_boots or wearing_pants or closed_helmet or plated_arms or holding_shield or rear_profile:
 		colors = colors.duplicate()
 	# The articulated pieces supply the arm silhouettes, including the
 	# closed gauntlet. Only an empty off hand needs the painted fist.
@@ -265,9 +296,10 @@ static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, 
 	if tint != Color.WHITE:
 		for index in colors.size():
 			colors[index] *= tint
-	if wearing_boots:
+	if wearing_boots or rear_profile:
 		for index in _starter_shoe_vertices:
-			colors[index] = Color(colors[index], 0.0)
+			if wearing_boots or _points[index].x < 0.0:
+				colors[index] = Color(colors[index], 0.0)
 	if wearing_pants:
 		if wearing_chest:
 			for index in _waist_vertices:
@@ -284,7 +316,7 @@ static func draw_skin(canvas: CanvasItem, bones: Array[Transform2D], skin: int, 
 	var texture := _skin_texture(skin)
 	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), indices, vertices, colors, _uv,
 		PackedInt32Array(), PackedFloat32Array(), texture.get_rid())
-	if walking and not wearing_boots:
+	if (walking or rear_profile) and not wearing_boots:
 		# The original near shoe points at the camera. Fit the profile shoe
 		# to this ankle too, with its own UV seam across the cuff.
 		var shoe := PackedVector2Array()
