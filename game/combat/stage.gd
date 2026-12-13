@@ -1216,12 +1216,9 @@ func _draw_fighter(feet: Vector2, height: float, loadout: Dictionary, index: int
 	var look := rival_look if facing_left else {}
 	var pose := _rest_pose(loadout, look)
 	var rest_hand := _rest_hand(loadout, look)
-	# Swords keep their usual arm and grip at every distance.
-	var style := _swing_style(loadout) if full_arena else ""
-	if style in ["dagger", "mace", "hammer"]:
+	if full_arena and _swing_style(loadout) == "dagger":
 		var close := 1.0 - smoothstep(.56, .74, gap / height)
-		var ready := Vector3(748, 601, -.56 if style == "dagger" else -.84)
-		rest_hand = rest_hand.lerp(ready, close)
+		rest_hand = rest_hand.lerp(Vector3(748, 601, -.56), close)
 		pose.weapon_arm = Rig.aim_weapon_arm(Vector2(rest_hand.x, rest_hand.y), rest_hand.z)
 	var grip_angle := _weapon_rotation(loadout)
 	var root_tilt := 0.0
