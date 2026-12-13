@@ -4,6 +4,7 @@
 
 - Make range, stamina, and timing matter across melee, magic, defensive, charisma, and hybrid builds. Give players a way to respond to a champion’s strongest move through positioning, equipment, or a different action.
 - Aim for roughly 75% wins for well-played builds in campaign playtests. Report regular bouts and tournament matches separately, by arena and build. Use the same seed range and comparable gear budgets when comparing changes. The target guides tuning and depends on the tactics used in the test. Report champion results separately and check that each champion qualifies for their intended gear.
+- For damage only, weight early Strength, Magic and Charisma with `Data.damage_points`. Below `early_damage_points`, multiply the stat by `1 + early_damage_bonus × (1 − stat / early_damage_points)`. Keep the bonus between 0 and 1 so damage always increases. Saved fights without these rules retain linear scaling.
 - Regular bouts let a player earn gold, gain experience, and experiment. A defeat sends them back to town or to a new rival. A tournament defeat leaves the gladiator fallen. Reviving restarts that round against the same rival with fresh combat rolls and adds one to the career's Hall of Fame count. Players can close the game and continue an unfinished fight or tournament.
 - Check shop costs and stat requirements against the gold and points a fighter can reasonably earn before each tournament.
 - Give each arena a different unlock order for armor slots, weapons, and spells. Compare opening bouts, later levels, and tournament rounds with the same builds before and after moving an unlock.
@@ -23,7 +24,7 @@ Prepare two spell slots, plus one for every 10 points in Magic, up to eight. Eac
 
 Each arena adds one spell in each category. Buy a spell to prepare it in a slot. Its casts refresh between bouts. Replacing or clearing it removes the spell and any purchased second cast. Show the replacement cost and which spell will be removed before the player confirms.
 
-Apply +0.33 spell damage per Magic point before spell-specific multipliers. Balance spell and Taunt damage against normal weapon strikes at comparable levels. Compare opening burst, utility casts, and win rates by build in regular bouts and tournaments. Preserve recorded spell rules in unfinished fights.
+Apply +0.33 spell damage per effective Magic point before spell-specific multipliers. Balance spell and Taunt damage against normal weapon strikes at comparable levels. Compare opening burst, utility casts, and win rates by build in regular bouts and tournaments. Preserve recorded spell rules in unfinished fights.
 
 Let fighters bring one potion to each bout in its own pouch. A **Health Potion** restores 12 health plus half of Vitality, rounded down. An **Armor Potion** restores 30% of the armor the fighter started the bout with, rounded up. Cap both at the missing amount. The armor potion repairs worn gear, while Magic Shield adds protection before that gear takes damage.
 

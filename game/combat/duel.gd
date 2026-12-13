@@ -174,7 +174,7 @@ static func strike_damage(rule: Dictionary, fighter: Dictionary, spell: bool, is
 	var strength: float = fighter.stats.Strength
 	var excess := maxf(0.0, strength - strength_damage_threshold(rule, fighter.stats))
 	var excess_rate := minf(rule.damage_per_strength, rule.get("damage_per_excess_strength", rule.damage_per_strength))
-	var bonus: float = (strength - excess) * rule.damage_per_strength + excess * excess_rate
+	var bonus: float = Data.damage_points(rule, strength - excess) * rule.damage_per_strength + excess * excess_rate
 	return fighter.weapon.damage + bonus + fighter.get("enchant_damage", 0)
 
 static func recovery(rule: Dictionary, stamina: float) -> int:
@@ -187,7 +187,7 @@ static func taunt_chance(rule: Dictionary, charisma: float) -> float:
 	return clampf(rule.taunt_provoke + charisma * rule.taunt_provoke_per_charisma, 0.0, rule.taunt_provoke_cap)
 
 static func taunt_damage(rule: Dictionary, charisma: float) -> int:
-	return roundi(rule.taunt_base_damage + charisma * rule.taunt_per_charisma)
+	return roundi(rule.taunt_base_damage + Data.damage_points(rule, charisma) * rule.taunt_per_charisma)
 
 func cost(action: String, side: int = -1) -> int:
 	var fighter: Dictionary = fighters[active if side < 0 else side]

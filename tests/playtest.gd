@@ -37,6 +37,7 @@ func _run() -> void:
 	_check_fast_melee_rival(data)
 	_check_legacy_lunge(data)
 	_check_strength_damage(data)
+	_check_early_damage(data)
 	_check_vitality_health(data)
 	_check_attack_styles(data)
 	_check_first_blood(data)
@@ -279,12 +280,14 @@ func _check_tactical_presets(data: RefCounted) -> void:
 
 func _check_simulation_skills(data: RefCounted) -> void:
 	var sim := Simulator.new(data)
-	var plain := sim.campaign("mage", 42, 40, {"skill": "competent", "revivals": 2})
-	var paired := sim.campaign("mage", 42, 40, {"compare": true, "revivals": 2})
+	# Allow a full campaign so a win streak in the early arenas still exercises retries.
+	const ATTEMPTS := 120
+	var plain := sim.campaign("mage", 42, ATTEMPTS, {"skill": "competent", "revivals": 2})
+	var paired := sim.campaign("mage", 42, ATTEMPTS, {"compare": true, "revivals": 2})
 	if not _check(not paired.has("error") and plain.bouts.size() == paired.bouts.size(),
 			"Paired replays should leave a competent career unchanged"):
 		return
-	_check(plain.trace == paired.trace and paired == sim.campaign("mage", 42, 40, {"compare": true, "revivals": 2}),
+	_check(plain.trace == paired.trace and paired == sim.campaign("mage", 42, ATTEMPTS, {"compare": true, "revivals": 2}),
 		"Comparisons and the first trace should be reproducible from the same seed")
 	var tested := 0
 	var retries := 0
@@ -419,6 +422,31 @@ func _check_strength_damage(data: RefCounted) -> void:
 	fighter.stats.Strength = 40
 	_check(is_equal_approx(Duel.strike_damage(legacy_rules, fighter, false), base + 40 * normal_rate),
 		"Saved duel rules without the Strength threshold should preserve the original damage")
+
+func _check_early_damage(data: RefCounted) -> void:
+	var rules: Dictionary = data.rules
+	var cutoff := int(rules.early_damage_points)
+	var legacy := rules.duplicate()
+	legacy.erase("early_damage_points")
+	legacy.erase("early_damage_bonus")
+	var stats: Dictionary = data.stats_empty()
+	stats.Strength = 4
+	var fighter: Dictionary = data.fighter("Newcomer", stats, {"weapon": "dagger"})
+	var spell: Dictionary = data.items.fireball
+	_check(Duel.strike_damage(rules, fighter, false) > Duel.strike_damage(legacy, fighter, false)
+		and Data.spell_damage(rules, spell, 4) > Data.spell_damage(legacy, spell, 4)
+		and Duel.taunt_damage(rules, 4) > Duel.taunt_damage(legacy, 4),
+		"Early Strength, Magic and Charisma should each improve damage compared with old bouts")
+	_check(is_equal_approx(Duel.strike_damage(legacy, fighter, false), fighter.weapon.damage + 4 * rules.damage_per_strength)
+		and is_equal_approx(Data.spell_damage(legacy, spell, 4), spell.damage + 4 * rules.damage_per_magic)
+		and Duel.taunt_damage(legacy, 4) == roundi(rules.taunt_base_damage + 4 * rules.taunt_per_charisma),
+		"Saved bouts without early scaling should retain linear damage")
+	_check(Data.damage_points(rules, 0) == 0, "Uninvested stats should gain no damage")
+	for points in range(1, cutoff + 3):
+		var effective := Data.damage_points(rules, points)
+		_check(effective > Data.damage_points(rules, points - 1), "Another point should always increase unrounded damage")
+		if points >= cutoff:
+			_check(effective == points, "Early damage should converge to ordinary scaling at the cutoff")
 
 func _check_vitality_health(data: RefCounted) -> void:
 	var stats: Dictionary = data.stats_empty()
@@ -1795,6 +1823,8 @@ func _check_previous_arena_completion(data: RefCounted) -> void:
 	legacy.rules.xp_levels[7] = 410
 	legacy.rules.erase("health_vitality_point_fraction")
 	legacy.rules.erase("health_per_excess_vitality")
+	legacy.rules.erase("early_damage_points")
+	legacy.rules.erase("early_damage_bonus")
 	legacy.items = legacy.items.filter(func(item: Dictionary) -> bool: return item.level <= 8)
 	var path := "user://legacy-iron-profile.json"
 	var file := FileAccess.open(path, FileAccess.WRITE)
@@ -1807,6 +1837,8 @@ func _check_previous_arena_completion(data: RefCounted) -> void:
 		and extended.rules.xp_levels[7] == 410 and extended.rules.xp_levels[8] > 410
 		and extended.rules.health_vitality_point_fraction == 1.0
 		and extended.rules.health_per_excess_vitality == legacy.rules.health_per_vitality
+		and extended.rules.early_damage_points == data.rules.early_damage_points
+		and extended.rules.early_damage_bonus == data.rules.early_damage_bonus
 		and extended.items.has("pocket_anvil") and extended.items.has("root_snare"),
 		"Earlier balance profiles should keep their XP thresholds and health scaling and gain the new arena and stock")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

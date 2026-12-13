@@ -75,6 +75,7 @@ func load_profile(path: String = DEFAULT_FILE) -> String:
 			"power_stamina_extra", "power_strength_per_space", "quick_hit_bonus", "quick_damage_multiplier", "quick_stamina_multiplier",
 			"bout_yield_health_percent", "spell_resistance_per_magic",
 			"magic_per_extra_cast", "reserve_spell_magic", "distance_based_spell_movement",
+			"early_damage_points", "early_damage_bonus",
 			"strength_damage_floor", "strength_damage_point_fraction", "damage_per_excess_strength",
 			"health_potion_base", "health_potion_per_vitality", "armor_potion_fraction", "tournament_scaling_bonus"]:
 		if not profile.rules.has(key):
@@ -127,6 +128,8 @@ func load_profile(path: String = DEFAULT_FILE) -> String:
 		return "Opponent point variance must be 0.25 or less."
 	if rules.capped_gold_multiplier > 1:
 		return "Capped bout gold must be between 0 and 1 times the usual reward."
+	if rules.early_damage_points < 1 or rules.early_damage_bonus > 1:
+		return "Early damage needs at least one point and a bonus between zero and one."
 	if rules.strength_damage_point_fraction > 1:
 		return "The Strength damage threshold can use up to all assigned points."
 	if rules.health_vitality_point_fraction > 1 or rules.health_per_excess_vitality > rules.health_per_vitality:
@@ -300,8 +303,16 @@ func is_prepared_spell(item: Dictionary) -> bool:
 static func spell_deals_damage(spell: Dictionary) -> bool:
 	return spell.get("effect", "damage") in ["damage", "push"] and spell.get("damage", 0) > 0
 
+## Front-load damage without changing gear requirements, chances or late damage.
+## A bonus of at most 1 keeps the curve increasing all the way to the cutoff.
+static func damage_points(rule: Dictionary, points: float) -> float:
+	var cutoff := float(rule.get("early_damage_points", 0))
+	if points >= cutoff:
+		return points
+	return points * (1.0 + rule.early_damage_bonus * (1.0 - points / cutoff))
+
 static func spell_damage(rule: Dictionary, spell: Dictionary, magic: float, base_scale: float = 1.0) -> float:
-	var damage: float = spell.damage * base_scale + magic * rule.damage_per_magic
+	var damage: float = spell.damage * base_scale + damage_points(rule, magic) * rule.damage_per_magic
 	return damage * float(spell.get("damage_multiplier", 1.0))
 
 func _spell_options(level: int, stats: Dictionary, effect: String) -> Array[Dictionary]:

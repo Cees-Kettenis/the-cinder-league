@@ -17,22 +17,22 @@
       {
         "name": "Sera Flint",
         "style": "mage",
-        "point_multiplier": 1.64
+        "point_multiplier": 1.51
       },
       {
         "name": "Niall Copper",
         "style": "skirmish",
-        "point_multiplier": 1.4
+        "point_multiplier": 1.29
       },
       {
         "name": "Kerr of the Gate",
         "style": "guard",
-        "point_multiplier": 1.18
+        "point_multiplier": 1.09
       },
       {
         "name": "Finn Vale",
         "style": "fast_melee",
-        "point_multiplier": 1.59
+        "point_multiplier": 1.46
       }
     ],
     "tournament": [
@@ -53,12 +53,12 @@
         "boss": true,
         "armor_level": 5,
         "stats": {
-          "Attack": 16,
-          "Strength": 14,
-          "Defence": 8,
+          "Attack": 14,
+          "Strength": 13,
+          "Defence": 7,
           "Magic": 3,
-          "Vitality": 16,
-          "Stamina": 16,
+          "Vitality": 14,
+          "Stamina": 14,
           "Charisma": 0
         }
       }

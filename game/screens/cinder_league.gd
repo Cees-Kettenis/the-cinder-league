@@ -1626,7 +1626,7 @@ func _update_point_total() -> void:
 			Duel.strength_damage_threshold(rule, values), 2)
 	stat_labels.Defence.tooltip_text = "%d%% block chance" % roundi(Duel.block_chance(rule, values.Defence) * 100)
 	stat_labels.Magic.tooltip_text = "+%.1f spell damage · %.1f spell resistance\n%d of %d prepared slots · One more every %d Magic" % [
-		values.Magic * rule.damage_per_magic, Duel.spell_resistance(rule, values.Magic),
+		Data.damage_points(rule, values.Magic) * rule.damage_per_magic, Duel.spell_resistance(rule, values.Magic),
 		data.spell_slots(int(values.Magic)), Data.MAX_SPELL_SLOTS, int(rule.magic_per_extra_cast)]
 	stat_labels.Vitality.tooltip_text = "%d max health · %d HP recovered after your turn" % [
 		projected.max_hp, Duel.regeneration(rule, values.Vitality)]
@@ -1638,7 +1638,7 @@ func _update_point_total() -> void:
 	var lunge := Duel.lunge_range(rule, stamina)
 	stat_labels.Stamina.tooltip_text = "%d max stamina · Sleep restores %d\nStep %d · Retreat %d · Leap %d spaces\nLunge up to %d spaces" % [
 		projected.max_energy, Duel.recovery(rule, stamina), step, int(data.distances.retreat) + move_bonus, leap, lunge]
-	stat_labels.Charisma.tooltip_text = "Stronger taunts and more gold"
+	stat_labels.Charisma.tooltip_text = "%d taunt damage · More gold" % Duel.taunt_damage(rule, values.Charisma)
 	var summaries := {"Attack": stat_labels.Attack.tooltip_text, "Strength": weapon_damage,
 		"Defence": stat_labels.Defence.tooltip_text, "Magic": stat_labels.Magic.tooltip_text.get_slice("\n", 0),
 		"Vitality": "%d HP recovered after your turn" % Duel.regeneration(rule, values.Vitality),

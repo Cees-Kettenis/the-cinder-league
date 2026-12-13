@@ -15,11 +15,17 @@ New bouts start five spaces apart in a 30-space arena. Every move uses one turn.
 
 Lunge drops normal accuracy by 20 percentage points, with another eight points off when covering the third space. The game takes a sleep turn automatically when exhaustion leaves you with no other legal move. **Taunt** can damage a rival or force an aggressive move.
 
+## Early damage
+
+Your first points in **Strength**, **Magic** and **Charisma** count for extra damage. For example, 3 points count as 4.8 for damage, and 6 count as 8.4. The bonus tapers off as you invest, and from 12 points onward each stat uses its normal damage formula. Adding a point always increases damage before rounding.
+
+The game calculates this separately for each stat on both fighters. Gear requirements, spell slots, resistance, accuracy and movement use the actual points you spent.
+
 ## Weapon attacks and armor
 
 **Quick** costs less stamina and trades damage for accuracy. **Normal** uses the weapon’s usual stats. **Power** costs more stamina and hits harder with lower accuracy. An unblocked Power hit pushes a surviving opponent one space, plus one for every 12 Strength. The arena edge stops regular-bout knockback. Crossing either edge in a death match causes an immediate ring-out.
 
-Strength adds 1.23 weapon damage per point up to the higher of 12 Strength or one quarter of your assigned points. Each point above that threshold adds 0.2 damage. Hover over **Strength** during point allocation to see the threshold for your build.
+Strength adds 1.23 weapon damage per effective point up to the higher of 12 Strength or one quarter of your assigned points. Each point above that threshold adds 0.2 damage. Hover over **Strength** during point allocation to see the threshold for your build.
 
 You start with 44 base health. Vitality adds 4 max HP per point up to 15% of your assigned points and 1.75 max HP per point above that threshold. Hover over **Vitality** when allocating points to see your projected max health and the passive healing you get after each of your turns.
 
@@ -29,9 +35,9 @@ The preview on an attack shows the hit chance, the rival’s block chance if hit
 
 You start with two slots and gain one for every 10 points in Magic, up to eight slots. Each holds a different spell and refreshes to one cast at the start of every fight, including each tournament round. Select a prepared spell in the Magic shop to buy a second cast for half its original price, rounded up. Both uses cost the usual stamina and refresh between fights. Clearing or replacing a spell also removes its upgrade. LAN matches use one cast per spell.
 
-A cast takes a turn and costs stamina. Regular bouts and tournaments use the same formulas for spell damage, accuracy, and cost. Each Magic point adds 0.33 damage to damage spells before spell-specific multipliers and reduces incoming spell damage by 0.35. Damage spells can miss or be partially blocked. Casting in reach of a rival who can attack reduces your accuracy. A miss spends the cast.
+A cast takes a turn and costs stamina. Regular bouts and tournaments use the same formulas for spell damage, accuracy, and cost. Each effective Magic point adds 0.33 damage before spell-specific multipliers. Each actual Magic point reduces incoming spell damage by 0.35. Damage spells can miss or be partially blocked. Casting in reach of a rival who can attack reduces your accuracy. A miss spends the cast.
 
-A damaging Taunt starts at 4 damage and adds 1.12 per Charisma point before armor or wards. Spells and damaging Taunts can finish a fight whenever the hit reaches the usual knockout or yield threshold.
+A damaging Taunt starts at 4 damage and adds 1.12 per effective Charisma point before armor or wards. Spells and damaging Taunts can finish a fight whenever the hit reaches the usual knockout or yield threshold.
 
 | Arena | Damage | Utility |
 | --- | --- | --- |
