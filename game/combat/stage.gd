@@ -1219,7 +1219,14 @@ func _draw_fighter(feet: Vector2, height: float, loadout: Dictionary, index: int
 	# Draw the elbows in and turn the blades upright at close range.
 	if full_arena and not loadout.get("weapon", "").is_empty():
 		var close := 1.0 - smoothstep(.56, .74, gap / height)
-		var ready := Vector3(748, 601, -.84 if _swing_style(loadout) in ["mace", "hammer"] else -.56)
+		var ready := Vector3(748, 601, -.84)
+		match _swing_style(loadout):
+			"dagger": ready.z = -.56
+			"short", "long", "sabre":
+				# Keep the grip just forward of vertical. Broad rivals need less tilt.
+				var broad := smoothstep(100, 120, look.get("build", 100))
+				ready.x = 720
+				ready.z = deg_to_rad(lerpf(-88.0, -91.0, broad)) - BLADE_GRIP_ANGLE
 		rest_hand = rest_hand.lerp(ready, close)
 		pose.weapon_arm = Rig.aim_weapon_arm(Vector2(rest_hand.x, rest_hand.y), rest_hand.z)
 	var grip_angle := _weapon_rotation(loadout)
