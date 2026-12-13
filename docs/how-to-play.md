@@ -25,7 +25,7 @@ Buying a spell into an empty slot prepares it immediately. To replace a spell, s
 ## Fight your first bout
 
 1. Open the **Arena** and choose **Regular bout**. The face-off shows health, armor, stamina, and both fighters’ spells and potions. Open **Show all stats** to compare attributes and weapon reach. You can head back to adjust your gear before choosing **Fight**.
-2. You start five spaces apart. **Leap forward** covers two spaces and **Advance** covers one. A leap and a step bring a long weapon into reach if your rival holds still. **Retreat** and **Leap back** can buy space for a spell or make an opponent spend a turn closing.
+2. Use **Advance** or **Leap forward** to get into range. **Retreat** and **Leap back** can buy space for a spell or make an opponent spend a turn closing.
 3. The combat buttons sit around your fighter. Hover over an action or focus it with the keyboard to see its cost, damage preview, or why it’s unavailable. In reach, **Quick attack** trades damage for accuracy, **Attack** uses the weapon’s usual stats, and **Power attack** hits harder and can push a rival back.
 4. Watch the health, armor, and stamina crests at the top of the screen. An active Magic Shield absorbs part of the next hit, then armor takes damage before health. **Sleep** restores stamina and leaves you exposed. The bottom bar shows the remaining uses for each prepared spell and your potion.
 

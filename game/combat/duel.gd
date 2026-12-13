@@ -45,10 +45,10 @@ func _init(rules_data: RefCounted, left: Dictionary, right: Dictionary, fight_se
 	seed_value = fight_seed
 	random.seed = seed_value
 	var size := int(rules.arena_size)
-	var gap := opening
-	if gap < 0:
-		gap = opening_gap(rules, distances, int(left.stats.Stamina), int(right.stats.Stamina))
-	opening_distance = clampi(gap, 1, size)
+	# A zero in an unfinished bout recorded an opening based on both leap ranges.
+	if opening < 0 and saved_rules.has("rules") and rules.starting_distance == 0:
+		opening = 1 + _movement_range("jump", 0) + _movement_range("jump", 1)
+	opening_distance = clampi(int(rules.starting_distance) if opening < 0 else opening, 1, size)
 	var edge := int((size - opening_distance) * .5)
 	positions = [edge, edge + opening_distance]
 
@@ -59,23 +59,8 @@ static func stamina_move_bonus(rule: Dictionary, stamina: int, leap: bool = fals
 	var threshold := "stamina_per_extra_leap_space" if leap else "stamina_per_extra_space"
 	return mini(int(rule.get("max_stamina_move_bonus", 0)), floori(stamina / float(rule.get(threshold, 1))))
 
-static func leap_range(rule: Dictionary, movement: Dictionary, stamina: int) -> int:
-	return int(movement.jump) + stamina_move_bonus(rule, stamina, true)
-
-static func opening_gap(rule: Dictionary, movement: Dictionary, left_stamina: int, right_stamina: int) -> int:
-	# Positive distances preserve fixed balance profiles and recorded bouts.
-	if rule.starting_distance > 0:
-		return int(rule.starting_distance)
-	# One space is already occupied by the adjacent fighting stance.
-	return 1 + leap_range(rule, movement, left_stamina) + leap_range(rule, movement, right_stamina)
-
 static func lunge_range(rule: Dictionary, stamina: int) -> int:
 	return int(rule.get("lunge_max_spaces", 2)) + stamina_move_bonus(rule, stamina)
-
-# Saved fights from before the distance cap only limit the ground covered.
-static func lunge_distance(rule: Dictionary, stamina: int, reach: int) -> int:
-	var distance_limit := reach + lunge_range(rule, stamina)
-	return mini(distance_limit, int(rule.get("lunge_max_distance", distance_limit)))
 
 func travel(action: String) -> int:
 	var steps := _movement_range(action, active)
@@ -85,10 +70,8 @@ func travel(action: String) -> int:
 	return mini(steps, distance() - 1)
 
 func _movement_range(action: String, side: int) -> int:
-	var stamina := int(fighters[side].stats.Stamina)
-	if action in ["jump", "jump_back"]:
-		return leap_range(rules, distances, stamina)
-	return int(distances[action]) + stamina_move_bonus(rules, stamina)
+	var move := "jump" if action == "jump_back" else action
+	return int(distances[move]) + stamina_move_bonus(rules, int(fighters[side].stats.Stamina), move == "jump")
 
 static func hit_chance(rule: Dictionary, stats: Dictionary, spell: bool, exposed: bool = false, threatened: bool = false) -> float:
 	var hit := float(rule.base_hit + stats.Attack * rule.hit_per_attack)
@@ -244,9 +227,12 @@ func in_lunge_range() -> bool:
 
 func _can_cover_lunge(fighter: Dictionary, gap: int) -> bool:
 	var reach := int(fighter.weapon.reach)
+	# Only bouts saved with a separate cap on the starting gap use it.
+	if rules.has("lunge_max_distance") and gap > rules.lunge_max_distance:
+		return false
 	if not rules.has("stamina_per_extra_space") and gap >= opening_distance:
 		return false
-	return reach >= 1 and gap > reach and gap <= lunge_distance(rules, int(fighter.stats.Stamina), reach)
+	return reach >= 1 and gap > reach and gap - reach <= lunge_range(rules, int(fighter.stats.Stamina))
 
 func has_attack_styles() -> bool:
 	return rules.has("power_damage_multiplier")

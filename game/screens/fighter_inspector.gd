@@ -24,7 +24,9 @@ class Preview extends Stage:
 		var feet := size * .5 + Vector2(-.08 if subject == 0 else .08, .48) * height
 		_draw_fighter_shadow(feet, height)
 		if not walk:
-			_draw_fighter(feet, height, gear, subject, 0, 0, 0, 0)
+			# Use the opening stance. At melee distance the arena tucks the elbow in.
+			var gap: float = height * SPACE_PER_FIGHTER_HEIGHT * (positions[1] - positions[0])
+			_draw_fighter(feet, height, gear, subject, gap, 0, 0, 0, 0)
 			return
 		var look := {} if subject == 0 else rival_look
 		var pose := _rest_pose(gear, look)
@@ -227,9 +229,8 @@ func _restart(time: float = 0.0) -> void:
 	var reach := int(data.items.get(attacker.get("weapon", ""), {}).get("reach", 1))
 	var gap := reach if spell.is_empty() else 3
 	var stance := action in ["opening", "long_reach", "close_range"]
-	stage.opening_distance = Duel.opening_gap(data.rules, data.distances, 0, 0)
 	if solo or action == "opening":
-		gap = stage.opening_distance
+		gap = int(data.rules.starting_distance)
 	elif action == "long_reach":
 		gap = 2
 	elif action == "close_range":
@@ -263,8 +264,7 @@ func _restart(time: float = 0.0) -> void:
 			if action == "defeat":
 				change.health[subject] = 0
 			if action == "lunge":
-				var distance := Duel.lunge_distance(data.rules, 0, reach)
-				stage.positions[side] += (distance - reach) * (-1 if side == 0 else 1)
+				stage.positions[side] += Duel.lunge_range(data.rules, 0) * (-1 if side == 0 else 1)
 		elif change.action in Duel.MOVEMENT:
 			var forward := action in ["advance", "jump"]
 			var distance := int(data.distances.jump if action.begins_with("jump") else data.distances[action])

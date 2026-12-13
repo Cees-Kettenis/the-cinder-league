@@ -68,8 +68,6 @@ func _configure_stage(data: RefCounted, duel: Duel, arena: int, sound: Foley) ->
 	combat_stage.has_pits = bout.has_attack_styles()
 	combat_stage.arena = arena
 	combat_stage.arena_width = int(bout.rules.arena_size)
-	combat_stage.opening_distance = bout.opening_distance
-	combat_stage.mirrored_arena = local_side == 1
 	combat_stage.left_loadout = bout.fighters[local_side].loadout
 	# Reconstruct the visual from the restored actions, without changing saved fighter data.
 	for turn in bout.history:

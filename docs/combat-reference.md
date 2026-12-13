@@ -4,18 +4,16 @@ See [How to play](how-to-play.md) for your first bout. The numbers below describ
 
 ## Distance and stamina
 
-Fighters start five spaces apart. If your rival stays put, one leap leaves three spaces between you. You can lunge from there or advance one more space to make a normal attack with a long weapon. Short weapons need one more step after that. If both fighters leap forward, they land one space apart.
-
-Fireball and Push reach six spaces, so both are available from the start. Every move uses one turn. Stamina increases your energy pool and sleep recovery. Movement distances stay the same at every Stamina level.
+New bouts start five spaces apart in a 30-space arena. Every move uses one turn. Each Stamina point increases your stamina pool and sleep recovery.
 
 | Move | Stamina | Distance or effect |
 | --- | --- | --- |
-| Step in or back | 2 | One space |
-| Leap in or back | 6 | Two spaces, limited by the arena edge and the rival’s position |
-| Lunge | Weapon cost + 7 + 5 per space covered | Start within three spaces, outside normal weapon reach, after either fighter has moved. Stop at normal reach. |
+| Step in or back | 2 | One space, or two at 5 Stamina |
+| Leap in or back | 6 | Three spaces, or four at 10 Stamina |
+| Lunge | Weapon cost + 7 + 5 per space covered | Available after either fighter moves from their starting position. Closes up to two spaces outside weapon reach, or three at 5 Stamina |
 | Sleep | 0 | Restores stamina and exposes you to the next attack |
 
-Lunge drops normal accuracy by 20 percentage points. The game takes a sleep turn automatically when exhaustion leaves you with no other legal move. **Taunt** can damage a rival or force an aggressive move.
+Lunge drops normal accuracy by 20 percentage points, with another eight points off when covering the third space. The game takes a sleep turn automatically when exhaustion leaves you with no other legal move. **Taunt** can damage a rival or force an aggressive move.
 
 ## Weapon attacks and armor
 
@@ -44,7 +42,7 @@ A damaging Taunt starts at 4 damage and adds 1.12 per Charisma point before armo
 | Crimson Reliquary | Red Rupture hits hard within three spaces | Holdfast absorbs up to 11 damage using the same rules as Magic Shield |
 | Hollowroot Vault | Sporefall drops a glowing seed on a target within six spaces | Murk Wave reaches five spaces, costs 5 stamina, and deals half of Sporefall's damage before resistance. It shoves the rival back and raises your guard until your next turn |
 
-Push and Murk Wave shove a standing rival by five spaces or the gap when cast, whichever is greater, up to the arena edge. The shove and Murk Wave's guard still apply when the damage misses.
+Push and Murk Wave shove a standing rival by five spaces or the starting gap, whichever is greater, up to the arena edge. The shove and Murk Wave's guard still apply when the damage misses.
 
 Each fight allows one potion in a separate pouch. Drinking takes a turn. A **Health Potion** restores 12 HP plus half your Vitality, rounded down. An **Armor Potion** repairs 30% of the armor you started with, rounded up. Both stop at the missing amount. The pouch refills for the next fight.
 
