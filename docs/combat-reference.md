@@ -29,7 +29,21 @@ Strength adds 1.23 weapon damage per effective point up to the higher of 12 Stre
 
 You start with 44 base health. Vitality adds 4 max HP per point up to 15% of your assigned points and 1.75 max HP per point above that threshold. Hover over **Vitality** when allocating points to see your projected max health and the passive healing you get after each of your turns.
 
-The preview on an attack shows the hit chance, the rival’s block chance if hit, and the armor and health loss from an ordinary unblocked hit. Armor absorbs damage first.
+## Reading a hit
+
+Before you commit, check the attack buttons for damage and hit chance. Hover over an attack to see the rival’s block chance and how much armor and health an ordinary hit would cost them.
+
+![Valeria has three attacks in reach against Veyra Ashglass. Each attack shows its damage and chance to hit.](assets/glass-crucible.webp)
+
+**A shield behind the number means a partial block.** The number shows how much damage got through. In this exchange Veyra blocks part of the hit. Her armor drops from 62 to 35, and she keeps all 113 health.
+
+![A shield marked GUARD 27 appears over Veyra in the Glass Crucible. Her armor crest reads 35 out of 62.](assets/guard.webp)
+
+**A red splash means the hit reached health.** Armor takes damage first. In this example, Ari has 2 armor left when Valeria hits for 26. The armor absorbs 2 and Ari loses 24 health.
+
+![A 26-damage hit depletes Ari Ash’s armor and leaves 32 of 56 health in the Amber Ring.](assets/hit-damage.webp)
+
+The number includes the full hit after blocks and Magic Shield. It can exceed the health left on a finishing blow. A gold **Critical** label marks a critical strike.
 
 ## Spells and supplies
 

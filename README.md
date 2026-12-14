@@ -3,25 +3,27 @@
   <img src="docs/assets/readme-banner.png" alt="The Cinder League" width="680" />
 </h1>
 
-**The Cinder League** is a turn-based fantasy gladiator RPG for Linux, Windows, and macOS. You enter the Amber Ring with a dagger and a little gold. Fight for your next upgrade, then enter a tournament when you’re ready to put your career on the line.
+**The Cinder League** is a turn-based fantasy gladiator RPG for Linux, Windows, and macOS. Start with a dagger and a little gold in the Amber Ring. Fight your way through six arenas, or challenge a friend to a LAN duel.
 
-[**Download Alpha 1**](https://github.com/Cees-Kettenis/the-cinder-league/releases/tag/v1.0-alpha) · [How to play](docs/how-to-play.md) · [Install guide](docs/install.md)
+[**Download Beta 1**](https://github.com/Cees-Kettenis/the-cinder-league/releases/tag/v1.0-beta) · [Install guide](docs/install.md) · [How to play](docs/how-to-play.md) · [Combat reference](docs/combat-reference.md)
 
-![Valeria faces Garran Stoneward in his Dawn Gate armor. Combat shortcuts surround Valeria, with prepared spells along the bottom.](docs/assets/suncrest-bastion.webp)
+![Valeria faces Garran Stoneward at the Suncrest Bastion. His blue Magic Shield is active and Valeria can lunge from two spaces away.](docs/assets/suncrest-bastion.webp)
 
-## How to play
+## Your first career
 
-1. **Make a gladiator.** Spend your starting points on the stats that suit your fighting style.
-2. **Scout a fight.** Visit the Arena from town. Read your rival’s weapon reach, spells, and armor before you commit.
-3. **Fight one turn at a time.** Close the distance, pick your moment to strike, and save enough stamina for the reply.
-4. **Upgrade and move up.** Spend your winnings at the shops. Win tournaments to climb from the Amber Ring to the Hollowroot Vault across six arenas.
+1. **Build a gladiator.** Spend ten starting points. A few points in Strength, Magic or Charisma now give your first attacks, spells or taunts a bigger boost.
+2. **Scout a rival.** Visit the Arena from town. Check your opponent’s gear and reach before you commit.
+3. **Pick your moment.** Close the gap, cast from a distance or save stamina for a counterattack. Watch for the shield behind a damage number when a fighter blocks.
+4. **Enter the tournament.** Win regular bouts to afford upgrades. Beat each champion to advance from the Amber Ring to the Hollowroot Vault.
 
-Start with the [illustrated play guide](docs/how-to-play.md) for a walkthrough of town, shops, and your first bout.
+![The Amber Ring town square with the Weaponsmith, Armory, Magic shop and Arena marked above their doors.](docs/assets/town-square.webp)
+
+The [illustrated guide](docs/how-to-play.md) walks you through buying gear, preparing spells and fighting your first bout. For a one-on-one match, see [Play a friend over LAN](docs/how-to-play.md#play-a-friend-over-lan).
 
 ## Install and contribute
 
-Grab the desktop archive for your platform and extract it before launching. The [install guide](docs/install.md) covers the packaged game and running a source checkout in Godot.
+Download the desktop archive for your platform and extract it before launching. The [install guide](docs/install.md) also covers running the game from source in Godot.
 
-To work on the game, start with [Contributing](CONTRIBUTING.md). The [docs index](docs/README.md) links to the architecture, design rules, and guides for adding and testing arenas.
+Start with [Contributing](CONTRIBUTING.md) to work on the game. The [docs index](docs/README.md) links to the simulator, architecture, and guides for adding and testing arenas.
 
 The game is open source under the [MIT License](LICENSE). See [Credits](CREDITS.md) for the engine and soundtrack instruments.

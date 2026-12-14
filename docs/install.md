@@ -1,18 +1,20 @@
 # Install and run
 
-## Play the desktop alpha
+## Play Beta 1
 
-Download the archive for your system from the [Alpha 1 release](https://github.com/Cees-Kettenis/the-cinder-league/releases/tag/v1.0-alpha). Extract the entire archive first.
+Download the archive for your system from the [Beta 1 release](https://github.com/Cees-Kettenis/the-cinder-league/releases/tag/v1.0-beta). Extract the entire archive first.
 
 | Platform | Archive | What to open |
 | --- | --- | --- |
-| Linux x86-64 | `The-Cinder-League-1.0-alpha-linux-x86_64.tar.gz` | Run `./The-Cinder-League.x86_64` from the extracted folder. |
-| Windows x86-64 | `The-Cinder-League-1.0-alpha-windows-x86_64.zip` | Open `The Cinder League.exe` with `The Cinder League.pck` beside it. |
-| macOS, Intel and Apple Silicon | `The-Cinder-League-1.0-alpha-macos-universal.zip` | Open `The Cinder League.app`. The alpha has an ad-hoc signature and no notarization, so macOS may block it. |
+| Linux x86-64 | [The-Cinder-League-1.0-beta-linux-x86_64.tar.gz](https://github.com/Cees-Kettenis/the-cinder-league/releases/download/v1.0-beta/The-Cinder-League-1.0-beta-linux-x86_64.tar.gz) | Run `./The-Cinder-League.x86_64` from the extracted folder. |
+| Windows x86-64 | [The-Cinder-League-1.0-beta-windows-x86_64.zip](https://github.com/Cees-Kettenis/the-cinder-league/releases/download/v1.0-beta/The-Cinder-League-1.0-beta-windows-x86_64.zip) | Open `The Cinder League.exe` with `The Cinder League.pck` beside it. |
+| macOS, Intel and Apple Silicon | [The-Cinder-League-1.0-beta-macos-universal.zip](https://github.com/Cees-Kettenis/the-cinder-league/releases/download/v1.0-beta/The-Cinder-League-1.0-beta-macos-universal.zip) | Open `The Cinder League.app`. The app has an ad-hoc signature and no notarization, so macOS may block it. |
 
 The release bundles include the game runtime. The release page also provides `SHA256SUMS.txt` for checking the downloads.
 
-Linux and Windows have been checked in play by the maintainer. A hands-on macOS playtest is still pending. Alpha 1 includes all six arenas through the Hollowroot Vault.
+For a LAN duel, install the same release on both computers. Beta 1 changes the combat rules, so a player running Alpha 1 cannot join a Beta 1 match.
+
+The desktop build checks include launching the exported Linux game. A hands-on macOS playtest is still pending.
 
 ## Run from source
 

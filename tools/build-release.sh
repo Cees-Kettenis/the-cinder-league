@@ -10,7 +10,7 @@ if [[ ! $project_version =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
   echo "Set a numeric config/version in project.godot for the desktop bundle." >&2
   exit 1
 fi
-version="$project_version-alpha"
+version="$project_version-beta"
 if [[ ${GITHUB_EVENT_NAME:-} == push && ${GITHUB_REF_TYPE:-} == tag && ${GITHUB_REF_NAME:-} != "v$version" ]]; then
   echo "Tag ${GITHUB_REF_NAME:-} does not match the project version v$version." >&2
   exit 1
@@ -53,7 +53,7 @@ Extract the whole archive before launching the game.
 Linux x86-64: Run ./The-Cinder-League.x86_64.
 Windows x86-64: Run The Cinder League.exe and keep its .pck beside it.
 macOS: Open The Cinder League.app on Intel or Apple Silicon.
-The macOS alpha uses an ad-hoc signature and has no notarization.
+The macOS build uses an ad-hoc signature and has no notarization.
 EOF
 
 echo "Exporting Linux x86-64"

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     tags:
-      - 'v*-alpha'
+      - 'v*-beta'
 
 permissions:
   contents: read
@@ -85,5 +85,5 @@ jobs:
             gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false --latest
           else
             gh release create "$tag" ./* --repo "$GITHUB_REPOSITORY" --verify-tag \
-              --title "The Cinder League ${tag#v}" --latest --generate-notes
+              --title "The Cinder League ${tag#v}" --prerelease=false --latest --generate-notes
           fi

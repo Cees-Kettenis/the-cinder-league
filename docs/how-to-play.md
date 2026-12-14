@@ -1,8 +1,14 @@
 # How to play
 
+[Create a gladiator](#create-a-gladiator) · [Town and shops](#find-your-way-around-town) · [First bout](#fight-your-first-bout) · [Tournaments](#enter-a-tournament) · [LAN duels](#play-a-friend-over-lan) · [Controls](#keep-playing)
+
 ## Create a gladiator
 
-Choose **Play**, select a save slot, and give your gladiator a name. Spend all ten starting points to begin. **Strength** helps with melee damage and weapon requirements. **Defence** opens better armor. **Magic** unlocks stronger spells and more prepared slots, and **Stamina** helps you move and fight for longer. You can invest in several paths as you level up.
+Choose **Play**, select a save slot, and give your gladiator a name. Spend all ten starting points to begin. **Strength** helps with melee damage and weapon requirements. **Defence** opens better armor. **Magic** unlocks stronger spells and more prepared slots, and **Stamina** helps you move and fight for longer. The first few points in Strength, Magic and Charisma give extra damage. You can invest in several paths as you level up.
+
+For a mixed start, try 2 each in Strength, Defence, Magic and Stamina, then 1 each in Attack and Vitality. Watch the damage and movement previews change as you move points around. Choose **Enter town** when you’re ready.
+
+![Valeria’s ten starting points split between melee and magic, with 48 health, 34 stamina and two spell slots.](assets/creation.webp)
 
 ## Find your way around town
 
@@ -10,9 +16,15 @@ Town cycles through morning, afternoon, evening and night as you complete bouts.
 
 ![The Amber Ring town square with key shortcuts for the Weaponsmith, Armory, Magic shop, and Arena.](assets/town-square.webp)
 
-The **Weaponsmith** compares the highlighted weapon’s damage, reach, and stamina cost with what you carry. Choose **Preview swing** to see your gladiator try it without buying or equipping it. In the **Armory**, pick a gear slot first. The **Equipped** label marks the piece you’re wearing. Check the price and requirements before you buy.
+### Compare gear
 
-![The Weaponsmith previews the short sword and lists the requirements, price, and changes to combat stats.](assets/weaponsmith.webp)
+The **Weaponsmith** compares the highlighted weapon’s damage, reach, and stamina cost with what you carry. Choose **Preview swing** to see your gladiator try it without buying or equipping it. Here the short sword adds three damage per normal attack for the same stamina cost and reach as the dagger.
+
+![The Weaponsmith compares a 15-gold short sword with the equipped dagger. Normal damage rises from 14.5 to 17.5.](assets/weaponsmith.webp)
+
+In the **Armory**, pick a slot and select a piece to see it on your gladiator. Compare **Piece armor** with **Total armor** to see how much protection the whole set gives you. Check the level and Defence requirements before choosing **Buy & equip**.
+
+![The Chest tab in the Suncrest Armory shows a fitted Suncrest chest plate with 21 armor and a total of 86 across five slots.](assets/armory.webp)
 
 ### Prepare spells and a potion
 
@@ -20,7 +32,7 @@ At the **Magic shop**, browse the **Damage**, **Utility**, and **Potions** tabs.
 
 Buying a spell into an empty slot prepares it immediately. To replace a spell, select the new spell, select an occupied slot, and click **Choose slot**. The picker shows the cost and the spell you’ll lose before you confirm **Replace**. Clearing or replacing a spell means buying it again if you want it back. Equip a Health or Armor Potion in the separate pouch.
 
-![The Magic shop slot picker shows Magic Shield selected, Fireball in the slot to replace, and the price of the replacement.](assets/magic-shop.webp)
+![The Magic shop shows Fireball ready to replace Push in slot 2 for 21 gold. Blue Hellfire and Magic Shield stay prepared.](assets/magic-shop.webp)
 
 ## Fight your first bout
 
@@ -31,7 +43,9 @@ Buying a spell into an empty slot prepares it immediately. To replace a spell, s
 
 ![An Amber Ring bout with health, armor, and stamina crests above the fighters and movement and attack controls around the player.](assets/amber-ring.webp)
 
-Regular rivals yield below **20% health**. A ranged spell cast from outside a full-health rival’s weapon reach can leave them at the yield line. A follow-up hit can make them yield. A loss costs up to eight gold. Use **Next Bout** to scout a new rival, or return to town to adjust your gear.
+When a hit lands, the number appears above the fighter who took it. A red splash marks a wound. A shield means the fighter blocked part of the hit. See [Reading a hit](combat-reference.md#reading-a-hit) for examples.
+
+In a standard career, regular rivals yield below **20% health**. A strong spell or damaging Taunt can end the fight in one turn. A loss costs up to eight gold. Use **Next Bout** to scout a new rival, or return to town to adjust your gear.
 
 See the [combat reference](combat-reference.md) for exact ranges, stamina costs, and spell rules.
 
@@ -56,11 +70,22 @@ Choose **Hardcore** when creating a gladiator to make every fight lethal, includ
 | Crimson Reliquary | 17–20 | 5 |
 | Hollowroot Vault | 21–24 | 5 |
 
+In the Crimson Reliquary you can learn **Red Rupture**. It hits hard at close range, so keep an eye on your stamina before you move in.
+
+![Valeria casts Red Rupture against Maera Venn in front of the chained gate of the Crimson Reliquary.](assets/crimson-reliquary.webp)
+
 Beat Sera Fenward in the Hollowroot final to become League Champion and complete the campaign. If you won at the Suncrest Bastion in Alpha 0.2, continue your save to advance to the Crimson Reliquary.
 
-![A gladiator in Crimson Vow armor faces Maera Venn before the sealed gate of the Crimson Reliquary.](assets/crimson-reliquary.webp)
-
 ![Valeria faces Sera Fenward in the flooded Hollowroot Vault. The tournament final panel shows Sera’s story and compares the fighters’ health, armor, stamina, spells, and potions.](assets/hollowroot-vault.webp)
+
+## Play a friend over LAN
+
+Both players need the same game version. A duel uses separate gladiators and leaves your career saves untouched.
+
+1. **Host a lobby.** Open **Multiplayer**, enter your name and a lobby name, then choose a **Build cap** and **Fight arena**. Set a password if you want one and select **Host**.
+2. **Join a friend.** On the second computer, open **Multiplayer**, enter a name and select **Join** beside the lobby. If it’s missing, try **Refresh** or **Find by IP** with the address on the host’s screen.
+3. **Build your fighter.** You have two minutes to adjust a preset and choose gear. Both players get the same point budget. Select **Ready** to lock in.
+4. **Fight.** The coin toss winner picks who goes first. After the duel, both players can choose **Rematch** to change their builds and fight again.
 
 ## Keep playing
 

@@ -4,7 +4,7 @@ The Cinder League is a free, open-source, turn-based gladiator RPG for Linux, Wi
 
 ## Campaign
 
-Alpha 1 has a complete level 1–24 campaign. The first five tournaments open the next arena. Beating Sera Fenward at the Hollowroot Vault completes the campaign.
+Beta 1 includes the full level 1–24 campaign. The first five tournaments open the next arena. Beating Sera Fenward at the Hollowroot Vault completes the campaign.
 
 | Arena | Levels | Champion |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ The campaign has three independent saves, shop and loadout progression, resumabl
 
 ### Current priority
 
-Polish the six-arena campaign before starting multiplayer. Use playthroughs to catch unclear fight outcomes, shop or progression friction, awkward animations, and save or resume problems. Keep the player guides in step with the game.
+Playtest the six-arena campaign and LAN duels. Watch for unclear fight outcomes, awkward animations, difficult matchups, and problems resuming a career. Keep the player guides in step with the game.
 
 Campaign playthroughs and seeded balance checks are the current baseline. Aim for roughly 75% wins for most common builds with good play. A bad tactical choice can still cost the career in a tournament. Check regular bouts and tournament rounds separately if a fix changes combat or progression. See the [design rules](contributing/design-rules.md) and [testing guide](contributing/testing.md).
 
@@ -33,7 +33,7 @@ Campaign playthroughs and seeded balance checks are the current baseline. Aim fo
 
 ### Where players can join
 
-Use one **Multiplayer** menu in both modes. The lobby browser, **Host** and **Join** buttons, build setup, fight, and rematch screens are shared.
+Beta 1 supports LAN duels through **Multiplayer**. Steam integration is a proposal for a future release. The design below uses one menu for both modes.
 
 | Launch | Lobby browser | Match connection |
 | --- | --- | --- |
