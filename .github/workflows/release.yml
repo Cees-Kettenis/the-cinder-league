@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     tags:
-      - 'v*-beta'
+      - 'v*'
 
 permissions:
   contents: read
@@ -57,7 +57,7 @@ jobs:
           overwrite: true
 
   publish:
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
     needs: build
     runs-on: ubuntu-24.04
     permissions:
@@ -75,15 +75,18 @@ jobs:
         run: |
           cd dist
           sha256sum -c SHA256SUMS.txt
+          test -s release-notes.md
           tag="$GITHUB_REF_NAME"
+          assets=(*.tar.gz *.zip SHA256SUMS.txt)
           if draft=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft); then
             if [[ $draft == false ]]; then
               echo "$tag is already published."
               exit 0
             fi
-            gh release upload "$tag" ./* --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false --latest
+            gh release upload "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --notes-file release-notes.md \
+              --draft=false --prerelease=false --latest
           else
-            gh release create "$tag" ./* --repo "$GITHUB_REPOSITORY" --verify-tag \
-              --title "The Cinder League ${tag#v}" --prerelease=false --latest --generate-notes
+            gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "The Cinder League ${tag#v}" --prerelease=false --latest --notes-file release-notes.md
           fi

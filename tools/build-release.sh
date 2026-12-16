@@ -10,14 +10,42 @@ if [[ ! $project_version =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
   echo "Set a numeric config/version in project.godot for the desktop bundle." >&2
   exit 1
 fi
-version="$project_version-beta"
-if [[ ${GITHUB_EVENT_NAME:-} == push && ${GITHUB_REF_TYPE:-} == tag && ${GITHUB_REF_NAME:-} != "v$version" ]]; then
-  echo "Tag ${GITHUB_REF_NAME:-} does not match the project version v$version." >&2
-  exit 1
-fi
 
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
+
+# A local rehearsal can supply the same tag as a GitHub push. Untagged builds
+# stay usable while the next changelog entry is still being written.
+tag=${RELEASE_TAG:-}
+if [[ ${GITHUB_EVENT_NAME:-} == push && ${GITHUB_REF_TYPE:-} == tag ]]; then
+  tag=${GITHUB_REF_NAME:?Missing GitHub release tag}
+fi
+version="$project_version-dev"
+if [[ -n $tag ]]; then
+  if [[ $tag != "v$project_version" && $tag != "v$project_version-beta" ]]; then
+    echo "Expected v$project_version or v$project_version-beta for project.godot, got $tag." >&2
+    exit 1
+  fi
+  version=${tag#v}
+  if ! awk -v heading="## $version - " '
+    /^## / {
+      date = $4
+      gsub(/[0-9]/, "0", date)
+      selected = (index($0, heading) == 1 && NF == 4 && date == "0000-00-00")
+      if (selected) entries++
+      next
+    }
+    selected {
+      print
+      if ($0 ~ /[^[:space:]]/) has_body = 1
+    }
+    END { if (entries != 1 || !has_body) exit 1 }
+  ' "$project/CHANGELOG.md" > "$scratch/release-notes.md"; then
+    echo "Expected one nonempty '## $version - YYYY-MM-DD' section in CHANGELOG.md." >&2
+    exit 1
+  fi
+fi
+
 install -d "$destination" "$scratch/packages" "$scratch/notices"
 destination=$(cd -- "$destination" && pwd)
 prefix="The-Cinder-League-$version"
@@ -92,5 +120,8 @@ test -s "$mac_app/Contents/Info.plist"
   cd "$scratch/packages"
   sha256sum "$prefix-"* > SHA256SUMS.txt
   cp -- "$prefix-"* SHA256SUMS.txt "$destination/"
+  if [[ -n $tag ]]; then
+    cp "$scratch/release-notes.md" "$destination/"
+  fi
 )
 printf 'Built %s in %s\n' "$version" "$destination"

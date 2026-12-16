@@ -74,7 +74,17 @@ func run() -> void:
 			or not waiting_ready.disabled or waiting_screen._spin.Attack.editable
 			or waiting_screen.find_children("*", "BaseButton", true, false).any(
 				func(button: BaseButton) -> bool: return button.is_in_group("build_controls") and not button.disabled)):
-		fail("The waiting host should see the setup form with all build controls locked.")
+		fail("The waiting host should have manual build edits and Ready locked.")
+		return
+	var host_preset: OptionButton = waiting_screen.find_child("BuildPresets", true, false)
+	var preview: Dictionary = host.lan.rules.preset("mage")
+	if host_preset == null or host_preset.disabled or host_preset.text != "Hybrid":
+		fail("The waiting host should be able to choose a starting preset.")
+		return
+	host_preset.item_selected.emit(Match.PRESETS.keys().find("mage"))
+	if (host_preset.text != "Mage" or waiting_screen._draft != preview or host.lan.state.build == preview
+			or not waiting_ready.disabled or waiting_screen._spin.Attack.editable):
+		fail("Waiting should preview a preset without committing it or unlocking manual edits.")
 		return
 	if not test_address.is_empty():
 		for address in host.lan.host_addresses:
@@ -135,6 +145,9 @@ func run() -> void:
 			or guest.lan.rules.budget() != host.lan.rules.budget()):
 		fail("A successful join should unlock both forms on a shared countdown and tell the host who joined.")
 		return
+	if not await wait_for(func() -> bool: return host.lan.state.build == preview,
+			"The waiting host's preset should apply when the countdown starts."):
+		return
 	var initial_build: Dictionary = guest.lan.state.build.duplicate(true)
 	var invalid := initial_build.duplicate(true)
 	invalid.stats.Attack += 1
@@ -146,14 +159,30 @@ func run() -> void:
 		fail("Build errors should appear in a toast.")
 		return
 	var changed: Dictionary = guest.lan.rules.preset("brute")
-	var preset_menu: MenuButton = guest._lan_screen.find_child("BuildPresets", true, false)
+	var preset_menu: OptionButton = guest._lan_screen.find_child("BuildPresets", true, false)
 	var brute_index := Match.PRESETS.keys().find("brute")
-	if preset_menu == null or preset_menu.disabled or preset_menu.get_popup().get_item_count() != Match.PRESETS.size():
+	if (preset_menu == null or preset_menu.disabled or preset_menu.item_count != Match.PRESETS.size()
+			or preset_menu.text != "Hybrid"):
 		fail("Setup should offer every build preset in its menu.")
 		return
-	preset_menu.get_popup().id_pressed.emit(brute_index)
+	for index in Match.PRESETS.size():
+		preset_menu.item_selected.emit(index)
+		var build: Dictionary = guest.lan.rules.preset(Match.PRESETS.keys()[index])
+		if (preset_menu.selected != index or guest._lan_screen._draft != build
+				or not Match.Data.STATS.all(func(stat: String) -> bool:
+					return guest._lan_screen._spin[stat].value == build.stats[stat])):
+			fail("Switching presets should display every attribute and the correct loadout for %s." % preset_menu.get_item_text(index))
+			return
+	preset_menu.item_selected.emit(brute_index)
+	guest._lan_screen._spin.Strength.value -= 1
+	if preset_menu.text != "Custom":
+		fail("Manual edits should clear the selected preset.")
+		return
+	preset_menu.item_selected.emit(brute_index)
 	guest._lan_screen._send_build("ready")
 	if not await wait_for(func() -> bool: return _has_toast(host, "Guest is ready."), "Host should see the guest's ready toast."):
+		return
+	if not await wait_for(func() -> bool: return preset_menu.disabled, "Ready should lock the preset selector."):
 		return
 	if not await wait_for(func() -> bool: return not _has_toast(host, "Guest is ready."), "Ready toasts should dismiss automatically."):
 		return
@@ -234,9 +263,9 @@ func run() -> void:
 	if guest.lan.state.match == match_id or guest.lan.state.ready.has(true) or guest.lan.state.league != 0:
 		fail("Rematch reused the previous match ID or Ready state.")
 		return
-	guest._lan_screen._apply_preset("guard")
+	guest._lan_screen._preset.item_selected.emit(Match.PRESETS.keys().find("guard"))
 	guest._lan_screen._send_build("ready")
-	host._lan_screen._apply_preset("weapon")
+	host._lan_screen._preset.item_selected.emit(Match.PRESETS.keys().find("weapon"))
 	host._lan_screen._send_build("ready")
 	if not await _check_toss(false):
 		return

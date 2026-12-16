@@ -138,6 +138,30 @@ func frame(fill: Color, line: Color, padding: int) -> StyleBoxFlat:
 		style.set_content_margin(side, padding)
 	return style
 
+func style_popups(target: Theme) -> void:
+	var surface := base.darkened(.48)
+	var rim := edge.lerp(GOLD, .38)
+	target.set_stylebox("panel", "PopupMenu", frame(surface, rim, 5))
+	target.set_stylebox("hover", "PopupMenu", frame(base.lerp(edge, .30), edge, 4))
+	var divider := StyleBoxLine.new()
+	divider.color = edge.darkened(.25)
+	target.set_stylebox("separator", "PopupMenu", divider)
+	target.set_color("font_color", "PopupMenu", TEXT)
+	target.set_color("font_accelerator_color", "PopupMenu", MUTED)
+	target.set_color("font_hover_color", "PopupMenu", Color("#fff1cb"))
+	target.set_color("font_disabled_color", "PopupMenu", MUTED.darkened(.3))
+	target.set_font_size("font_size", "PopupMenu", 16)
+	target.set_constant("v_separation", "PopupMenu", 12)
+	target.set_constant("h_separation", "PopupMenu", 8)
+	target.set_constant("item_start_padding", "PopupMenu", 7)
+	target.set_constant("item_end_padding", "PopupMenu", 9)
+	target.set_icon("radio_checked", "PopupMenu", preload("res://game/screens/choice-selected.svg"))
+	target.set_icon("radio_unchecked", "PopupMenu", preload("res://game/screens/choice.svg"))
+	target.set_constant("modulate_arrow", "OptionButton", 1)
+	target.set_constant("arrow_margin", "OptionButton", 8)
+	target.set_stylebox("panel", "TooltipPanel", frame(surface, rim, 9))
+	target.set_color("font_color", "TooltipLabel", TEXT)
+
 func style_button(button: Button, selected: bool = false, primary: bool = false) -> void:
 	var fill := base.lerp(edge, .40) if selected else base
 	var border := GOLD if selected else edge.darkened(.22)

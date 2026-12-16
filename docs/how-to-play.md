@@ -10,6 +10,14 @@ For a mixed start, try 2 each in Strength, Defence, Magic and Stamina, then 1 ea
 
 ![Valeria’s ten starting points split between melee and magic, with 48 health, 34 stamina and two spell slots.](assets/creation.webp)
 
+### Speed runs
+
+Turn on **Speed run** beside **Hardcore** during character creation to show a timer at the top of the screen. The two options work independently. Every career tracks time in the background.
+
+The clock starts with the opening scene and stops when you defeat the final champion. Reading, pauses, settings and retries count. Character creation, time away from that career and the ending do not. Returning to the title or quitting saves your time. Choose **Continue** to pick up where you left off.
+
+If you resume an older career, the game starts tracking time in the background from that point. Start a new gladiator for a full run.
+
 ## Follow the Cinder League
 
 The opening shows your fighter on the quarry road. Win all six tournaments to become League Champion.
@@ -91,9 +99,22 @@ Beat Sera Fenward in the Hollowroot final to become League Champion and complete
 Both players need the same game version. A duel uses separate gladiators and leaves your career saves untouched.
 
 1. **Host a lobby.** Open **Multiplayer**, enter your name and a lobby name, then choose a **Build cap** and **Fight arena**. Set a password if you want one and select **Host**.
-2. **Join a friend.** On the second computer, open **Multiplayer**, enter a name and select **Join** beside the lobby. If it’s missing, try **Refresh** or **Find by IP** with the address on the host’s screen.
-3. **Build your fighter.** You have two minutes to adjust a preset and choose gear. Both players get the same point budget. Select **Ready** to lock in.
+2. **Join a friend.** On the second computer, open **Multiplayer**, enter a name and select **Join** beside the lobby.
+3. **Build your fighter.** The host can choose a **Build preset** while waiting. Once both players join, you have two minutes to switch presets, adjust attributes and choose gear. Both players get the same point budget. Select **Ready** to lock in.
 4. **Fight.** The coin toss winner picks who goes first. After the duel, both players can choose **Rematch** to change their builds and fight again.
+
+### If the lobby is missing
+
+Check that both computers are on the same local network or VPN. On the joining computer, select **Refresh** or use **Find by IP** with the address shown on the host’s screen.
+
+If the lobby still doesn’t appear, check the **host computer’s firewall**. Allow incoming traffic from your trusted local network or VPN on both ports.
+
+| Port | Used for |
+| --- | --- |
+| UDP `37842` | Finding the host, including **Find by IP** |
+| TCP `37841` | Loading lobby details and playing the duel |
+
+Select **Refresh** again. If the list stays empty, check that the joining computer’s firewall allows the game to receive discovery replies on that network.
 
 ## Keep playing
 
@@ -101,7 +122,23 @@ In **Settings**, **UI scale** defaults to **Automatic** and adapts to your windo
 
 **Ambient effects** defaults to **Full**. Select **Reduced** to keep gentle lighting and cloth movement without the passing crowds, or **Off** for still backgrounds. Combat actions and spell previews keep playing in every mode.
 
-Each of the three slots saves separately and records resolved turns, so **Continue** returns you to an unfinished bout or the next tournament round. **Replace save** starts a new gladiator and archives the prior career after you finish creating the replacement. The **Hall of Fame** shows each gladiator's tournament wins and revivals. At the same tournament count and level, fewer revivals rank higher.
+Each of the three slots saves separately and records resolved turns, so **Continue** returns you to an unfinished bout or the next tournament round. **Replace save** starts a new gladiator and archives the prior career after you finish creating the replacement.
+
+### Hall of Fame
+
+Open **Hall of Fame** on the title screen. The top three gladiators stand on the podium in their saved gear.
+
+**Careers** ranks Hardcore champions first. When mode, tournament wins, level and revivals are tied, a recorded time beats a missing time. If both champions have times, the faster finish wins the tie.
+
+**Fastest times** ranks standard and Hardcore champions together by finish time to the millisecond. You can earn a spot even if you kept the timer hidden. Careers started before timing was introduced show `--:--:---`.
+
+![The three fastest champions stand on the podium with gold in the center, silver on the right and bronze on the left.](assets/hall-of-fame.webp)
+
+Choose **Inspect** to open a gladiator's character sheet, even after replacing their save. The header shows their rank on the selected board, mode, revivals and time. Hover over the armor below the portrait to see each piece's name and protection. Press **Esc** or **Back to rankings** to return to the same list.
+
+![Valeria's Hall of Fame record shows her finish time, attributes, armor and prepared spells.](assets/gladiator-record.webp)
+
+### Controls
 
 | Default key | Where it helps |
 | --- | --- |

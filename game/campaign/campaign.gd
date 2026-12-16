@@ -15,6 +15,8 @@ var state: Dictionary = {}
 var slot := 0
 var save_error := ""
 var _tournament_practice: bool
+var _clock_running := false
+var _clock_origin_ms := 0
 
 func _init(rules_data: RefCounted, allow_tournament_practice: bool = false) -> void:
 	data = rules_data
@@ -22,6 +24,31 @@ func _init(rules_data: RefCounted, allow_tournament_practice: bool = false) -> v
 
 func path(number: int) -> String:
 	return "user://gladiator_%s.json" % number
+
+# Only elapsed time crosses a save boundary. A monotonic clock counts menus,
+# loading and pauses independently of frame rate and animation speed.
+func _start_clock() -> void:
+	_clock_running = slot > 0 and not state.complete and not (is_hardcore() and is_fallen())
+	_clock_origin_ms = Time.get_ticks_msec() - int(state.get("elapsed_ms", 0))
+
+func elapsed_ms() -> int:
+	if _clock_running:
+		return Time.get_ticks_msec() - _clock_origin_ms
+	return int(state.get("elapsed_ms", 0))
+
+func _stop_clock() -> void:
+	if _clock_running:
+		state.elapsed_ms = elapsed_ms()
+		_clock_running = false
+
+func leave_career() -> void:
+	if _clock_running:
+		_stop_clock()
+		save()
+
+static func format_time(ms: int) -> String:
+	@warning_ignore("integer_division")
+	return "%02d:%02d:%02d.%03d" % [ms / 3600000, ms / 60000 % 60, ms / 1000 % 60, ms % 1000]
 
 func read_slot(number: int) -> Dictionary:
 	return _read_save(path(number))
@@ -45,6 +72,7 @@ func resume(number: int) -> bool:
 	var loaded := read_slot(number)
 	if loaded.is_empty() or loaded.get("invalid", false):
 		return false
+	_clock_running = false
 	slot = number
 	state = loaded
 	# Older saves can lack frozen combat rules or a separate tournament offer. Upgrade them on load.
@@ -83,6 +111,7 @@ func resume(number: int) -> bool:
 		migrated = true
 	if migrated:
 		save()
+	_start_clock()
 	return true
 
 # Migrate references without replacing the stats frozen when a bout began.
@@ -132,7 +161,7 @@ func slot_revision(number: int) -> String:
 	return FileAccess.get_sha256(path(number)) if FileAccess.file_exists(path(number)) else ""
 
 func create(number: int, name: String, skin: int, hair: int, stats: Dictionary, replace_revision: String = "",
-		hardcore: bool = false) -> bool:
+		hardcore: bool = false, speed_run: bool = false) -> bool:
 	# Match the slot to the revision the player confirmed before replacing it.
 	if number >= 1 and FileAccess.file_exists(path(number)):
 		var revision := slot_revision(number)
@@ -143,10 +172,13 @@ func create(number: int, name: String, skin: int, hair: int, stats: Dictionary, 
 			return false
 	var previous_slot := slot
 	var previous_state := state
+	var was_running := _clock_running
+	_clock_running = false
 	slot = number
 	state = {
 		"version": HARDCORE_SAVE_VERSION if hardcore else SAVE_VERSION,
 		"name": name, "skin": skin, "hair": hair, "stats": stats.duplicate(), "hardcore": hardcore,
+		"speed_run": speed_run, "elapsed_ms": 0,
 		"career_id": Crypto.new().generate_random_bytes(16).hex_encode() if number >= 1 else "",
 		"level": 1, "xp": 0, "gold": int(data.rules.starting_gold), "arena": 0, "complete": false, "revivals": 0,
 		"pending": false, "pending_points": 0, "tournament": 0, "bouts": 0, "snapshot": {}, "outcome": {}, "active_bout": {},
@@ -161,7 +193,9 @@ func create(number: int, name: String, skin: int, hair: int, stats: Dictionary, 
 	if not save_error.is_empty():
 		slot = previous_slot
 		state = previous_state
+		_clock_running = was_running
 		return false
+	_start_clock()
 	return true
 
 func _archive_save(number: int, fingerprint: String) -> bool:
@@ -201,10 +235,24 @@ func hall_of_fame() -> Array[Dictionary]:
 			return left.level > right.level
 		if left.revivals != right.revivals:
 			return left.revivals < right.revivals
+		# A missing clock is never a faster run. Only compare speed for completed careers.
+		if (left.elapsed_ms >= 0) != (right.elapsed_ms >= 0):
+			return left.elapsed_ms >= 0
+		if left.status == "Champion" and right.status == "Champion" and left.elapsed_ms != right.elapsed_ms:
+			return left.elapsed_ms < right.elapsed_ms
 		if left.xp != right.xp:
 			return left.xp > right.xp
 		return left.name.naturalnocasecmp_to(right.name) < 0)
 	return scores
+
+static func fastest_times(records: Array) -> Array:
+	var finishers := records.filter(func(record: Dictionary) -> bool:
+		return record.status == "Champion" and record.get("elapsed_ms", 0) > 0 and not record.get("used_training", false))
+	finishers.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
+		if left.elapsed_ms != right.elapsed_ms:
+			return left.elapsed_ms < right.elapsed_ms
+		return left.name.naturalnocasecmp_to(right.name) < 0)
+	return finishers
 
 func _add_record(file: String, archived: bool, seen: Dictionary, scores: Array[Dictionary]) -> void:
 	var saved := _read_save(file)
@@ -222,8 +270,19 @@ func _add_record(file: String, archived: bool, seen: Dictionary, scores: Array[D
 		status = "Champion"
 	elif saved.get("fallen", false):
 		status = "Fallen"
+	# Both choices at creation store speed_run. Older careers lack the field
+	# and only have partial timing, even after their first timed save.
+	var elapsed := int(saved.get("elapsed_ms", -1)) if saved.has("speed_run") else -1
+	# Only bonus training writes this key. It remains after the last point is spent.
+	var used_training := saved.has("training_points")
+	var loadout: Dictionary = saved.loadout
+	if loadout.get("weapon") == LEGACY_HAMMER_ID:
+		loadout.weapon = "kilnfall"
 	scores.append({"name": str(saved.get("name", "Gladiator")), "level": int(saved.get("level", 1)),
 		"xp": int(saved.get("xp", 0)), "crowns": int(saved.get("arena", 0)) + int(complete), "status": status,
+		"elapsed_ms": elapsed, "used_training": used_training,
+		"stats": data.stats_empty().merged(saved.stats, true), "loadout": loadout,
+		"skin": int(saved.get("skin", 0)), "hair": int(saved.get("hair", 0)),
 		"revivals": int(saved.get("revivals", 0)), "hardcore": bool(saved.get("hardcore", false))})
 
 ## Write a temporary file beside the slot, then rename it after the write succeeds.
@@ -231,6 +290,8 @@ func _add_record(file: String, archived: bool, seen: Dictionary, scores: Array[D
 func save() -> void:
 	if slot < 1:
 		return
+	if _clock_running:
+		state.elapsed_ms = elapsed_ms()
 	var destination := path(slot)
 	var temp := "%s.%d.tmp" % [destination, OS.get_process_id()]
 	var file := FileAccess.open(temp, FileAccess.WRITE)
@@ -289,6 +350,9 @@ func is_fallen() -> bool:
 
 func is_hardcore() -> bool:
 	return state.get("hardcore", false)
+
+func is_speed_run() -> bool:
+	return state.get("speed_run", false)
 
 static func can_revive(saved: Dictionary) -> bool:
 	return (not saved.get("hardcore", false) and saved.get("fallen", false) and saved.get("outcome", {}).get("fallen", false)
@@ -544,11 +608,14 @@ func record_turn(action: String, winner: int) -> Dictionary:
 func points_to_allocate() -> int:
 	return int(state.pending_points)
 
+func allows_bonus_training() -> bool:
+	return not state.is_empty() and not is_hardcore() and not is_speed_run()
+
 func training_points() -> int:
-	return 0 if is_hardcore() else int(state.get("training_points", 0))
+	return int(state.get("training_points", 0)) if allows_bonus_training() else 0
 
 func grant_training(points: int, gold: int) -> bool:
-	if state.is_empty() or is_hardcore() or is_fallen() or has_active_bout() or points < 1 or gold < 0:
+	if not allows_bonus_training() or is_fallen() or has_active_bout() or points < 1 or gold < 0:
 		return false
 	return _save_training(training_points() + points, int(state.gold) + gold, state.stats)
 
@@ -656,5 +723,7 @@ func settle(winner: int) -> Dictionary:
 	if _continue_completed_campaign():
 		state.outcome.unlocked = true
 		state.outcome.complete = false
+	if state.complete or (is_hardcore() and is_fallen()):
+		_stop_clock()
 	save()
 	return state.outcome.duplicate(true)

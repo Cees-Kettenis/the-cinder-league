@@ -65,7 +65,8 @@ func _run() -> void:
 	_check_previous_arena_completion(data)
 	_check_defeats(data)
 	_check_hardcore(data)
-	_check_save_replacement(data)
+	_check_career_clock(data)
+	await _check_save_replacement(data)
 	_check_hall_of_fame_view()
 	_check_saved_spell_faceoff(data)
 	_check_shop_requirements()
@@ -1712,9 +1713,11 @@ func _check_legacy_bout_replay(data: RefCounted) -> void:
 	for winner in [1, 0]:
 		campaign.start_bout(false, 42 + winner)
 		campaign.settle(winner)
-		var settled := campaign.read_slot(slot)
 		campaign.state.active_bout = {"actions": ["guard"], "practice": winner == 0}
 		campaign.save()
+		# Capture the time of the last save, including the obsolete replay.
+		var settled := campaign.read_slot(slot)
+		settled.active_bout = {}
 		var resumed := Campaign.new(data)
 		if _check(resumed.resume(slot), "Older saves with an active replay should open"):
 			_check(resumed.state == settled and resumed.read_slot(slot) == settled and resumed.can_scout(false),
@@ -1987,11 +1990,18 @@ func _check_hardcore(data: RefCounted) -> void:
 	var slot := int(Time.get_unix_time_from_system() * 1000000)
 	var stats: Dictionary = data.build_stats("weapon", 10)
 	var title := "Hardcore fixture %d" % slot
-	for hardcore in [false, true]:
-		var name := title + (" hardcore" if hardcore else " standard")
-		if not _check(campaign.create(slot, name, 6, 7, stats, campaign.slot_revision(slot), hardcore),
+	for variant: String in ["alpha test", "standard", "hardcore"]:
+		var hardcore: bool = variant == "hardcore"
+		var name := title + " " + variant
+		if not _check(campaign.create(slot, name, 6, 7, stats, campaign.slot_revision(slot), hardcore, hardcore),
 				"The Hardcore fixture should save"):
 			return
+		campaign.leave_career()
+		campaign.state.elapsed_ms = 3600001 if hardcore else 3600000
+		if variant == "alpha test":
+			campaign.state.erase("speed_run")
+			campaign.state.erase("elapsed_ms")
+			campaign.state.xp += 10
 		campaign.state.complete = true
 		campaign.state.arena = data.arenas.size() - 1
 		campaign.state.level = int(campaign.arena().cap)
@@ -2001,8 +2011,13 @@ func _check_hardcore(data: RefCounted) -> void:
 	_check(campaign.create(slot, title + " contender", 0, 0, stats, campaign.slot_revision(slot), true),
 		"A new Hardcore career should archive the previous one")
 	var records := campaign.hall_of_fame().filter(func(entry: Dictionary) -> bool: return entry.name.begins_with(title))
-	_check(records.size() == 2 and records[0].hardcore and records[0].status == "Champion" and not records[1].hardcore,
+	_check(records.size() == 3 and records[0].hardcore and records[0].status == "Champion" and not records[1].hardcore,
 		"A Hardcore champion should outrank a standard champion")
+	_check(records.size() == 3 and records[1].name == title + " standard" and records[2].elapsed_ms < 0,
+		"A timed champion should win a career tie against an untimed champion even with less XP and a later name")
+	var fastest := Campaign.fastest_times(records)
+	_check(fastest.size() == 2 and not fastest[0].hardcore and fastest[1].hardcore and records[0].hardcore,
+		"Hidden clocks count for finish times, down to one millisecond, without changing career rank")
 	var gold: int = campaign.state.gold
 	_check(not campaign.grant_training(200, 10000) and campaign.state.gold == gold and campaign.training_points() == 0,
 		"Hardcore should reject bonus training and gold")
@@ -2023,13 +2038,102 @@ func _check_hardcore(data: RefCounted) -> void:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(Campaign.RETIRED_DIR.path_join(archive)))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(campaign.path(slot)))
 
+func _check_career_clock(data: RefCounted) -> void:
+	_check(Campaign.format_time(360062003) == "100:01:02.003", "Run times should keep hours and milliseconds")
+	var ui = Game.instantiate()
+	root.add_child(ui)
+	var slot := int(Time.get_unix_time_from_system() * 1000000)
+	var career: Campaign = ui.game
+	ui._create_character(slot)
+	var speed_run := _find_button(ui, "Speed run")
+	if not _check(speed_run != null and not speed_run.button_pressed, "The run clock should be opt-in"):
+		ui.free()
+		return
+	speed_run.button_pressed = true
+	_check(ui.draft_speed_run and not ui.draft_hardcore and career.elapsed_ms() == 0,
+		"Setting up a speed run should neither count creation time nor enable Hardcore")
+	ui.name_input.text = "Runner"
+	ui.draft = data.build_stats("weapon", 10)
+	ui._confirm_character()
+	_check(ui.current_screen == "journey" and ui.journey_view.has_node("RunClock"),
+		"The opening passage should display the clock")
+	ui._show_settings()
+	career._clock_origin_ms -= 65000
+	_check(career.elapsed_ms() >= 65000 and ui.journey_view.get_node("RunClock").can_process(),
+		"The clock should keep ticking under settings")
+	ui.settings_popup.hide()
+	ui._advance_journey(true)
+	_check(ui.shell.has_node("StatusBar/RunClock"), "The town status bar should show the clock")
+	ui.show_menu()
+	var stopped := career.elapsed_ms()
+	_check(stopped >= 65000 and career.read_slot(slot).elapsed_ms == stopped and not career._clock_running,
+		"Returning to the title should save the time and stop the clock")
+	ui._resume(slot)
+	_check(career.elapsed_ms() >= stopped and career._clock_running and ui.shell.has_node("StatusBar/RunClock"),
+		"Continue should restore this character's clock")
+	var gold: int = career.state.gold
+	_check(not career.grant_training(200, 10000) and career.state.gold == gold and not career.state.has("training_points"),
+		"A resumed speed run should reject bonus gold and training without changing the career")
+	career.state.training_points = 2
+	ui.show_character()
+	_press_key(KEY_Z)
+	_check(ui.current_screen == "character" and ui._character_keys.is_empty()
+		and _find_button(ui, "Spend 2 training points") == null and career.training_points() == 0
+		and not career.train({"Attack": 1}), "Speed runs should ignore the code and block previously saved training points")
+	career.state.erase("training_points")
+	ui._close_character()
+	ui._open_bout(career.start_bout(false, 71))
+	_check(ui.fight.has_node("RunClock"), "The campaign clock should remain visible in combat")
+	ui.show_menu()
+	ui._create_character(slot, career.slot_revision(slot))
+	_check(not _find_button(ui, "Speed run").button_pressed, "A new career should reset the speed run option")
+	ui.name_input.text = "Untimed display"
+	ui.draft = data.build_stats("guard", 10)
+	ui._confirm_character()
+	career._clock_origin_ms -= 9000
+	_check(not ui.journey_view.has_node("RunClock"), "Standard careers should hide the clock")
+	ui._advance_journey(true)
+	_check(not ui.shell.has_node("StatusBar/RunClock") and career.read_slot(slot).elapsed_ms >= 9000,
+		"Standard careers should still record elapsed time")
+	ui.show_character()
+	_press_key(KEY_Z)
+	_check(ui._character_keys == "z" and career.grant_training(1, 10000) and career.train({"Attack": 1})
+		and career.training_points() == 0, "Standard careers should still allow bonus training")
+	ui.show_menu()
+	career.state.complete = true
+	career.save()
+	var assisted: Array[Dictionary] = []
+	career._add_record(career.path(slot), false, {}, assisted)
+	_check(assisted.size() == 1 and assisted[0].elapsed_ms >= 9000 and Campaign.fastest_times(assisted).is_empty(),
+		"Spending all bonus points should keep the career time without qualifying for Fastest times")
+	career.state.complete = false
+	career.state.erase("elapsed_ms")
+	career.state.erase("speed_run")
+	career.save()
+	ui._resume(slot)
+	_check(ui.current_screen == "town" and not ui.shell.has_node("StatusBar/RunClock"),
+		"Older saves should continue without a visible timer")
+	career._clock_origin_ms -= 3000
+	ui.show_menu()
+	_check(career.read_slot(slot).elapsed_ms >= 3000, "Older saves should start tracking on their first resume")
+	var legacy: Array[Dictionary] = []
+	career._add_record(career.path(slot), false, {}, legacy)
+	_check(legacy.size() == 1 and legacy[0].elapsed_ms < 0,
+		"Time accrued after upgrading an older career is not a full playthrough time")
+	ui.free()
+	for archive in DirAccess.get_files_at(Campaign.RETIRED_DIR):
+		if archive.begins_with("gladiator_%d_" % slot):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(Campaign.RETIRED_DIR.path_join(archive)))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(career.path(slot)))
+
 func _check_save_replacement(data: RefCounted) -> void:
 	var campaign := Campaign.new(data)
 	var number := int(Time.get_unix_time_from_system() * 1000000)
 	var gladiator := "Retired %d" % number
 	var stats: Dictionary = data.build_stats("weapon", 10)
-	if not _check(campaign.create(number, gladiator, 0, 0, stats), "The replacement fixture should save"):
+	if not _check(campaign.create(number, gladiator, 6, 7, stats), "The replacement fixture should save"):
 		return
+	campaign.state.loadout.weapon = "sword"
 	campaign.state.level = 5
 	campaign.state.arena = 1
 	campaign.state.revivals = 2
@@ -2047,6 +2151,39 @@ func _check_save_replacement(data: RefCounted) -> void:
 	var records := campaign.hall_of_fame().filter(func(entry: Dictionary) -> bool: return entry.name == gladiator)
 	_check(records.size() == 1 and records[0].crowns == 1 and records[0].revivals == 2 and records[0].status == "Retired",
 		"The retired career should retain its tournament win and revival count in the Hall of Fame")
+	var ui = Game.instantiate()
+	root.add_child(ui)
+	ui.game.create(0, "Another gladiator", 0, 0, stats)
+	var before: Dictionary = ui.game.state.duplicate(true)
+	ui.show_hall_of_fame()
+	var inspect := _find_button(ui, "Inspect " + gladiator)
+	if _check(inspect != null, "Retired careers should have an Inspect button"):
+		inspect.pressed.emit()
+		var portraits: Array = ui.hall.find_children("*", "Control", true, false).filter(
+			func(node): return node is Stage and node.is_visible_in_tree())
+		_check(portraits.size() == 1 and portraits[0].skin == 6 and portraits[0].hair == 7
+			and portraits[0].left_loadout.weapon == "sword", "Inspect should show the saved gladiator and equipment")
+		_press_escape()
+		_check(ui.current_screen == "hall" and inspect.is_visible_in_tree() and ui.game.state == before
+			and ui.game.slot == 0 and FileAccess.get_sha256(archive) == current,
+			"Leaving inspection should restore the rankings without resuming a career or rewriting the archive")
+	ui._show_title(true)
+	var revision := campaign.slot_revision(number)
+	for confirm in [false, true]:
+		ui._confirm_replace(number)
+		await process_frame
+		var dialog: ConfirmationDialog = ui.find_children("*", "ConfirmationDialog", true, false).back()
+		_check(ui.modal_shade.visible and dialog.get_cancel_button().has_focus()
+			and dialog.find_children("*", "Label", true, false).any(func(label): return label.text == "Newcomer"),
+			"Replace save should identify the current hero and focus Cancel")
+		var button := dialog.get_ok_button() if confirm else dialog.get_cancel_button()
+		button.pressed.emit()
+		await process_frame
+		_check(not ui.modal_shade.visible and campaign.slot_revision(number) == revision,
+			"Closing the replacement dialog should leave the existing save intact")
+		_check((ui.current_screen == "create" and ui.replace_revision == revision) if confirm else ui.current_screen == "slots",
+			"Only confirming should open character creation with the original save revision")
+	ui.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(archive))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(campaign.path(number)))
 
@@ -2054,14 +2191,37 @@ func _check_hall_of_fame_view() -> void:
 	var hall := HallOfFame.new()
 	root.add_child(hall)
 	hall.build([
-		{"name": "Undefeated", "level": 24, "crowns": 6, "revivals": 0, "status": "Champion"},
-		{"name": "Returning challenger", "level": 16, "crowns": 3, "revivals": 2, "status": "Active"},
+		{"name": "Undefeated", "level": 24, "crowns": 6, "revivals": 0, "status": "Champion", "hardcore": true},
+		{"name": "Finisher", "level": 24, "crowns": 6, "revivals": 1, "status": "Champion", "elapsed_ms": 61002},
+		{"name": "Returning challenger", "level": 16, "crowns": 3, "revivals": 2, "status": "Active", "elapsed_ms": 5000},
+		{"name": "Veteran", "level": 8, "crowns": 1, "revivals": 2, "status": "Retired", "elapsed_ms": -1},
 	], SystemFont.new())
+	var steps := hall.find_children("Place*", "VBoxContainer", true, false)
+	_check(steps.size() == 3 and _find_button(steps[0], "Inspect Returning challenger") != null
+		and _find_button(steps[1], "Inspect Undefeated") != null and _find_button(steps[2], "Inspect Finisher") != null,
+		"The podium should show third, first and second from left to right")
 	var labels := hall.find_children("*", "Label", true, false)
 	var captions := labels.map(func(label: Label) -> String: return label.text)
 	_check(captions.count("Undefeated") == 1 and captions.count("Returning challenger") == 1
 		and "Active" in captions and "Revivals" in captions and "2" in captions,
-		"The Hall of Fame should display the champion card and keep the career rows in the view")
+		"The Hall of Fame should display the podium and remaining career rows")
+	_check(captions.count("--:--:---") == 2, "Untimed careers should show a placeholder on the podium and in the table")
+	_find_button(hall, "Inspect Undefeated").pressed.emit()
+	captions = hall._sheet.find_children("*", "Label", true, false).map(func(label: Label) -> String: return label.text)
+	_check("Hardcore" in captions and "Revivals" in captions and "Finish time" in captions and "--:--:---" in captions,
+		"Older champions should show their mode, revivals and a placeholder finish time")
+	hall.close_inspection()
+	_find_button(hall, "Fastest times").button_pressed = true
+	captions = hall.find_children("*", "Label", true, false).map(func(label: Label) -> String: return label.text)
+	_check("Finisher" in captions and "00:01:01.002" in captions and "Undefeated" not in captions
+		and "Returning challenger" not in captions, "Only timed finishes belong on the fastest board")
+	_find_button(hall, "Inspect Finisher").pressed.emit()
+	captions = hall._sheet.find_children("*", "Label", true, false).map(func(label: Label) -> String: return label.text)
+	_check("Standard" in captions and "00:01:01.002" in captions and "Revivals" in captions,
+		"New champions should show their mode, revivals and exact finish time")
+	_find_button(hall, "Back to rankings").pressed.emit()
+	_check(_find_button(hall, "Fastest times").button_pressed and _find_button(hall, "Inspect Finisher").is_visible_in_tree(),
+		"Inspecting a champion should preserve the selected board")
 	hall.free()
 
 func _check_saved_spell_faceoff(data: RefCounted) -> void:
@@ -2814,7 +2974,7 @@ func _check_control_settings() -> void:
 	ui.show_town()
 	ui._show_pause()
 	_find_button(ui.settings_popup, "Settings").pressed.emit()
-	_check(paused and ui.settings_shade.visible and not ui.content.can_process() and ui.settings_popup.can_process(),
+	_check(paused and ui.modal_shade.visible and not ui.content.can_process() and ui.settings_popup.can_process(),
 		"Settings should dim and freeze the screen while its controls stay active")
 	_check(_find_button(ui.settings_popup, "Display") != null and _find_button(ui.settings_popup, "Town music") != null,
 		"Controls should be shown alongside display and audio settings")
@@ -2824,7 +2984,7 @@ func _check_control_settings() -> void:
 		_find_button(ui.settings_popup, "Rebind " + caption).pressed.emit()
 		_press_key(choices[caption])
 	_press_key(KEY_B)
-	_check(ui.settings_popup == null and not paused and not ui.settings_shade.visible,
+	_check(ui.settings_popup == null and not paused and not ui.modal_shade.visible,
 		"The new Back key should close Settings, lift the shade, and resume the game")
 	ui._enter_shop("armor")
 	_press_key(KEY_4)

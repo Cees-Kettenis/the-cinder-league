@@ -132,6 +132,7 @@ var _heard_champion_announcements: Dictionary = {}
 var _defeat_revealed := false
 var music_enabled := true
 var journey_view: JourneyView
+var hall: HallOfFame
 var town_music_enabled := true
 # Pause local activity while the player visits shops or fights.
 var _town_life: Stage.VenueTownAmbience
@@ -154,6 +155,7 @@ var draft: Dictionary
 var draft_skin := 0
 var draft_hair := 0
 var draft_hardcore := false
+var draft_speed_run := false
 var allocation_grid: VBoxContainer
 var points_notice: Label
 var stat_labels: Dictionary = {}
@@ -191,7 +193,7 @@ var _just_available := {}
 var display_mode: int = DisplayMode.WINDOWED
 var window_mode_before_fullscreen := Window.MODE_WINDOWED
 var settings_popup: PopupPanel
-var settings_shade: ColorRect
+var modal_shade: ColorRect
 var _paused_for_settings := false
 var _was_paused_before_settings := false
 var key_bindings := DEFAULT_KEYS.duplicate()
@@ -290,12 +292,12 @@ func _ready() -> void:
 	add_child(margin)
 	margin.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	shell = _column(margin, PAGE_GAP)
-	settings_shade = ColorRect.new()
-	settings_shade.color = Color(0, 0, 0, .55)
-	settings_shade.z_index = 10
-	settings_shade.hide()
-	add_child(settings_shade)
-	settings_shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	modal_shade = ColorRect.new()
+	modal_shade.color = Color(0, 0, 0, .55)
+	modal_shade.z_index = 10
+	modal_shade.hide()
+	add_child(modal_shade)
+	modal_shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var profile_path := USER_BALANCE if FileAccess.file_exists(USER_BALANCE) else Data.DEFAULT_FILE
 	# Fall back to bundled balance if a saved custom profile is invalid.
 	var err := data.load_profile(profile_path)
@@ -327,7 +329,7 @@ func _input(event: InputEvent) -> void:
 				return
 			get_viewport().set_input_as_handled()
 		return
-	if current_screen == "character" and not game.is_hardcore() and _character_code_entered(event):
+	if current_screen == "character" and game.allows_bonus_training() and _character_code_entered(event):
 		get_viewport().set_input_as_handled()
 		if game.grant_training(200, 10_000):
 			_allocate_training()
@@ -361,7 +363,10 @@ func _input(event: InputEvent) -> void:
 		return
 	match current_screen:
 		"menu", "town": _show_pause()
-		"slots", "hall", "inspector": show_menu()
+		"slots", "inspector": show_menu()
+		"hall":
+			if not hall.close_inspection():
+				show_menu()
 		"create": _show_title(true)
 		"character": _close_character()
 		"training": _character_sheet()
@@ -395,6 +400,7 @@ func _make_theme() -> void:
 	theme = Theme.new()
 	theme.default_font_size = 15
 	theme.set_color("font_color", "Label", TEXT)
+	ShopView.new("amber-ring").style_popups(theme)
 	for type in ["Button", "OptionButton", "LineEdit", "TextEdit"]:
 		theme.set_color("font_color", type, TEXT)
 		theme.set_color("font_hover_color", type, TEXT)
@@ -639,7 +645,7 @@ func _show_popup(section: String, back: String = "") -> void:
 		_was_paused_before_settings = get_tree().paused
 		_paused_for_settings = true
 		get_tree().paused = true
-		settings_shade.show()
+		modal_shade.show()
 		if current_screen == "journey":
 			_sync_audio()
 	if is_instance_valid(fight):
@@ -681,7 +687,7 @@ func _close_settings_popup() -> void:
 	settings_popup = null
 	binding_action = ""
 	binding_buttons.clear()
-	settings_shade.hide()
+	modal_shade.hide()
 	_restore_pause_state()
 	if current_screen == "journey":
 		_sync_audio()
@@ -700,8 +706,7 @@ func _settings_close_button(parent: Control, back: String) -> Button:
 func _arena_controls_theme(palette: ShopView) -> Theme:
 	var themed := theme.duplicate() as Theme
 	themed.set_stylebox("panel", "PopupPanel", StyleBoxEmpty.new())
-	themed.set_stylebox("panel", "PopupMenu", palette.frame(palette.base.darkened(.32), palette.edge, 6))
-	themed.set_stylebox("hover", "PopupMenu", palette.frame(palette.base.lightened(.12), palette.edge, 6))
+	palette.style_popups(themed)
 	for type in ["Button", "OptionButton", "CheckButton"]:
 		themed.set_stylebox("normal", type, palette.frame(palette.base, palette.edge.darkened(.22), 8))
 		themed.set_stylebox("hover", type, palette.frame(palette.base.lightened(.12), palette.edge, 8))
@@ -1208,6 +1213,8 @@ func _quit_game() -> void:
 	if quitting:
 		return
 	quitting = true
+	if game != null:
+		game.leave_career()
 	if music_transition != null:
 		music_transition.kill()
 	music_player.stop()
@@ -1269,7 +1276,7 @@ func _xp_bar(parent: Node, palette: ShopView) -> void:
 	bar.tooltip_text = "%d / %d XP toward level %d" % [bar.value - bar.min_value, bar.max_value - bar.min_value, level + 1]
 	bar.accessibility_name = bar.tooltip_text
 
-func _stage(parent: Node, kind: String, height: int = 205, arena: int = 0) -> Stage:
+func _stage(parent: Node, kind: String, height: int = 205, arena: int = 0, subject: Dictionary = game.state) -> Stage:
 	var stage := Stage.new()
 	stage.kind = kind
 	stage.ambience = ambient_level
@@ -1291,10 +1298,10 @@ func _stage(parent: Node, kind: String, height: int = 205, arena: int = 0) -> St
 	stage.custom_minimum_size.y = height
 	parent.add_child(stage)
 	_fill(stage, true)
-	if not game.state.is_empty():
-		stage.left_loadout = game.state.loadout.duplicate(true)
-		stage.skin = int(game.state.skin)
-		stage.hair = int(game.state.hair)
+	if not subject.is_empty():
+		stage.left_loadout = subject.loadout.duplicate(true)
+		stage.skin = int(subject.get("skin", 0))
+		stage.hair = int(subject.get("hair", 0))
 	return stage
 
 func show_menu() -> void:
@@ -1304,6 +1311,7 @@ func show_menu() -> void:
 	_show_title(false)
 
 func _show_title(selecting_slot: bool) -> void:
+	game.leave_career()
 	_known_stock.clear()
 	_just_available.clear()
 	_page("slots" if selecting_slot else "menu", "")
@@ -1395,12 +1403,44 @@ func show_hall_of_fame() -> void:
 	palette.edge = Color("#594637")
 	palette.backdrop(shop_backdrop)
 	shop_backdrop.show()
-	var hall := HallOfFame.new()
+	hall = HallOfFame.new()
 	content.add_child(hall)
+	hall.podium_requested.connect(_podium_gladiator)
+	hall.inspect_requested.connect(_inspect_hero.bind(palette))
 	var navigation := hall.build(game.hall_of_fame(), serif)
 	palette.style_button(_icon_button(navigation, "settings", "Settings", _show_settings))
 	if not game.tournament_in_progress():
 		palette.style_button(_icon_button(navigation, "home", "Title screen", show_menu))
+
+func _podium_gladiator(parent: Control, record: Dictionary, rank: int) -> void:
+	var height := 150 if rank == 1 else 136
+	CharacterView.add_portrait_glow(parent, HallOfFame.METALS[rank - 1], .65, Rect2(.16, 0, .68, 1.13))
+	var portrait := _stage(parent, "avatar", height, 0, record)
+	portrait.self_modulate = Color(1.10, 1.10, 1.10)
+	portrait.open_preview = true
+	portrait.set_anchors_preset(PRESET_CENTER_BOTTOM)
+	portrait.offset_left = -height * .5
+	portrait.offset_right = height * .7
+	portrait.offset_top = -height * .95
+	portrait.offset_bottom = height * .05
+
+func _inspect_hero(parent: Control, record: Dictionary, palette: ShopView) -> void:
+	var figure := _show_gladiator(parent, palette, record)
+	var armor: Dictionary = record.loadout.get("armor", {})
+	if armor.is_empty():
+		return
+	var gear := _row(figure, 8)
+	gear.alignment = BoxContainer.ALIGNMENT_CENTER
+	for slot in Data.SLOTS:
+		var item: Dictionary = data.items.get(armor.get(slot, ""), {})
+		if item.is_empty():
+			continue
+		var tile := PanelContainer.new()
+		tile.add_theme_stylebox_override("panel", palette.frame(palette.base, palette.edge, 6))
+		gear.add_child(tile)
+		palette.icon(tile, _item_icon(item), 43).mouse_filter = MOUSE_FILTER_IGNORE
+		tile.tooltip_text = "%s · %d armor" % [item.name, item.armor]
+		tile.accessibility_name = tile.tooltip_text
 
 func _confirm_replace(number: int) -> void:
 	var revision: String = game.slot_revision(number)
@@ -1408,22 +1448,57 @@ func _confirm_replace(number: int) -> void:
 		_show_title(true)
 		return
 	var saved: Dictionary = game.read_slot(number)
+	var palette := ShopView.new("amber-ring")
 	var dialog := ConfirmationDialog.new()
-	dialog.theme = theme
+	dialog.theme = _arena_controls_theme(palette)
+	dialog.theme.set_stylebox("panel", "AcceptDialog", palette.frame(palette.base.darkened(.47), palette.edge, 22))
+	dialog.theme.set_constant("buttons_separation", "AcceptDialog", 20)
 	dialog.title = "Replace save?"
-	if saved.get("invalid", false):
-		dialog.dialog_text = "Start a new gladiator in Slot %d? A copy of the previous save will be archived." % number
-	else:
-		dialog.dialog_text = "Start a new gladiator in Slot %d? %s's record will stay in the Hall of Fame." % [number, saved.name]
-	dialog.get_ok_button().text = "Replace save"
+	dialog.borderless = true
+	dialog.transparent_bg = true
 	dialog.transient = true
 	dialog.exclusive = true
 	add_child(dialog)
+	var body := _column(dialog, 16)
+	body.custom_minimum_size.x = 440
+	var heading := _row(body)
+	_fill(_title(heading, dialog.title, 30))
+	palette.label(heading, "Slot %d" % number, 17, ShopView.GOLD)
+	if saved.get("invalid", false):
+		_label(body, "This save can’t be opened. A copy will be archived\nwhen you create a new gladiator.", 17, ShopView.TEXT)
+	else:
+		var hero := _row(palette.card(body, 0), 14)
+		var figure := Control.new()
+		figure.custom_minimum_size = Vector2(112, 96)
+		hero.add_child(figure)
+		CharacterView.add_portrait_glow(figure, palette.edge, .65, Rect2(0, 0, 1, 1))
+		var portrait := _stage(figure, "avatar", 96, 0, saved)
+		portrait.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		portrait.open_preview = true
+		var identity := _column(hero, 4)
+		_fill(identity)
+		identity.size_flags_vertical = SIZE_SHRINK_CENTER
+		var title := _title(identity, saved.name, 25)
+		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		title.tooltip_text = saved.name
+		var mode := "Hardcore" if saved.get("hardcore", false) else "Standard"
+		palette.label(identity, "Level %d  ·  %s" % [saved.level, mode], 16, ShopView.GOLD)
+		_label(body, "Creating a new gladiator ends this career.\nIts record stays in the Hall of Fame.", 17, ShopView.TEXT)
+	var cancel := dialog.get_cancel_button()
+	var replace := dialog.get_ok_button()
+	replace.text = "Replace save"
+	for button in [cancel, replace]:
+		_fill(button)
+		button.size_flags_stretch_ratio = 4
+		palette.style_button(button, false, button == replace)
 	dialog.confirmed.connect(_create_character.bind(number, revision))
 	dialog.visibility_changed.connect(func() -> void:
 		if not dialog.visible:
+			modal_shade.hide()
 			dialog.queue_free())
-	dialog.popup_centered()
+	modal_shade.show()
+	dialog.popup_centered(Vector2i(dialog.get_contents_minimum_size()))
+	cancel.grab_focus()
 
 func _resume(number: int) -> void:
 	if not game.resume(number):
@@ -1465,6 +1540,7 @@ func _create_character(number: int, revision: String = "") -> void:
 	draft_skin = 0
 	draft_hair = 0
 	draft_hardcore = false
+	draft_speed_run = false
 	var palette := ShopView.new("amber-ring")
 	_page("create", "", palette)
 	_character_form(palette)
@@ -1556,7 +1632,7 @@ func _character_appearance(preview: Control, palette: ShopView) -> void:
 	name_input.add_theme_stylebox_override("focus", palette.frame(Color.TRANSPARENT, ShopView.GOLD, 0))
 	preview.add_child(name_input)
 	name_input.text_changed.connect(func(_value: String) -> void: _update_point_total())
-	var looks := _row(preview, 10)
+	var looks := _row(preview, 6)
 	palette.label(looks, "Skin", 15)
 	var skin_choice := OptionButton.new()
 	skin_choice.accessibility_name = "Skin tone"
@@ -1586,6 +1662,15 @@ func _character_appearance(preview: Control, palette: ShopView) -> void:
 	choice.accessibility_description = "One loss ends the career."
 	choice.toggled.connect(func(enabled: bool) -> void: draft_hardcore = enabled)
 	hardcore.add_child(choice)
+	_creation_hint(choice, palette)
+	var speed_run := CheckButton.new()
+	speed_run.text = "Speed run"
+	speed_run.accessibility_description = "Show the timer from the opening scene to the final victory. Pauses count."
+	speed_run.toggled.connect(func(enabled: bool) -> void: draft_speed_run = enabled)
+	looks.add_child(speed_run)
+	_creation_hint(speed_run, palette)
+
+func _creation_hint(choice: CheckButton, palette: ShopView) -> void:
 	var hint := PanelContainer.new()
 	hint.mouse_filter = MOUSE_FILTER_IGNORE
 	hint.z_index = 5
@@ -1758,7 +1843,8 @@ func _confirm_character() -> void:
 		var chosen := name_input.text.strip_edges()
 		if chosen.is_empty():
 			return
-		if not game.create(selected_slot, chosen, draft_skin, draft_hair, draft, replace_revision, draft_hardcore):
+		if not game.create(selected_slot, chosen, draft_skin, draft_hair, draft, replace_revision,
+				draft_hardcore, draft_speed_run):
 			creation_error.text = game.save_error
 			creation_error.show()
 			return
@@ -1830,6 +1916,7 @@ func _show_journey() -> void:
 	journey_view.music_changed.connect(_sync_audio.call_deferred)
 	_fill(journey_view, true)
 	content.add_child(journey_view)
+	_add_run_clock(journey_view, true)
 
 func _advance_journey(skip: bool) -> void:
 	if current_screen != "journey":
@@ -1845,6 +1932,39 @@ func _advance_journey(skip: bool) -> void:
 
 func _arena_palette() -> ShopView:
 	return ShopView.new(str(Content.arena(game.arena_index()).get("id", "")))
+
+class RunClock extends Label:
+	var campaign: Campaign
+
+	func _process(_delta: float) -> void:
+		if is_visible_in_tree():
+			text = Campaign.format_time(campaign.elapsed_ms())
+
+func _add_run_clock(parent: Control, overlay: bool = false) -> void:
+	if not game.is_speed_run():
+		return
+	var clock := RunClock.new()
+	clock.name = "RunClock"
+	clock.campaign = game
+	clock.process_mode = Node.PROCESS_MODE_ALWAYS
+	clock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clock.accessibility_name = "Speed run time"
+	clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	clock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	clock.add_theme_font_size_override("font_size", 17)
+	clock.add_theme_color_override("font_color", ShopView.GOLD)
+	var plate := _style(Color("#211912ed"), Color("#886843"), 5)
+	plate.set_content_margin(SIDE_LEFT, 10)
+	plate.set_content_margin(SIDE_RIGHT, 10)
+	clock.add_theme_stylebox_override("normal", plate)
+	clock.text = Campaign.format_time(game.elapsed_ms())
+	parent.add_child(clock)
+	if overlay:
+		clock.set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
+		clock.grow_horizontal = GROW_DIRECTION_BOTH
+		clock.position.y = 20
+	else:
+		clock.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 func _status_bar(parent: Control, palette: ShopView) -> void:
 	var town := current_screen == "town"
@@ -1873,6 +1993,8 @@ func _status_bar(parent: Control, palette: ShopView) -> void:
 			palette.label(progress, "XP", 13, ShopView.MUTED)
 			_xp_bar(progress, palette)
 	_space(lane)
+	if not creating:
+		_add_run_clock(inset)
 	palette.label(lane, data.arenas[0].name if creating else game.arena().name, 16, SAND)
 	if not creating and (game.state.complete or tournament_ready):
 		_league_status(lane, palette, "League champion" if game.state.complete else "Tournament ready")
@@ -1911,10 +2033,14 @@ func _character_sheet() -> void:
 	back.accessibility_name = "Back"
 	palette.style_button(back)
 	_track_shortcut(back, "Back", "back", palette.button_copy(back, "Back", _key_name("back")))
+	_show_gladiator(content, palette, game.state)
+
+func _show_gladiator(parent: Control, palette: ShopView, subject: Dictionary) -> Control:
 	var view := CharacterView.new(palette, serif)
-	var figure := view.build(content, data, game.state, STAT_ICONS, _item_icon)
-	var portrait := _stage(figure, "avatar", 275)
+	var figure := view.build(parent, data, subject, STAT_ICONS, _item_icon)
+	var portrait := _stage(figure, "avatar", 275, 0, subject)
 	portrait.open_preview = true
+	return figure
 
 func _close_character() -> void:
 	match character_return:
@@ -2974,6 +3100,7 @@ func _open_bout(snapshot: Dictionary) -> void:
 	# The fight controller saves the final turn and signals the resolved outcome after animation.
 	fight.finished.connect(_finish_bout)
 	add_child(fight)
+	_add_run_clock(fight, true)
 	_sync_audio.call_deferred()
 	fight.stage.ambience = ambient_level
 	fight.start(serif, is_instance_valid(settings_popup), _item_icon)

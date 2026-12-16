@@ -12,7 +12,7 @@ Download the archive for your system from the [Beta 2 release](https://github.co
 
 The release bundles include the game runtime. The release page also provides `SHA256SUMS.txt` for checking the downloads.
 
-For a LAN duel, install the same release on both computers.
+For a LAN duel, install the same release on both computers. If you can’t find a lobby, check the [LAN firewall settings](how-to-play.md#if-the-lobby-is-missing).
 
 The desktop build checks include launching the exported Linux game. A hands-on macOS playtest is still pending.
 

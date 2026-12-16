@@ -154,10 +154,10 @@ func _gear_tile(parent: Control, caption: String, fallback: String, item: Dictio
 
 func _portrait_light(parent: Control) -> void:
 	# A soft pool of arena-colored light brings the armor forward against the stone.
-	_add_portrait_glow(parent, _palette.edge.lightened(.22), .46, Rect2(.03, .03, .90, .93))
-	_add_portrait_glow(parent, Color("#110d13"), .70, Rect2(.16, .929, .57, .065))
+	add_portrait_glow(parent, _palette.edge.lightened(.22), .46, Rect2(.03, .03, .90, .93))
+	add_portrait_glow(parent, Color("#110d13"), .70, Rect2(.16, .929, .57, .065))
 
-func _add_portrait_glow(parent: Control, color: Color, opacity: float, bounds: Rect2) -> void:
+static func add_portrait_glow(parent: Control, color: Color, opacity: float, bounds: Rect2) -> void:
 	var gradient := Gradient.new()
 	gradient.offsets = PackedFloat32Array([0.0, .37, 1.0])
 	gradient.colors = PackedColorArray([Color(color, opacity), Color(color, opacity * .52), Color(color, 0)])

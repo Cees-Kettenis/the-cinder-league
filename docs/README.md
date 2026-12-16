@@ -3,6 +3,7 @@
 | I want to | Guide |
 | --- | --- |
 | Download or run the game | [Install and run](install.md) |
+| See what changed in each release | [Changelog](../CHANGELOG.md) |
 | Create a gladiator and fight my first bout | [How to play](how-to-play.md) |
 | Play a friend over the local network | [LAN duels](how-to-play.md#play-a-friend-over-lan) |
 | Look up combat rules, stats, and gear unlocks | [Combat reference](combat-reference.md) |

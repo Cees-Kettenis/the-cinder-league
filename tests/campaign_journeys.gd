@@ -332,7 +332,11 @@ func _run() -> void:
 		resumed.state.pending = false
 		resumed.state.tournament = data.arenas[arena].tournament.size() - 1
 		check(not resumed.start_bout(true, 932 + arena).is_empty(), "Enter champion bout %d" % arena)
+		resumed._clock_origin_ms -= 1000
 		var outcome := resumed.settle(0)
+		var finish := resumed.elapsed_ms()
+		check(finish >= (arena + 1) * 1000 and resumed._clock_running != resumed.state.complete,
+			"Only the final victory stops the career clock")
 		var id := "ending" if arena == data.arenas.size() - 1 else Story.arena_id(arena + 1)
 		check(resumed.pending_journey().id == id, "Champion victory queues the next journey")
 		var gold: int = resumed.state.gold
@@ -342,6 +346,9 @@ func _run() -> void:
 		var reload := Campaign.new(data)
 		check(reload.resume(81) and reload.pending_journey().id == id, "Victory and its journey survive restart")
 		check(reload.advance_journey(id, 0, true), "Skip the saved journey")
+		if id == "ending":
+			check(not reload._clock_running and reload.elapsed_ms() == finish and reload.read_slot(81).elapsed_ms == finish,
+				"Reloading and skipping the ending leave the winning time unchanged")
 		check(reload.state.gold == gold and reload.state.xp == xp, "Skipping changes neither rewards nor experience")
 		resumed = reload
 	check(resumed.state.complete and resumed.arena_index() == 5, "The ending retains the final championship")

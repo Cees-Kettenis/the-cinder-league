@@ -47,6 +47,9 @@ var _clock: Label
 var _players: Label
 var _host_ip: Label
 var _points: Label
+var _preset: OptionButton
+var _preset_builds: Array[Dictionary] = []
+var _preset_pending := false
 var _gear_panel: VBoxContainer
 var _spell_panel: VBoxContainer
 var _portrait: Stage
@@ -85,6 +88,7 @@ func show_state(state: Dictionary) -> void:
 			Match.Phase.SETUP: _setup(state)
 			_:
 				_palette = ShopView.new("amber-ring")
+				theme = null
 				_browser()
 	if state.is_empty():
 		return
@@ -348,11 +352,21 @@ func _refresh_match(state: Dictionary) -> void:
 		_players.text = "%s  ·  %s" % [state.names[opponent], "Ready" if state.ready[opponent] else "Preparing"]
 	_clock.add_theme_color_override("font_color", Color("#ffad98") if seconds > 0 and seconds <= 15 else ShopView.GOLD)
 	_refresh_setup_controls()
+	# A host can preview a preset in the lobby. Submit it only once both players have loaded.
+	if _preset_pending and _can_edit():
+		_preset_pending = false
+		_save_timer.start()
 
 func _setup(state: Dictionary) -> void:
 	_draft = state.build.duplicate(true)
+	# JSON delivers whole numbers as floats. Match the integer stats in local presets.
+	for stat in Match.Data.STATS:
+		_draft.stats[stat] = int(_draft.stats[stat])
+	_preset_pending = false
 	var arena := int(state.arena)
 	_palette = _arena_palette(arena)
+	theme = Theme.new()
+	_palette.style_popups(theme)
 	var heading := _row(_palette.card(self, 0), 12)
 	var title := VBoxContainer.new()
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -389,6 +403,20 @@ func _setup_attributes(grid: Control) -> void:
 	var header := _row(attributes, 8)
 	_heading(header, "Attributes", 23).size_flags_horizontal = SIZE_EXPAND_FILL
 	_points = _palette.label(header, "", 15, ShopView.GOLD)
+	var selector := _row(attributes, 8)
+	_label(selector, "Build preset", 16)
+	_preset = OptionButton.new()
+	_preset.name = "BuildPresets"
+	_preset.accessibility_name = "Build preset"
+	_preset.custom_minimum_size.y = 40
+	_preset.size_flags_horizontal = SIZE_EXPAND_FILL
+	selector.add_child(_preset)
+	_palette.style_button(_preset)
+	_preset_builds.clear()
+	for style in Match.PRESETS:
+		_preset.add_item(Match.PRESETS[style])
+		_preset_builds.append(session.rules.preset(style))
+	_preset.item_selected.connect(_apply_preset)
 	var stats := VBoxContainer.new()
 	stats.size_flags_vertical = SIZE_EXPAND_FILL
 	stats.add_theme_constant_override("separation", 5)
@@ -418,18 +446,6 @@ func _setup_attributes(grid: Control) -> void:
 		row.add_child(input)
 		_spin[stat] = input
 		input.value_changed.connect(_set_stat.bind(stat))
-	var presets := MenuButton.new()
-	presets.name = "BuildPresets"
-	presets.text = "Build presets"
-	presets.custom_minimum_size.y = 40
-	presets.add_to_group("build_controls")
-	attributes.add_child(presets)
-	_palette.style_button(presets)
-	var menu := presets.get_popup()
-	var styles := Match.PRESETS.keys()
-	for index in styles.size():
-		menu.add_item(Match.PRESETS[styles[index]], index)
-	menu.id_pressed.connect(func(index: int) -> void: _apply_preset(styles[index]))
 
 func _setup_portrait(grid: Control, gladiator: String, arena: int) -> void:
 	var column := VBoxContainer.new()
@@ -500,6 +516,7 @@ func _can_edit() -> bool:
 
 func _refresh_setup_controls() -> void:
 	var locked := not _can_edit()
+	_preset.disabled = locked and session.state.phase != Match.Phase.LOBBY
 	var at_spell_capacity: bool = _draft.gear.spells.size() >= session.rules.data.spell_slots(int(_draft.stats.Magic))
 	for input in _spin.values():
 		input.editable = not locked
@@ -513,11 +530,14 @@ func _set_stat(value: float, stat: String) -> void:
 	_draft.stats[stat] = int(value)
 	_refresh_draft()
 
-func _apply_preset(style: String) -> void:
-	if not _can_edit():
+func _apply_preset(index: int) -> void:
+	if _preset.disabled:
 		return
-	_draft = session.rules.preset(style)
+	_preset_pending = session.state.phase == Match.Phase.LOBBY
+	_draft = _preset_builds[index].duplicate(true)
 	for stat in _spin:
+		# The old build's remaining budget can cap an increase before the other stats drop.
+		_spin[stat].max_value = session.rules.budget()
 		_spin[stat].set_value_no_signal(_draft.stats[stat])
 	_refresh_draft()
 
@@ -620,6 +640,9 @@ func _equipment_icon(parent: Control, item_id: String, fallback: String) -> void
 		parent.add_child(Symbol.make(fallback, 27))
 
 func _refresh_portrait() -> void:
+	_preset.select(_preset_builds.find(_draft))
+	if _preset.selected == -1:
+		_preset.text = "Custom"
 	_portrait.left_loadout = _draft.gear.duplicate(true)
 	_portrait.queue_redraw()
 	var fighter := session.rules.data.fighter("", _draft.stats, _draft.gear)
