@@ -33,15 +33,15 @@ You start with 44 base health. Vitality adds 4 max HP per point up to 15% of you
 
 Before you commit, check the attack buttons for damage and hit chance. Hover over an attack to see the rival’s block chance and how much armor and health an ordinary hit would cost them.
 
-![Valeria has three attacks in reach against Veyra Ashglass. Each attack shows its damage and chance to hit.](assets/glass-crucible.webp)
+![Valeria can hit Jory Fen with a quick attack for 18 damage, a normal attack for 26 or a power attack for 39. The harder hits have lower accuracy.](assets/attack-options.webp)
 
-**A shield behind the number means a partial block.** The number shows how much damage got through. In this exchange Veyra blocks part of the hit. Her armor drops from 62 to 35, and she keeps all 113 health.
+**A shield behind the number means a partial block.** The number shows how much damage got through. Here Jory blocks half of Valeria's 26 damage. Jory loses 13 armor, going from 34 to 21, and keeps all 48 health.
 
-![A shield marked GUARD 27 appears over Veyra in the Glass Crucible. Her armor crest reads 35 out of 62.](assets/guard.webp)
+![A shield marked GUARD 13 appears above Jory. The top right crests show 21 armor and 48 health.](assets/guard.webp)
 
-**A red splash means the hit reached health.** Armor takes damage first. In this example, Ari has 2 armor left when Valeria hits for 26. The armor absorbs 2 and Ari loses 24 health.
+**A red splash means the hit reached health.** In another bout, Valeria lands a critical hit for 36. Wren's armor absorbs 28, so Wren loses 8 health.
 
-![A 26-damage hit depletes Ari Ash’s armor and leaves 32 of 56 health in the Amber Ring.](assets/hit-damage.webp)
+![A red splash marked CRITICAL 36 appears above Wren Dale, who has no armor left and 50 of 58 health.](assets/hit-damage.webp)
 
 The number includes the full hit after blocks and Magic Shield. It can exceed the health left on a finishing blow. A gold **Critical** label marks a critical strike.
 
@@ -52,6 +52,11 @@ You start with two slots and gain one for every 10 points in Magic, up to eight 
 A cast takes a turn and costs stamina. Regular bouts and tournaments use the same formulas for spell damage, accuracy, and cost. Each effective Magic point adds 0.33 damage before spell-specific multipliers. Each actual Magic point reduces incoming spell damage by 0.35. Damage spells can miss or be partially blocked. Casting in reach of a rival who can attack reduces your accuracy. A miss spends the cast.
 
 A damaging Taunt starts at 4 damage and adds 1.12 per effective Charisma point before armor or wards. Spells and damaging Taunts can finish a fight whenever the hit reaches the usual knockout or yield threshold.
+
+In the Amber Ring, try **Fireball** while your rival is out of melee range. Cast **Magic Shield** to absorb part of the next hit before it reaches your armor.
+
+<details>
+<summary>Damage and utility spells in every arena (spoilers)</summary>
 
 | Arena | Damage | Utility |
 | --- | --- | --- |
@@ -64,11 +69,18 @@ A damaging Taunt starts at 4 damage and adds 1.12 per effective Charisma point b
 
 Push and Murk Wave shove a standing rival by five spaces or the starting gap, whichever is greater, up to the arena edge. The shove and Murk Wave's guard still apply when the damage misses.
 
+</details>
+
 Each fight allows one potion in a separate pouch. Drinking takes a turn. A **Health Potion** restores 12 HP plus half your Vitality, rounded down. An **Armor Potion** repairs 30% of the armor you started with, rounded up. Both stop at the missing amount. The pouch refills for the next fight.
 
 ## Rewards and progression
 
 A regular bout ends when a fighter yields below 20% health. Defeat costs up to eight gold. At the turn limit, the fighter with the higher percentage of health wins. The defender wins a tie. At your arena’s cap, regular wins give half gold and no experience. Spend all earned points when the level-up screen opens.
+
+The first tournament opens at level 4. At that level, 5 Defence lets you equip a chainmail chest plate and an iron-rimmed shield.
+
+<details>
+<summary>Champions and selected gear unlocks by arena (spoilers)</summary>
 
 | Arena | Champion | Selected unlocks |
 | --- | --- | --- |
@@ -79,4 +91,6 @@ A regular bout ends when a fighter yields below 20% health. Defeat costs up to e
 | Crimson Reliquary | Maera Venn | Red Rupture, Holdfast, chest plate, and shield arrive at level 17. Vowblade and boots follow at 18, then Sealbreaker, helmet, and greaves at 19. |
 | Hollowroot Vault | Sera Fenward | Fenblade, Murk Wave, and boots arrive at level 21. Sporefall, helmet, and shield follow at 22, then Rootmaul, cuirass, and greaves at 23. |
 
-A saved career that completed a previously final arena can continue at the level-up gate for the next arena once that arena is available in the game.
+</details>
+
+If you beat the last available tournament in an older version, continue your save to level up and enter the next arena.

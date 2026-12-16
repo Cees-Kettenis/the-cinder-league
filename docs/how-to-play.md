@@ -1,6 +1,8 @@
 # How to play
 
-[Create a gladiator](#create-a-gladiator) · [Town and shops](#find-your-way-around-town) · [First bout](#fight-your-first-bout) · [Tournaments](#enter-a-tournament) · [LAN duels](#play-a-friend-over-lan) · [Controls](#keep-playing)
+[Create a gladiator](#create-a-gladiator) · [Speed runs](#speed-runs) · [Town and shops](#find-your-way-around-town) · [First bout](#fight-your-first-bout) · [Tournaments](#enter-a-tournament) · [LAN duels](#play-a-friend-over-lan) · [Hall of Fame](#hall-of-fame) · [Controls](#controls)
+
+All screenshots come from the first arena in the development build. If you're playing Beta 2, see [what's coming next](../CHANGELOG.md#unreleased) for the timer, new rankings and menu changes.
 
 ## Create a gladiator
 
@@ -8,39 +10,47 @@ Choose **Play**, select a save slot, and give your gladiator a name. Spend all t
 
 For a mixed start, try 2 each in Strength, Defence, Magic and Stamina, then 1 each in Attack and Vitality. Watch the damage and movement previews change as you move points around. Choose **Enter town** when you’re ready.
 
-![Valeria’s ten starting points split between melee and magic, with 48 health, 34 stamina and two spell slots.](assets/creation.webp)
+![Valeria has 48 health, 34 stamina and two spell slots. Speed run is on beside the unchecked Hardcore option.](assets/creation.webp)
 
 ### Speed runs
 
-Turn on **Speed run** beside **Hardcore** during character creation to show a timer at the top of the screen. The two options work independently. Every career tracks time in the background.
+Turn on **Speed run** beside **Hardcore** during character creation to show a timer at the top of the screen. You can choose either option or both. If you leave the timer hidden, the game still tracks your time.
 
 The clock starts with the opening scene and stops when you defeat the final champion. Reading, pauses, settings and retries count. Character creation, time away from that career and the ending do not. Returning to the title or quitting saves your time. Choose **Continue** to pick up where you left off.
 
-If you resume an older career, the game starts tracking time in the background from that point. Start a new gladiator for a full run.
+Careers started before the timer was added show `--:--:---` in the [Hall of Fame](#hall-of-fame). Start a new gladiator to record a full run.
 
 ## Follow the Cinder League
 
-The opening shows your fighter on the quarry road. Win all six tournaments to become League Champion.
+Win all six tournaments to become League Champion.
 
 After a championship, choose **Continue your journey** to see why you leave and who awaits you. Each passage lasts 20 seconds. Press **Space** to pause or resume, **N** to continue, or choose **Skip story** to go straight to arrival. You keep your rewards and level-up points. If you quit, your save resumes at the start of the current passage.
-
-![A gladiator approaches the Dawn Gate above the clouds on the way to Suncrest.](assets/journey-suncrest.webp)
 
 ## Find your way around town
 
 Town cycles through morning, afternoon, evening and night as you complete bouts. The lighting has no effect on shop prices or combat. Click a building to visit it. The signs show the shortcut for each destination. Open **Character** to review your attributes, combat stats, and equipped gear.
 
-![The Amber Ring town square with key shortcuts for the Weaponsmith, Armory, Magic shop, and Arena.](assets/town-square.webp)
+![The timer sits above the Amber Ring town square. Press W for the Weaponsmith, A for the Armory, M for the Magic shop or B for the Arena.](assets/town-square.webp)
 
 ### Compare gear
 
 The **Weaponsmith** compares the highlighted weapon’s damage, reach, and stamina cost with what you carry. Choose **Preview swing** to see your gladiator try it without buying or equipping it. Here the short sword adds three damage per normal attack for the same stamina cost and reach as the dagger.
 
+<details>
+<summary>See the Weaponsmith comparison (shows locked weapons)</summary>
+
 ![The Weaponsmith compares a 15-gold short sword with the equipped dagger. Normal damage rises from 14.5 to 17.5.](assets/weaponsmith.webp)
+
+</details>
 
 In the **Armory**, pick a slot and select a piece to see it on your gladiator. Compare **Piece armor** with **Total armor** to see how much protection the whole set gives you. Check the level and Defence requirements before choosing **Buy & equip**.
 
-![The Chest tab in the Suncrest Armory shows a fitted Suncrest chest plate with 21 armor and a total of 86 across five slots.](assets/armory.webp)
+<details>
+<summary>See the Armory fitting (shows locked armor)</summary>
+
+![The chainmail chest plate adds three armor over the reinforced chest plate, bringing Valeria's total to 34.](assets/armory.webp)
+
+</details>
 
 ### Prepare spells and a potion
 
@@ -48,7 +58,12 @@ At the **Magic shop**, browse the **Damage**, **Utility**, and **Potions** tabs.
 
 Buying a spell into an empty slot prepares it immediately. To replace a spell, select the new spell, select an occupied slot, and click **Choose slot**. The picker shows the cost and the spell you’ll lose before you confirm **Replace**. Clearing or replacing a spell means buying it again if you want it back. Equip a Health or Armor Potion in the separate pouch.
 
-![The Magic shop shows Fireball ready to replace Push in slot 2 for 21 gold. Blue Hellfire and Magic Shield stay prepared.](assets/magic-shop.webp)
+<details>
+<summary>See the Magic shop loadout (shows locked spells)</summary>
+
+![Valeria previews Fireball for 21 gold in the empty second slot. Magic Shield occupies the first slot and a Health Potion sits in the pouch.](assets/magic-shop.webp)
+
+</details>
 
 ## Fight your first bout
 
@@ -69,13 +84,16 @@ See the [combat reference](combat-reference.md) for exact ranges, stamina costs,
 
 Each arena has a level cap. At that cap, win regular bouts for gold to finish your loadout, then select **Tournament**. You can leave the first face-off to prepare. Choosing **Fight to the death** commits your gladiator.
 
+![The first of two Amber Ring rounds compares Valeria's stats and supplies with her rival's before she commits to the fight.](assets/tournament-faceoff.webp)
+
 Choose **Next Match** between rounds. Spells and your potion refill at the start of each match. Rivals can fight down to zero health, and knockback can send either fighter into the pit. The final face-off introduces the arena champion, their story, and their combat loadout. Beat the champion to unlock the next arena and gain the experience needed to enter it.
 
 If your gladiator falls, choose **Revive & retry** to fight the same rival in the same round with your starting loadout. You can also revive later from the save slot. Each revival adds one to your Hall of Fame total. For a further challenge, aim to become champion with zero revivals.
 
 Choose **Hardcore** when creating a gladiator to make every fight lethal, including regular bouts. A single loss permanently ends that career. The Hall of Fame marks Hardcore gladiators with a red skull and ranks Hardcore champions above standard champions.
 
-![The Amber Ring tournament final introduces Idra Vale, the Quarry Queen, and compares both fighters’ stats and supplies.](assets/tournament-faceoff.webp)
+<details>
+<summary>All six arenas, level ranges and tournament rounds (spoilers)</summary>
 
 | Arena | Levels | Tournament rounds |
 | --- | --- | --- |
@@ -86,13 +104,7 @@ Choose **Hardcore** when creating a gladiator to make every fight lethal, includ
 | Crimson Reliquary | 17–20 | 5 |
 | Hollowroot Vault | 21–24 | 5 |
 
-In the Crimson Reliquary you can learn **Red Rupture**. It hits hard at close range, so keep an eye on your stamina before you move in.
-
-![Valeria casts Red Rupture against Maera Venn in front of the chained gate of the Crimson Reliquary.](assets/crimson-reliquary.webp)
-
-Beat Sera Fenward in the Hollowroot final to become League Champion and complete the campaign. If you won at the Suncrest Bastion in Alpha 0.2, continue your save to advance to the Crimson Reliquary.
-
-![Valeria faces Sera Fenward in the flooded Hollowroot Vault. The tournament final panel shows Sera’s story and compares the fighters’ health, armor, stamina, spells, and potions.](assets/hollowroot-vault.webp)
+</details>
 
 ## Play a friend over LAN
 
@@ -102,6 +114,8 @@ Both players need the same game version. A duel uses separate gladiators and lea
 2. **Join a friend.** On the second computer, open **Multiplayer**, enter a name and select **Join** beside the lobby.
 3. **Build your fighter.** The host can choose a **Build preset** while waiting. Once both players join, you have two minutes to switch presets, adjust attributes and choose gear. Both players get the same point budget. Select **Ready** to lock in.
 4. **Fight.** The coin toss winner picks who goes first. After the duel, both players can choose **Rematch** to change their builds and fight again.
+
+![The Build preset menu is open with Mage selected. Both players have two minutes to prepare for a level 4 duel in the Amber Ring.](assets/lan-presets.webp)
 
 ### If the lobby is missing
 
@@ -124,19 +138,21 @@ In **Settings**, **UI scale** defaults to **Automatic** and adapts to your windo
 
 Each of the three slots saves separately and records resolved turns, so **Continue** returns you to an unfinished bout or the next tournament round. **Replace save** starts a new gladiator and archives the prior career after you finish creating the replacement.
 
+![The Replace save confirmation identifies Valeria in slot 1 and explains that her record stays in the Hall of Fame.](assets/replace-save.webp)
+
 ### Hall of Fame
 
 Open **Hall of Fame** on the title screen. The top three gladiators stand on the podium in their saved gear.
 
 **Careers** ranks Hardcore champions first. When mode, tournament wins, level and revivals are tied, a recorded time beats a missing time. If both champions have times, the faster finish wins the tie.
 
-**Fastest times** ranks standard and Hardcore champions together by finish time to the millisecond. You can earn a spot even if you kept the timer hidden. Careers started before timing was introduced show `--:--:---`.
+**Fastest times** ranks standard and Hardcore champions together by finish time to the millisecond. You can earn a spot even if you kept the timer hidden.
 
-![The three fastest champions stand on the podium with gold in the center, silver on the right and bronze on the left.](assets/hall-of-fame.webp)
+![The Careers podium shows Kara in first place at the center, Valeria in second on the right and Ari in third on the left. Each record has an Inspect button.](assets/hall-of-fame.webp)
 
 Choose **Inspect** to open a gladiator's character sheet, even after replacing their save. The header shows their rank on the selected board, mode, revivals and time. Hover over the armor below the portrait to see each piece's name and protection. Press **Esc** or **Back to rankings** to return to the same list.
 
-![Valeria's Hall of Fame record shows her finish time, attributes, armor and prepared spells.](assets/gladiator-record.webp)
+![Valeria's active career shows time played, level 4 and zero revivals above her attributes, armor and prepared spells.](assets/gladiator-record.webp)
 
 ### Controls
 

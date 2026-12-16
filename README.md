@@ -7,18 +7,20 @@
 
 [**Download Beta 2**](https://github.com/Cees-Kettenis/the-cinder-league/releases/tag/v2.0-beta) · [Install guide](docs/install.md) · [How to play](docs/how-to-play.md) · [Combat reference](docs/combat-reference.md) · [Changelog](CHANGELOG.md)
 
-![Valeria faces Garran Stoneward at the Suncrest Bastion. His blue Magic Shield is active and Valeria can lunge from two spaces away.](docs/assets/suncrest-bastion.webp)
+![Valeria casts Fireball across the Amber Ring while her rival is still out of melee range.](docs/assets/fireball.webp)
 
 ## Your first career
 
 1. **Build a gladiator.** Spend ten starting points. A few points in Strength, Magic or Charisma now give your first attacks, spells or taunts a bigger boost.
 2. **Scout a rival.** Visit the Arena from town. Check your opponent’s gear and reach before you commit.
 3. **Pick your moment.** Close the gap, cast from a distance or save stamina for a counterattack. Watch for the shield behind a damage number when a fighter blocks.
-4. **Enter the tournament.** Win regular bouts to afford upgrades. Beat each champion to advance from the Amber Ring to the Hollowroot Vault.
+4. **Enter the tournament.** Win regular bouts to afford upgrades. At level 4, take on the Amber Ring’s two tournament rounds to unlock the next arena.
 
 ![The Amber Ring town square with the Weaponsmith, Armory, Magic shop and Arena marked above their doors.](docs/assets/town-square.webp)
 
 The [illustrated guide](docs/how-to-play.md) walks you through buying gear, preparing spells and fighting your first bout. For a one-on-one match, see [Play a friend over LAN](docs/how-to-play.md#play-a-friend-over-lan).
+
+The screenshots show the development build. The [speed run timer](docs/how-to-play.md#speed-runs) and [Hall of Fame podium](docs/how-to-play.md#hall-of-fame) are [coming after Beta 2](CHANGELOG.md#unreleased).
 
 ## Install and contribute
 

@@ -5,7 +5,9 @@
 | Download or run the game | [Install and run](install.md) |
 | See what changed in each release | [Changelog](../CHANGELOG.md) |
 | Create a gladiator and fight my first bout | [How to play](how-to-play.md) |
+| Time a run or inspect a past gladiator | [Speed runs](how-to-play.md#speed-runs) · [Hall of Fame](how-to-play.md#hall-of-fame) |
 | Play a friend over the local network | [LAN duels](how-to-play.md#play-a-friend-over-lan) |
+| Find a missing lobby or check firewall ports | [LAN troubleshooting](how-to-play.md#if-the-lobby-is-missing) |
 | Look up combat rules, stats, and gear unlocks | [Combat reference](combat-reference.md) |
 | Set up a checkout and submit a change | [Contributing](../CONTRIBUTING.md) |
 | Find the code that owns a feature | [Architecture](contributing/architecture.md) |
