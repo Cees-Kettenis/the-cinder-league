@@ -1,0 +1,43 @@
+{
+  "id": "hollowroot-vault",
+  "title": "The names below",
+  "route": "The forest road",
+  "sections": [
+    {
+      "title": "The key you leave behind",
+      "text": "You take the winner's purse and leave the key on the envoy's table. The stores stay open. In Maera's ledger you find a letter from Sera Fenward. \"I found the missing fighters. Bring witnesses.\"",
+      "duration": 20,
+      "backdrop": "res://content/arenas/crimson-reliquary/backdrop",
+      "travel": false,
+      "music": "res://content/journeys/hollowroot-vault/part-1.ogg",
+      "victory": true
+    },
+    {
+      "title": "Beneath the ancient roots",
+      "text": "One victory stands between you and the League title. This time you invite the crowd along. By the time the river enters Hollowroot, the line of lanterns behind you runs all the way back to the bend.",
+      "duration": 20,
+      "backdrop": "res://content/journeys/hollowroot-vault/travel",
+      "travel": true,
+      "music": "res://content/journeys/hollowroot-vault/part-2.ogg",
+      "path": [
+        [
+          0.23,
+          0.63
+        ],
+        [
+          0.64,
+          0.56
+        ]
+      ]
+    },
+    {
+      "title": "Sera Fenward, Keeper of the Drowned Oath",
+      "text": "The League sent Sera to seal the flooded vault. Beneath the silt she found names struck from its rolls. She copied them onto her armor. Now the judges must face a packed hall when she steps out for the final.",
+      "duration": 20,
+      "backdrop": "res://content/arenas/hollowroot-vault/town/backdrop",
+      "travel": false,
+      "music": "res://content/journeys/hollowroot-vault/part-3.ogg",
+      "champion": true
+    }
+  ]
+}

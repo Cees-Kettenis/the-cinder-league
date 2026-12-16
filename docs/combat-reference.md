@@ -74,7 +74,7 @@ A regular bout ends when a fighter yields below 20% health. Defeat costs up to e
 | --- | --- | --- |
 | Amber Ring | Idra Vale | Dagger at creation. A short sword costs 15 gold and deals 10 base damage, up from the dagger’s seven. Fireball and Magic Shield are available from level 1. The first chainmail gear unlocks at level 4. The chainmail chest and iron-rimmed shield require 5 Defence. |
 | Iron Court | Oren Voss | Blue Hellfire, Push, and the remaining chainmail pieces arrive at level 5, followed by Court armor and weapons. |
-| Glass Crucible | Veyra Ashglass | Falling Ember, Pull, Glass sabre, and initial Glassguard gear arrive at level 9. Heavier Glassguard pieces and Bellringer follow. |
+| Glass Crucible | Veyra Ashglass | Falling Ember, Pull, Glass sabre, and initial Glassguard gear arrive at level 9. Heavier Glassguard pieces and Kilnfall follow. |
 | Suncrest Bastion | Garran Stoneward | Pocket Anvil, Rampart blade, shield, and boots arrive at level 13. Chest plate and helmet follow at 14, then Gatebreaker, leg armor, and Ember Etching at 15. |
 | Crimson Reliquary | Maera Venn | Red Rupture, Holdfast, chest plate, and shield arrive at level 17. Vowblade and boots follow at 18, then Sealbreaker, helmet, and greaves at 19. |
 | Hollowroot Vault | Sera Fenward | Fenblade, Murk Wave, and boots arrive at level 21. Sporefall, helmet, and shield follow at 22, then Rootmaul, cuirass, and greaves at 23. |

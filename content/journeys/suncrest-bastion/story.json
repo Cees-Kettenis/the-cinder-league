@@ -1,0 +1,43 @@
+{
+  "id": "suncrest-bastion",
+  "title": "Above the clouds",
+  "route": "The ascent to Suncrest",
+  "sections": [
+    {
+      "title": "An invitation bearing the sun",
+      "text": "Veyra's lamps burn steady as the judges award you the purse. The glass merchant settles his wager and hands you a gold-edged invitation. Garran Stoneward has reserved a place for the Crucible's new champion at Suncrest.",
+      "duration": 20,
+      "backdrop": "res://content/arenas/glass-crucible/backdrop",
+      "travel": false,
+      "music": "res://content/journeys/suncrest-bastion/part-1.ogg",
+      "victory": true
+    },
+    {
+      "title": "The gates of heaven",
+      "text": "The road climbs through the clouds. For a mile you see only your own hands. Then the mist parts and a city of white towers hangs above the world. The valleys call it heaven. At the gate, strangers call your name.",
+      "duration": 20,
+      "backdrop": "res://content/journeys/suncrest-bastion/travel",
+      "travel": true,
+      "music": "res://content/journeys/suncrest-bastion/part-2.ogg",
+      "path": [
+        [
+          0.24,
+          0.8
+        ],
+        [
+          0.7,
+          0.72
+        ]
+      ]
+    },
+    {
+      "title": "Garran Stoneward, Keeper of the Dawn Gate",
+      "text": "Garran melted his first purse into hinge pins for the Dawn Gate. Now a single keeper can swing it open to admit travellers in a storm. Look for the last uncast coin over his heart when you meet in the final.",
+      "duration": 20,
+      "backdrop": "res://content/arenas/suncrest-bastion/town/backdrop",
+      "travel": false,
+      "music": "res://content/journeys/suncrest-bastion/part-3.ogg",
+      "champion": true
+    }
+  ]
+}

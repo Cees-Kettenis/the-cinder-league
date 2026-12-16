@@ -1,0 +1,42 @@
+{
+  "id": "amber-ring",
+  "title": "A name worth remembering",
+  "route": "The quarry road",
+  "sections": [
+    {
+      "title": "Nobody knows your name",
+      "text": "At the quarry toll, the clerk asks your name twice. He still gets it wrong. One day, you swear, every town on this road will know it. Win all six tournaments and the Cinder League must name you Champion.",
+      "duration": 20,
+      "backdrop": "res://content/journeys/amber-ring/travel",
+      "travel": true,
+      "music": "res://content/journeys/amber-ring/part-1.ogg",
+      "path": [
+        [
+          0.69,
+          0.676
+        ],
+        [
+          0.2,
+          0.568
+        ]
+      ]
+    },
+    {
+      "title": "The sandstone proving ground",
+      "text": "The masons built the Amber Ring out of stone they hauled up this very road. When their champion enters, they beat their hammers against the walls. You feel the blows through the soles of your boots.",
+      "duration": 20,
+      "backdrop": "res://game/screens/town/backdrop",
+      "travel": false,
+      "music": "res://content/journeys/amber-ring/part-2.ogg"
+    },
+    {
+      "title": "Idra Vale, the Quarry Queen",
+      "text": "Idra Vale hauled stone for three winters to buy her first shield. When the old champion retired, the masons kept hammering until the judges called her name. Win bouts here, enter the tournament and make it to her final.",
+      "duration": 20,
+      "backdrop": "res://content/arenas/amber-ring/backdrop",
+      "travel": false,
+      "music": "res://content/journeys/amber-ring/part-3.ogg",
+      "champion": true
+    }
+  ]
+}

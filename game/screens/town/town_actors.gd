@@ -4,6 +4,7 @@ extends RefCounted
 
 const Rig = preload("res://game/combat/fighter_rig.gd")
 const Town = preload("res://game/screens/town/town_ambience.gd")
+const HAMMER = preload("res://game/screens/town/forge-hammer.webp")
 const ANVIL := [
 	Vector2(234, 667), Vector2(294, 659), Vector2(383, 666), Vector2(356, 683),
 	Vector2(330, 690), Vector2(333, 713), Vector2(374, 737), Vector2(374, 803),
@@ -56,16 +57,36 @@ static func _smith(stage: Control, origin: Vector2, scale: float, time: float) -
 	stage._draw_fighter_shadow(feet, 177 * scale)
 	var hand: Vector2 = stage._avatar(feet, 177 * scale, {}, true, 2, 1, pose, {}, 0,
 		false, Rig.SkinPart.WHOLE, Color("#efc399")).hand
-	var target := origin + Vector2(307, 655) * scale
-	var axis := Vector2.LEFT.rotated(lerp_angle((hand - target).angle(), 1.31, lift))
-	var head := hand + axis * lerpf(hand.distance_to(target), 34 * scale, lift)
-	stage.draw_line(hand, head, Color("#4b2b1a"), 5 * scale, true)
-	stage.draw_line(hand, head, Color("#b88349"), 2 * scale, true)
-	var end := axis.orthogonal() * 7 * scale
-	stage.draw_line(head - end, head + end, Color("#271f24"), 13 * scale, true)
-	stage.draw_line(head - end, head + end, Color("#897779"), 9 * scale, true)
+	# The flat face touches the work just above the lip of the anvil.
+	var target := origin + Vector2(307, 658) * scale
+	var heat := .46 + .54 * exp(-since * 3.0)
+	stage.draw_line(target - Vector2(18, 0) * scale, target + Vector2(12, 0) * scale,
+		Color("#89301e"), 4 * scale, true)
+	stage.draw_line(target - Vector2(14, 1) * scale, target + Vector2(11, 1) * scale,
+		Color("#ff7423").lerp(Color("#ffeda5"), heat), 2.4 * scale, true)
+	var head := target - Vector2(0, 7) * scale
+	var axis := Vector2.LEFT.rotated(lerp_angle((hand - head).angle(), 1.31, lift))
+	head = hand + axis * lerpf(hand.distance_to(head), 30 * scale, lift)
+	draw_hammer(stage, hand, head, false)
 	if since < .38:
 		for i in 12:
-			var travel := Vector2((i - 5.5) * 28, -98 - i * 8 + 485 * since)
-			var spark := target + travel * since * scale
-			stage.draw_line(spark, spark + travel * .026 * scale, Color("#ffd666", 1 - since / .38), 1.8 * scale, true)
+			var velocity := Vector2((i - 5.5) * 27, -76 - (i * 53 % 147))
+			var spark := target + (velocity + Vector2.DOWN * 485 * since) * since * scale
+			if spark.y < target.y:
+				var tail := (velocity + Vector2.DOWN * 970 * since) * .018 * scale
+				stage.draw_line(spark, spark + tail, Color("#ffce63", 1 - since / .38), 1.3 * scale, true)
+
+# Both smiths use the same painted tool. Split the handle under the fingers so
+# the grip stays behind the moving hand, including when the sprite is mirrored.
+static func draw_hammer(canvas: CanvasItem, hand: Vector2, head: Vector2, facing_right: bool) -> void:
+	var along := (hand - head) / 266
+	var down := along.orthogonal() * (-1 if facing_right else 1)
+	for section in [Rect2(5, 54, 270, 148), Rect2(347, 106, 35, 56)]:
+		var points := PackedVector2Array()
+		var uv := PackedVector2Array()
+		for corner: Vector2 in [section.position, Vector2(section.end.x, section.position.y),
+				section.end, Vector2(section.position.x, section.end.y)]:
+			var offset := corner - Vector2(43, 134)
+			points.append(head + along * offset.x + down * offset.y)
+			uv.append(corner / HAMMER.get_size())
+		canvas.draw_polygon(points, PackedColorArray([Color.WHITE]), uv, HAMMER)

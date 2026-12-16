@@ -200,9 +200,7 @@ func _weather(canvas: CanvasItem, time: float) -> void:
 					var flap := 1.4 * sin(time * 7 + i)
 					canvas.draw_polyline(PackedVector2Array([bird + Vector2(-3, flap), bird, bird + Vector2(3, flap)]), Color("#503948", .75), .7, true)
 		"iron-court":
-			for at in [Vector2(379, 155), Vector2(652, 155)]:
-				_effects.motes(canvas, Rect2(at - Vector2(15, 45), Vector2(36, 58)), time * 3.5,
-					Color("#ffb549", .94), 9, Vector2(.36,-1), .57)
+			_court_rain(canvas, time)
 		"glass-crucible":
 			for i in 3:
 				var tint: Color = [Color("#66cfee"), Color("#cf9bfb"), Color("#ffd27a")][i]
@@ -231,6 +229,25 @@ func _weather(canvas: CanvasItem, time: float) -> void:
 				canvas.draw_circle(at, 1.3, Color("#ebff99", pulse), true, -1, true)
 				_effects.light(canvas, Vector2(at.x, 373 + 6 * sin(i + time)), Vector2(17, 4), Color("#a1fff3", pulse * .48))
 			_effects.motes(canvas, Rect2(0, 158, 1000, 243), time, Color("#cce7ae", .73), 40, Vector2(.12,.56), .8)
+
+func _court_rain(canvas: CanvasItem, time: float) -> void:
+	# Follow the same wind as the square. Stop each streak where it meets the floor.
+	for i in 145:
+		var depth := fposmod(i * .618, 1.0)
+		var floor_y := lerpf(464, _design_size.y, depth)
+		var y := fposmod(time * (427 + depth * 206) + i * 157.2, floor_y)
+		var x := fposmod(i * 381.7 - y * .14 - time * 9, _design_size.x)
+		var tail := Vector2(.14, -1) * (9 + depth * 10)
+		canvas.draw_line(Vector2(x, y) + tail, Vector2(x, y), Color(.7, .81, 1, .09 + .09 * depth), 1, true)
+	for i in 23:
+		var cycle := time * 1.6 + i * .381
+		var phase := fposmod(cycle, 1)
+		var x := fposmod(i * 337.1 + floorf(cycle) * 787.5, _design_size.x)
+		var spot := Vector2(x, 466 + fposmod(i * 81.3, 248))
+		var ring := PackedVector2Array()
+		for step in 15:
+			ring.append(spot + Vector2.from_angle(TAU * step / 14) * Vector2(1, .22) * (2 + phase * 13))
+		canvas.draw_polyline(ring, Color(.77, .84, 1, .24 * (1 - phase)), 1, true)
 
 func flash(canvas: CanvasItem, center: Vector2, height: float, tint: Color, alpha: float) -> void:
 	if alpha > .001:

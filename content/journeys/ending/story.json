@@ -1,0 +1,32 @@
+{
+  "id": "ending",
+  "title": "A name among the remembered",
+  "route": "League Champion",
+  "sections": [
+    {
+      "title": "Six tournaments. Six victories.",
+      "text": "The judge dips his pen. \"{name}, Champion of the Cinder League.\" You ask him to keep writing. In the hush, you read the first name engraved on Sera's armor. Someone in the stands reads the next.",
+      "duration": 20,
+      "backdrop": "res://content/arenas/hollowroot-vault/backdrop",
+      "travel": false,
+      "music": "res://content/journeys/ending/part-1.ogg",
+      "victory": true
+    },
+    {
+      "title": "The roll goes home",
+      "text": "Your prize pays the scribes to copy the whole roll. A boat leaves for Crimson Vale at first light. By winter, copies hang at the Dawn Gate, beneath the violet lamps and in every watchtower along the Iron Court.",
+      "duration": 20,
+      "backdrop": "res://content/journeys/hollowroot-vault/travel",
+      "travel": false,
+      "music": "res://content/journeys/ending/part-2.ogg"
+    },
+    {
+      "title": "A name worth remembering",
+      "text": "At the quarry toll, the clerk sounds out each name for the masons. This time he gets yours right. From the Amber Ring comes a single hammer blow. Another follows. One for every fighter on the roll.",
+      "duration": 20,
+      "backdrop": "res://game/screens/town/backdrop",
+      "travel": false,
+      "music": "res://content/journeys/ending/part-3.ogg"
+    }
+  ]
+}

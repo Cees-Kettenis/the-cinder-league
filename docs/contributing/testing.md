@@ -16,7 +16,10 @@ The playtest suite exercises campaign saves, combat, and UI. It writes test care
 ```bash
 test_data=$(mktemp -d)
 XDG_DATA_HOME="$test_data" godot --headless --path . --script tests/playtest.gd
+XDG_DATA_HOME="$test_data" godot --headless --path . --script tests/campaign_journeys.gd
 ```
+
+The journey checks cover passage timing, save recovery, every championship and each town. For a visual check, omit `--headless` from the journey command and append `-- --capture`. The test writes town and travel screenshots to `/tmp/cinder-campaign-captures/`.
 
 For the same isolated checks on GitHub, use the [Desktop release workflow](desktop-builds.md#build-on-github). For manual play on any platform, use a throwaway save slot.
 

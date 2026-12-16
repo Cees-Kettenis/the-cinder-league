@@ -6,7 +6,7 @@ const ASSETS := "res://content/arenas/iron-court/champion/"
 const DESIGN := {
 	"name": "Oren Voss",
 	"epithet": "The Iron Measure",
-	"lore": "Oren set the pace of the city's night watch by the bells along the court wall. When the watch disbanded, he brought its tally marks into the arena.",
+	"lore": "Oren led the city's night watch. Each time a patrol returned, he marked the post beneath the watchfire. When the watch disbanded, he brought its tally marks into the arena.",
 	"armor_name": "Night Watch mail",
 	"weapon_name": "Tallymark",
 	"scouting": "His blade reaches two spaces. Account for his lunge when retreating.",

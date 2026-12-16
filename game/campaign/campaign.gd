@@ -2,9 +2,11 @@ extends RefCounted
 ## Owns career progression, shop purchases, and the saved state needed to resume a bout.
 
 const Duel = preload("res://game/combat/duel.gd")
+const Story = preload("res://game/campaign/story.gd")
 const SAVE_VERSION := 2
 const HARDCORE_SAVE_VERSION := 3
 const SLOT_COUNT := 3
+const LEGACY_HAMMER_ID := "bellringer"
 const FALLEN_DIR := "user://fallen"
 const RETIRED_DIR := "user://retired"
 var data: RefCounted
@@ -46,7 +48,7 @@ func resume(number: int) -> bool:
 	slot = number
 	state = loaded
 	# Older saves can lack frozen combat rules or a separate tournament offer. Upgrade them on load.
-	var migrated := false
+	var migrated := _migrate_kilnfall()
 	if not state.has("active_bout"):
 		state.active_bout = {"actions": []} if not state.snapshot.is_empty() and state.outcome.is_empty() else {}
 		migrated = true
@@ -83,6 +85,34 @@ func resume(number: int) -> bool:
 		save()
 	return true
 
+# Migrate references without replacing the stats frozen when a bout began.
+func _migrate_kilnfall() -> bool:
+	var changed := false
+	var owned: Array = state.get("owned", [])
+	var index := owned.find(LEGACY_HAMMER_ID)
+	if index >= 0:
+		owned[index] = "kilnfall"
+		changed = true
+	var fighters: Array = state.snapshot.get("fighters", []).duplicate()
+	for key in ["scouted_bout", "scouted_tournament"]:
+		fighters.append(state.get(key, {}).get("rival", {}))
+	fighters.append(state)
+	var equipment: Dictionary = state.snapshot.get("equipment", {})
+	if equipment.has(LEGACY_HAMMER_ID):
+		equipment.kilnfall = equipment[LEGACY_HAMMER_ID]
+		equipment.erase(LEGACY_HAMMER_ID)
+		fighters.append({"weapon": equipment.kilnfall})
+		changed = true
+	for fighter in fighters:
+		if fighter.get("loadout", {}).get("weapon") == LEGACY_HAMMER_ID:
+			fighter.loadout.weapon = "kilnfall"
+			changed = true
+		if fighter.get("weapon", {}).get("id") == LEGACY_HAMMER_ID:
+			fighter.weapon.id = "kilnfall"
+			fighter.weapon.name = "Kilnfall"
+			changed = true
+	return changed
+
 func _continue_completed_campaign() -> bool:
 	if not state.complete or is_fallen() or has_active_bout() or arena_index() + 1 >= data.arenas.size():
 		return false
@@ -94,6 +124,7 @@ func _continue_completed_campaign() -> bool:
 	state.tournament = 0
 	state.scouted_bout = {}
 	state.scouted_tournament = {}
+	_queue_journey(Story.arena_id(arena_index()))
 	consider_level_up()
 	return true
 
@@ -123,6 +154,7 @@ func create(number: int, name: String, skin: int, hair: int, stats: Dictionary, 
 		"owned": [data.rules.starter_weapon],
 		"loadout": {"weapon": data.rules.starter_weapon, "armor": data.rules.opening_armour.duplicate(), "spells": [], "draught": ""},
 	}
+	_queue_journey(Story.arena_id(0))
 	for item in state.loadout.armor.values():
 		state.owned.append(item)
 	save()
@@ -221,6 +253,36 @@ func arena_index() -> int:
 
 func arena() -> Dictionary:
 	return data.arenas[arena_index()]
+
+## A journey is saved with the victory. It never grants rewards or changes combat rules.
+## Missing fields on older careers mean there is no historical scene to replay.
+func pending_journey() -> Dictionary:
+	if state.is_empty() or is_fallen() or has_active_bout():
+		return {}
+	var journey: Dictionary = state.get("journey", {})
+	if journey.is_empty() or Story.chapter(str(journey.get("id", ""))).is_empty():
+		return {}
+	return journey
+
+func _queue_journey(id: String) -> void:
+	if not Story.chapter(id).is_empty():
+		state.journey = {"id": id, "section": 0}
+
+func advance_journey(id: String, section: int, skip: bool = false) -> bool:
+	var pending := pending_journey()
+	if pending.is_empty() or pending.id != id or int(pending.section) != section:
+		return false
+	var previous := state
+	state = state.duplicate()
+	if skip or section + 1 >= Story.chapter(id).sections.size():
+		state.journey = {}
+	else:
+		state.journey = {"id": id, "section": section + 1}
+	save()
+	if not save_error.is_empty():
+		state = previous
+		return false
+	return true
 
 func is_fallen() -> bool:
 	return state.get("fallen", false)
@@ -589,6 +651,8 @@ func settle(winner: int) -> Dictionary:
 		"unlocked": int(state.arena) > previous_arena, "complete": state.complete,
 		"fallen": is_fallen(), "practice_defeat": practice_defeat}
 	state.active_bout = {}
+	if winning and snapshot.tournament and (int(state.arena) > previous_arena or state.complete):
+		_queue_journey("ending" if state.complete else Story.arena_id(arena_index()))
 	if _continue_completed_campaign():
 		state.outcome.unlocked = true
 		state.outcome.complete = false

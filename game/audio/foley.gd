@@ -43,7 +43,6 @@ const CLIPS := {
 	"ember-etching": preload("res://content/spells/ember-etching/cast.wav"),
 	"buy": preload("res://game/audio/sfx/ui/buy.wav"),
 	"equip": preload("res://game/audio/sfx/ui/equip.wav"),
-	"shop_bell": preload("res://game/audio/sfx/ui/shop-bell.wav"),
 	"armory_window": preload("res://game/audio/sfx/town/armory-window.wav"),
 	"armor_landing": preload("res://game/audio/sfx/town/armor-landing.wav"),
 	"victory": preload("res://game/audio/sfx/ui/victory.wav"),
@@ -86,6 +85,26 @@ const SPELLS: Array[String] = ["fireball", "lightning", "meteor", "hellfire", "p
 const CROWD_LOOP = preload("res://game/audio/ambience/arena-crowd.ogg")
 const SMITH = preload("res://game/audio/sfx/town/smith.wav")
 const FORGE_LOOP = preload("res://game/audio/ambience/forge.ogg")
+const THUNDER = preload("res://game/audio/sfx/town/thunder.ogg")
+const TOWN_EVENTS := {
+	"drowned-oath": preload("res://game/audio/sfx/town/drowned-oath.ogg"),
+	"great-bloom": preload("res://game/audio/sfx/town/great-bloom.ogg"),
+	"missing-name": preload("res://game/audio/sfx/town/missing-name.ogg"),
+	"river-surge": preload("res://game/audio/sfx/town/river-surge.ogg"),
+	"white-stag": preload("res://game/audio/sfx/town/white-stag.ogg"),
+	"winter-stores": preload("res://game/audio/sfx/town/winter-stores.ogg"),
+	"hoist": preload("res://game/audio/sfx/town/hoist.ogg"),
+	"furnace-run": preload("res://game/audio/sfx/town/furnace-run.ogg"),
+	"cinderbird": preload("res://game/audio/sfx/town/cinderbird.ogg"),
+	"sunrise": preload("res://game/audio/sfx/town/sunrise.ogg"),
+	"griffins": preload("res://game/audio/sfx/town/griffins.ogg"),
+	"cloud-sea": preload("res://game/audio/sfx/town/cloud-sea.ogg"),
+	"offering": preload("res://game/audio/sfx/town/offering.ogg"),
+	"eruption": preload("res://game/audio/sfx/town/eruption.ogg"),
+	"inspection": preload("res://game/audio/sfx/town/ward.ogg"),
+	"glasswing": preload("res://game/audio/sfx/town/glasswing.ogg"),
+}
+const RAIN_LOOP = preload("res://game/audio/ambience/iron-rain.ogg")
 const TOWN_LOOP = preload("res://game/audio/ambience/town-avenue.ogg")
 var enabled := true
 var _effects: AudioStreamPlayer
@@ -93,6 +112,9 @@ var _contact: AudioStreamPlayer
 var _surface: AudioStreamPlayer
 var _crowd: AudioStreamPlayer
 var _town: AudioStreamPlayer
+var _rain: AudioStreamPlayer
+var _rain_requested := false
+var _town_event: AudioStreamPlayer
 var _forge: AudioStreamPlayer
 var _smith: AudioStreamPlayer
 var _ambience_requested: AudioStreamPlayer
@@ -109,6 +131,9 @@ func _ready() -> void:
 	_crowd.stream = CROWD_LOOP
 	_town = _player(-80.0)
 	_town.stream = TOWN_LOOP
+	_rain = _player(-80.0)
+	_rain.stream = RAIN_LOOP
+	_town_event = _player(-8.0)
 	_forge = _player(-80.0)
 	_forge.stream = FORGE_LOOP
 	_smith = _player(-18.0)
@@ -124,12 +149,14 @@ func stop() -> void:
 	_contact.stop()
 	_surface.stop()
 	_smith.stop()
+	_town_event.stop()
 	if _cheer != null:
 		_cheer.kill()
 	if _ambience_fade != null:
 		_ambience_fade.kill()
 	_ambience_requested = null
-	for player: AudioStreamPlayer in [_crowd, _town, _forge]:
+	_rain_requested = false
+	for player: AudioStreamPlayer in [_crowd, _town, _forge, _rain]:
 		player.stop()
 		player.volume_linear = 0.0
 
@@ -151,7 +178,7 @@ func _crowd_reaction(event: Dictionary) -> void:
 	_cheer.tween_interval(.52 if win else .18)
 	_cheer.tween_property(_crowd, "volume_db", -16.0, .8)
 
-func set_ambience(in_bout: bool, in_town: bool, town_fade_in: float = .42, forge: bool = false) -> void:
+func set_ambience(in_bout: bool, in_town: bool, town_fade_in: float = .42, forge: bool = false, rain: bool = false) -> void:
 	var wanted: AudioStreamPlayer
 	if enabled:
 		if in_bout:
@@ -162,30 +189,53 @@ func set_ambience(in_bout: bool, in_town: bool, town_fade_in: float = .42, forge
 			wanted = _forge
 	if not in_town and not forge:
 		_smith.stop()
-	if wanted == _ambience_requested:
+	var raining := enabled and rain
+	if wanted == _ambience_requested and raining == _rain_requested:
 		return
 	# A street animation cue should end when its source leaves the screen.
 	if _ambience_requested == _town and _effects.stream in [CLIPS.armory_window, CLIPS.armor_landing]:
 		_effects.stop()
 	_ambience_requested = wanted
+	_rain_requested = raining
+	_town_event.stop()
 	if _cheer != null:
 		_cheer.kill()
 	if _ambience_fade != null:
 		_ambience_fade.kill()
 	_ambience_fade = create_tween().set_parallel()
 	# Cancel any pending stop when a screen starts fading its ambience back in.
-	for player: AudioStreamPlayer in [_crowd, _town, _forge]:
-		if player == wanted:
+	for player: AudioStreamPlayer in [_crowd, _town, _forge, _rain]:
+		if player == wanted or (player == _rain and raining):
 			if not player.playing:
 				player.play()
-			var volume := -12.0 if player == _town else -16.0
-			var duration := town_fade_in if player == _town else .42
+			var town_layer := player == _town or player == _rain
+			var volume := -12.0 if town_layer else -16.0
+			var duration := town_fade_in if town_layer else .42
 			_ambience_fade.tween_property(player, "volume_linear", db_to_linear(volume), duration)
 		elif player.playing:
 			_ambience_fade.tween_property(player, "volume_linear", 0.0, .42)
 			_ambience_fade.finished.connect(player.stop)
 
+func play_town_event(cue: String, elapsed: float = 0.0) -> void:
+	if not enabled or _ambience_requested != _town:
+		return
+	var clip: AudioStream = TOWN_EVENTS.get(cue)
+	if clip == null or elapsed >= clip.get_length():
+		return
+	if elapsed > 0 and _town_event.playing and _town_event.stream == clip:
+		return
+	_town_event.stream = clip
+	_town_event.pitch_scale = 1
+	_town_event.play(elapsed)
+
 func play(cue: String) -> void:
+	if TOWN_EVENTS.has(cue):
+		play_town_event(cue)
+		return
+	if cue == "thunder":
+		if _rain_requested:
+			_play_on(_town_event, THUNDER, _cue_random.randf_range(.94, 1.04))
+		return
 	if cue == "smith":
 		_play_on(_smith, SMITH, _cue_random.randf_range(.93, 1.04))
 		return

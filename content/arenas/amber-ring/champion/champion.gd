@@ -5,10 +5,10 @@ const ASSETS := "res://content/arenas/amber-ring/champion/"
 
 const DESIGN := {
 	"name": "Idra Vale",
-	"epithet": "The Last Bell",
+	"epithet": "The Quarry Queen",
 	"lore": "Idra bought her first shield with three winters' pay hauling stone for the Ring. When the old champion retired, the masons rang their hammers against the wall until the judges called her name.",
 	"armor_name": "Quarry Watch armor",
-	"weapon_name": "Bellkeeper",
+	"weapon_name": "Stoneheart",
 	"scouting": "Idra likes to guard. Make her spend stamina before committing to a heavy strike.",
 	"armor_family": "quarry_watch",
 	"armor_tint": Color.WHITE,

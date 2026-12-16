@@ -4,6 +4,7 @@ extends SceneTree
 const Data = preload("res://game/catalog/data.gd")
 const Content = preload("res://game/catalog/content_catalog.gd")
 const Backdrops = preload("res://game/screens/backdrop_art.gd")
+const Story = preload("res://game/campaign/story.gd")
 
 var _errors: Array[String] = []
 
@@ -17,6 +18,16 @@ func _initialize() -> void:
 	for index in data.arenas.size():
 		var arena := Content.arena(index)
 		_check_backdrops(arena.backdrop)
+		_check_journey(arena.id)
+		if index > 0:
+			_check_backdrops("res://content/arenas/%s/town/backdrop" % arena.id)
+			var folder := "res://content/arenas/%s/town/" % arena.id
+			if _require_resource(folder + "ambience.gd", "Script"):
+				var layout: Dictionary = load(folder + "ambience.gd").get_script_constant_map().get("LAYOUT", {})
+				if layout.get("doors", []).size() != 4 or not layout.has_all(["kind", "job", "route"]):
+					_errors.append("Missing storefronts or town activity for " + arena.id)
+			if _require_resource(folder + "theme.ogg", "AudioStreamOggVorbis") and not load(folder + "theme.ogg").loop:
+				_errors.append("Town theme must loop for " + arena.id)
 		_require_resource(arena.music, "AudioStream")
 		var champion: Dictionary = Content.champion(index, data.arenas[index].tournament.back().name)
 		if not champion.is_empty():
@@ -28,6 +39,7 @@ func _initialize() -> void:
 			_require_resource(champion.music, "AudioStream")
 	_check_backdrops(Backdrops.TOWN)
 	_check_backdrops(Backdrops.TITLE)
+	_check_journey("ending")
 	for folder in DirAccess.get_directories_at(Content.ARMOR_DIR):
 		_check_armor(folder)
 	for item in data.items.values():
@@ -43,6 +55,25 @@ func _check_backdrops(stem: String) -> void:
 	# Exercise both paths selected by the same backdrop helper the game uses.
 	for size in [Vector2i(1280, 720), Vector2i(1920, 1080)]:
 		_require_resource(Backdrops.texture_path(stem, size), "Texture2D")
+
+func _check_journey(id: String) -> void:
+	var story := Story.chapter(id)
+	if story.get("id") != id or not story.has_all(["title", "route", "sections"]):
+		_errors.append("Missing campaign story: " + id)
+		return
+	if story.sections.size() != 3:
+		_errors.append("A campaign journey needs three passages: " + id)
+	for section in story.sections:
+		if not section is Dictionary or not section.has_all(["title", "text", "duration", "backdrop", "music"]):
+			_errors.append("Incomplete journey passage: " + id)
+			continue
+		if float(section.duration) < 20 or str(section.text).is_empty():
+			_errors.append("Journey passages need text and at least twenty seconds: " + id)
+		_check_backdrops(section.backdrop)
+		if _require_resource(section.music, "AudioStream"):
+			var music: AudioStream = load(section.music)
+			if music.get_length() < float(section.duration):
+				_errors.append("Journey music ends before its passage: " + section.music)
 
 func _check_armor(folder: String) -> void:
 	var directory := Content.ARMOR_DIR.path_join(folder)

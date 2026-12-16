@@ -20,6 +20,8 @@ const ArenaAmbience = preload("res://game/screens/arena/arena_ambience.gd")
 const TownActors = preload("res://game/screens/town/town_actors.gd")
 const ShopAmbience = preload("res://game/screens/shops/shop_ambience.gd")
 const TownAmbience = preload("res://game/screens/town/town_ambience.gd")
+const VenueTownAmbience = preload("res://game/screens/town/venue_town_ambience.gd")
+const Story = preload("res://game/campaign/story.gd")
 const SPELLS = preload("res://content/spells/shared/projectiles.png")
 const TOWN_DESIGN_SIZE := TownAmbience.DESIGN_SIZE
 const TOWN_GROUND_HORIZON := TownAmbience.HORIZON
@@ -145,7 +147,8 @@ func _ready() -> void:
 	clip_contents = kind in ["town", "arena_preview"]
 	if kind == "town":
 		if data != null:
-			_town_ambience = TownAmbience.new(data)
+			if _town_ambience == null:
+				_town_ambience = TownAmbience.new(data) if arena == 0 else VenueTownAmbience.new(data, arena)
 			_town_ambience.daylight = daylight
 			_town_ambience.sound_requested.connect(town_sound_requested.emit)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -154,9 +157,11 @@ func _ready() -> void:
 	_sync_backdrop()
 
 func _sync_backdrop() -> void:
+	if not is_inside_tree():
+		return
 	var stem := ""
 	match kind:
-		"town": stem = BackdropArt.TOWN
+		"town": stem = Story.town_backdrop(arena)
 		"battle", "arena_preview": stem = Content.arena(arena).get("backdrop", "")
 	if stem.is_empty():
 		return
@@ -358,7 +363,7 @@ func _swing_style(gear: Dictionary) -> String:
 	var item := _item(gear.get("weapon", ""))
 	match str(item.get("id", "")):
 		"dagger": return "dagger"
-		"bellringer", "gatebreaker", "rootmaul", "sealbreaker": return "hammer"
+		"kilnfall", "gatebreaker", "rootmaul", "sealbreaker": return "hammer"
 		"glass_sabre", "fenblade": return "sabre"
 	if int(item.get("art", 0)) == 1:
 		return "mace"
@@ -426,14 +431,19 @@ func _draw() -> void:
 			var view := art.intersection(Rect2(Vector2.ZERO, size))
 			if not view.has_area() or _backdrop == null:
 				return
+			# Move the town and its residents together. Keep the crop and shop controls fixed.
+			var camera := Transform2D.IDENTITY
+			if ambience == Ambience.FULL and _town_ambience is VenueTownAmbience:
+				camera = _town_ambience.town_camera(art, elapsed)
+				art = camera * art
 			var to_source := _backdrop.get_size() / art.size
 			var crop := Rect2((view.position - art.position) * to_source, view.size * to_source)
 			draw_texture_rect_region(_backdrop, view, crop)
-			if _town_ambience != null and ambience != Ambience.OFF:
+			if _town_ambience != null:
 				_town_ambience.draw_details(self, _backdrop, art, view, elapsed if ambience == Ambience.FULL else _ambient_time, ambience)
-				if ambience == Ambience.FULL:
+				if ambience == Ambience.FULL and arena == 0:
 					TownActors.draw(self, _backdrop, art, elapsed, daylight)
-			_draw_town_figures(art, view)
+			_draw_town_figures(art, camera * view)
 		"avatar":
 			_draw_portrait()
 		"battle":
@@ -561,6 +571,8 @@ func _draw_shop_spell_icon() -> void:
 func _draw_town_figures(art: Rect2, view: Rect2) -> void:
 	var scale := art.size.x / TOWN_DESIGN_SIZE.x
 	var player_feet := view.position + view.size * Vector2(.49, .94)
+	if _town_ambience is VenueTownAmbience and _town_ambience.layout.has("player_x"):
+		player_feet.x = art.position.x + _town_ambience.layout.player_x * scale
 	var player_height := view.size.y * .39
 	var player_floor := (player_feet.y - art.position.y) / scale
 	var player_depth := player_floor - TOWN_GROUND_HORIZON
@@ -650,12 +662,15 @@ func _street_step(pose: Rig.Pose, phase: float, contacts: PackedVector3Array, pa
 	if gear.get("armor", {}).get("shield", "") != "":
 		pose.off_arm += Vector3(-.12, -.08, .08) + Vector3(.12, .03, -.09) * swing
 	else:
-		pose.off_arm += Vector3(-.18, -.21, .13) + Vector3(.31, .10, -.12) * swing
-		pose.off_arm.y += .055 * sin(phase * TAU) * pace
+		# The near arm starts behind the hip in the painted stance. Bring it
+		# under the shoulder and let the elbow trail each change of direction.
+		var follow := sin(phase * TAU) * pace
+		pose.off_arm = Vector3(-.26 + .24 * swing, -.13 + .065 * follow, .06 - .04 * follow)
 	if gear.get("weapon", "") != "":
 		pose.weapon_arm += Vector3(-.13, .06, .03) * swing
 	else:
-		pose.weapon_arm += Vector3(.32, .85, -.33) + Vector3(-.34, -.13, .12) * swing
+		# Relax the far hand from its bent grip without folding it into the waist.
+		pose.weapon_arm = Vector3(.07 - .23 * swing, .79 - .075 * swing, -.46 + .09 * swing)
 	return sink / 1536.0
 
 # Convert the two ground offsets into source pixels. The stride weight
@@ -672,9 +687,10 @@ func _draw_passerby(passerby: Dictionary, feet: Vector2, scale: float, player_he
 	var contacts := _street_contacts(passerby, height / scale)
 	var pose := _idle_pose(passerby.loadout, passerby.look, elapsed)
 	var crouch := _street_step(pose, passerby.phase, contacts, passerby.pace, passerby.loadout)
-	var greeting := maxf(1.0 - passerby.pace, passerby.get("greeting", 0.0))
-	pose.head += .19 * greeting
-	pose.off_arm.x += .37 * greeting
+	var greeting := 1.0 - float(passerby.pace)
+	if passerby.scene != "walk":
+		pose.head += .19 * greeting
+		pose.off_arm.x += .37 * greeting
 	if passerby.scene == "chat":
 		var talking := sin(elapsed * 4.0 + float(passerby.facing_left) * PI)
 		pose.head += .14 * talking * greeting
@@ -687,10 +703,15 @@ func _draw_passerby(passerby: Dictionary, feet: Vector2, scale: float, player_he
 		pose.spine += .16
 		pose.head -= .17
 		draw_circle(feet + Vector2(-.17, -.44) * height, height * .058, Color("#b3712c", passerby.tint.a))
+	var worker: bool = _town_ambience is VenueTownAmbience and passerby.scene != "walk"
+	if worker:
+		_town_ambience.pose_worker(pose, passerby)
 	_draw_fighter_shadow(feet - Vector2(0, height * .023), height * .82, passerby.tint.a)
 	feet.y += height * crouch
-	_avatar(feet, height, passerby.loadout, passerby.facing_left, passerby.skin, passerby.hair, pose, passerby.look,
+	var points := _avatar(feet, height, passerby.loadout, passerby.facing_left, passerby.skin, passerby.hair, pose, passerby.look,
 		0.0, false, Rig.SkinPart.WHOLE, passerby.tint)
+	if worker:
+		_town_ambience.draw_work(self, passerby, points.hand, height, _backdrop)
 	if passerby.scene == "porter":
 		var stretcher := feet - Vector2(101 * scale, height * .44)
 		var length := 122 * scale

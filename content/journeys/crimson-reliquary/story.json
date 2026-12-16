@@ -1,0 +1,43 @@
+{
+  "id": "crimson-reliquary",
+  "title": "Beneath the golden city",
+  "route": "The descent into Crimson Vale",
+  "sections": [
+    {
+      "title": "The price of another crown",
+      "text": "At the feast for your victory over Garran, a city envoy slips a key beside your cup. \"Beat Maera Venn in Crimson Vale. Put our seal back on the winter stores. We'll double whatever you win.\"",
+      "duration": 20,
+      "backdrop": "res://content/arenas/suncrest-bastion/backdrop",
+      "travel": false,
+      "music": "res://content/journeys/crimson-reliquary/part-1.ogg",
+      "victory": true
+    },
+    {
+      "title": "Into the Crimson Vale",
+      "text": "They call the valley hell. You descend through furnace smoke, eager to face the warden who's beaten every challenger the city has sent. Beneath her banners, you find a queue of children waiting for warm bread.",
+      "duration": 20,
+      "backdrop": "res://content/journeys/crimson-reliquary/travel",
+      "travel": true,
+      "music": "res://content/journeys/crimson-reliquary/part-2.ogg",
+      "path": [
+        [
+          0.28,
+          0.73
+        ],
+        [
+          0.68,
+          0.63
+        ]
+      ]
+    },
+    {
+      "title": "Maera Venn, the Last Warden",
+      "text": "When famine reached the hills, Maera broke the city's seal and opened the stores. She carries the broken seal on her shield. A baker presses a loaf into your hands. The key in your pocket suddenly feels heavy.",
+      "duration": 20,
+      "backdrop": "res://content/arenas/crimson-reliquary/town/backdrop",
+      "travel": false,
+      "music": "res://content/journeys/crimson-reliquary/part-3.ogg",
+      "champion": true
+    }
+  ]
+}

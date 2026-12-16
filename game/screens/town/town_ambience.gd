@@ -4,6 +4,7 @@ extends RefCounted
 signal sound_requested(cue: String)
 
 const BackdropEffects = preload("res://game/screens/backdrop_effects.gd")
+const ArenaGate = preload("res://game/screens/town/arena_gate.gd")
 const Data = preload("res://game/catalog/data.gd")
 const Appearance = preload("res://game/catalog/appearance.gd")
 const BuildingEffects = preload("res://game/screens/town/town_building_effects.gd")
@@ -58,6 +59,7 @@ var _next_scene := 24.0
 var _meeting := 0.0
 var _rng := RandomNumberGenerator.new()
 var _effects := BackdropEffects.new()
+var _gate: ArenaGate
 var _buildings: BuildingEffects
 var _walks: Array[Dictionary] = []
 var _player_armor: Dictionary = {}
@@ -68,7 +70,8 @@ var _bird_hold := 0.0
 var _bird_perch := Vector2.ZERO
 var _bird_facing := 1.0
 
-func _init(data: RefCounted, seed_value: int = 0) -> void:
+func _init(data: RefCounted, seed_value: int = 0, venue: int = 0) -> void:
+	_gate = ArenaGate.new(venue)
 	_max_level = data.max_level()
 	for item in data.items.values():
 		if item.kind == "weapon":
@@ -101,7 +104,11 @@ func advance(now: float) -> void:
 	_buildings.advance(now)
 	if now > _bird_start + BIRD_ARRIVAL + _bird_hold + BIRD_DEPARTURE:
 		_schedule_bird(now + _rng.randf_range(6.0, 14.0))
-	for index in _walks.size():
+	_advance_passersby(now)
+
+func _advance_passersby(now: float) -> void:
+	# Two overlapping street scenes. Each tries to avoid the other's route.
+	for index in 2:
 		var walk := _walks[index]
 		if now >= walk.start + walk.duration:
 			var other_route: int = _walks[1 - index].route
@@ -190,6 +197,8 @@ static func _ramp_distance(time: float) -> float:
 static func _street_position(walk: Dictionary, age: float, lane_depth: float, companion: bool) -> Vector2:
 	var since: float = age - walk.stop
 	var travel := age - _ramp_distance(since) + _ramp_distance(since - walk.pause)
+	if walk.get("returns_home", false):
+		travel = minf(travel, walk.duration - walk.pause - travel)
 	var t := clampf(travel / (walk.duration - walk.pause), 0, 1)
 	# Cover more of the painting per second near the camera, where the same step looks longer.
 	var progress := t + .34 * lane_depth * t * (1 - t) * (2 * t - 1)
@@ -209,11 +218,15 @@ static func _pace(walk: Dictionary, age: float) -> float:
 	var since: float = age - walk.stop
 	return 1.0 - clampf(since / .48, 0, 1) + clampf((since - walk.pause) / .48, 0, 1)
 
+static func _faces_left(walk: Dictionary, age: float) -> bool:
+	var returning: bool = walk.get("returns_home", false) and age >= walk.stop + walk.pause
+	return (walk.to.x < walk.from.x) != returning
+
 static func _footprint(walk: Dictionary, age: float, lane_depth: float, companion: bool, side: int) -> Vector2:
 	var point := _street_position(walk, age, lane_depth, companion)
 	# Set the feet apart when stopping. Choose the stance at the instant of
 	# the footprint so an already planted shoe never slides out sideways.
-	var facing_left: bool = (walk.to.x < walk.from.x) != (companion and walk.scene == "chat")
+	var facing_left: bool = _faces_left(walk, age) != (companion and walk.scene == "chat")
 	var spread := (point.y - HORIZON) * .055 * (1.0 - _pace(walk, age))
 	point.x += spread if facing_left == (side == 0) else -spread
 	return point
@@ -258,7 +271,7 @@ func pedestrians(now: float, nearest_y: float = WALK_FRONT_Y) -> Array[Dictionar
 		var fade := smoothstep(0.0, .36, age) * (1.0 - smoothstep(walk.duration - .36, walk.duration, age))
 		var actor := {
 			"scene": walk.scene, "stature": walk.stature, "age": age, "pace": _pace(walk, age),
-			"facing_left": walk.to.x < walk.from.x,
+			"facing_left": _faces_left(walk, age),
 			"skin": walk.skin, "hair": walk.hair, "tint": Color(walk.tint, fade), "loadout": walk.loadout, "look": walk.look,
 		}
 		_place_feet(actor, walk, lane_depth, false)
@@ -276,15 +289,15 @@ func pedestrians(now: float, nearest_y: float = WALK_FRONT_Y) -> Array[Dictionar
 			extra.hair = (walk.hair + 2) % Appearance.HAIR.size()
 			extra.tint = Color(CLOTHING[3], fade)
 			visible.append(extra)
-	if visible.size() == 2 and visible[0].scene == "walk" and visible[1].scene == "walk":
-		var distance: float = visible[0].feet.distance_to(visible[1].feet)
-		if distance < 128:
-			for walker in visible:
-				walker.greeting = 1.0 - smoothstep(64, 128, distance)
 	visible.sort_custom(func(left: Dictionary, right: Dictionary) -> bool: return left.feet.y < right.feet.y)
 	return visible
 
 func draw_details(canvas: CanvasItem, painting: Texture2D, art: Rect2, view: Rect2, now: float, level: int) -> void:
+	_gate.draw(canvas, art, now, level, _effects)
+	if level > 0:
+		_draw_activity(canvas, painting, art, view, now, level)
+
+func _draw_activity(canvas: CanvasItem, painting: Texture2D, art: Rect2, view: Rect2, now: float, level: int) -> void:
 	var scale := art.size.x / DESIGN_SIZE.x
 	var visible := Rect2((view.position - art.position) / scale, view.size / scale)
 	canvas.draw_set_transform(art.position, 0.0, Vector2.ONE * scale)

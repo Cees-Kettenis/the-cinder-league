@@ -1,0 +1,43 @@
+{
+  "id": "iron-court",
+  "title": "Beyond the quarry walls",
+  "route": "The road to the Iron Court",
+  "sections": [
+    {
+      "title": "The hammers sound for you",
+      "text": "The first hammer falls. Then a hundred more. This time they're calling for {name}. You've beaten Idra Vale, and there's no higher prize in the quarry. A runner hands you a challenge signed by Oren Voss.",
+      "duration": 20,
+      "backdrop": "res://content/arenas/amber-ring/backdrop",
+      "travel": false,
+      "music": "res://content/journeys/iron-court/part-1.ogg",
+      "victory": true
+    },
+    {
+      "title": "Through the city gates",
+      "text": "\"Let's hear how loud those hammers sound across the river.\" You spend part of your purse on the crossing. The Iron Court draws merchants from every port. Beat Oren here and they'll take your name home with them.",
+      "duration": 20,
+      "backdrop": "res://content/journeys/iron-court/travel",
+      "travel": true,
+      "music": "res://content/journeys/iron-court/part-2.ogg",
+      "path": [
+        [
+          0.24,
+          0.67
+        ],
+        [
+          0.67,
+          0.58
+        ]
+      ]
+    },
+    {
+      "title": "Oren Voss, the Iron Measure",
+      "text": "Watchfires flare along the wall. Oren used to cut a tally into the gatepost for every patrol he brought home. The city disbanded the watch years ago, but his old guard still gather here to see him add another mark.",
+      "duration": 20,
+      "backdrop": "res://content/arenas/iron-court/town/backdrop",
+      "travel": false,
+      "music": "res://content/journeys/iron-court/part-3.ogg",
+      "champion": true
+    }
+  ]
+}

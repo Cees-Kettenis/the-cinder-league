@@ -1,0 +1,43 @@
+{
+  "id": "glass-crucible",
+  "title": "Where the mountain burns",
+  "route": "The volcanic foothills",
+  "sections": [
+    {
+      "title": "A glass merchant's wager",
+      "text": "As the clerk records your victory over Oren, a glass merchant offers odds against you. \"Try Veyra Ashglass. She held back a mountain.\" By dawn you've bought the seat beside him on the caravan.",
+      "duration": 20,
+      "backdrop": "res://content/arenas/iron-court/backdrop",
+      "travel": false,
+      "music": "res://content/journeys/glass-crucible/part-1.ogg",
+      "victory": true
+    },
+    {
+      "title": "The caravan climbs",
+      "text": "The mountain wakes on the third night. Ash rattles on the canvas roof. Through a tear you see a violet line run along the town wall. Inside it, a child sleeps under a string of glass stars.",
+      "duration": 20,
+      "backdrop": "res://content/journeys/glass-crucible/travel",
+      "travel": true,
+      "music": "res://content/journeys/glass-crucible/part-2.ogg",
+      "path": [
+        [
+          0.28,
+          0.7
+        ],
+        [
+          0.7,
+          0.59
+        ]
+      ]
+    },
+    {
+      "title": "Veyra Ashglass, the Glasswright",
+      "text": "Veyra set the ward-lamps after the first eruption. Tournament receipts pay for the glass, and she inspects every seam before a bout. The merchant grins as you sign the roll. \"Let's see what she makes of you.\"",
+      "duration": 20,
+      "backdrop": "res://content/arenas/glass-crucible/town/backdrop",
+      "travel": false,
+      "music": "res://content/journeys/glass-crucible/part-3.ogg",
+      "champion": true
+    }
+  ]
+}

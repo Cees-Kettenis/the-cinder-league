@@ -10,6 +10,14 @@ For a mixed start, try 2 each in Strength, Defence, Magic and Stamina, then 1 ea
 
 ![Valeria’s ten starting points split between melee and magic, with 48 health, 34 stamina and two spell slots.](assets/creation.webp)
 
+## Follow the Cinder League
+
+The opening shows your fighter on the quarry road. Win all six tournaments to become League Champion.
+
+After a championship, choose **Continue your journey** to see why you leave and who awaits you. Each passage lasts 20 seconds. Press **Space** to pause or resume, **N** to continue, or choose **Skip story** to go straight to arrival. You keep your rewards and level-up points. If you quit, your save resumes at the start of the current passage.
+
+![A gladiator approaches the Dawn Gate above the clouds on the way to Suncrest.](assets/journey-suncrest.webp)
+
 ## Find your way around town
 
 Town cycles through morning, afternoon, evening and night as you complete bouts. The lighting has no effect on shop prices or combat. Click a building to visit it. The signs show the shortcut for each destination. Open **Character** to review your attributes, combat stats, and equipped gear.
@@ -59,7 +67,7 @@ If your gladiator falls, choose **Revive & retry** to fight the same rival in th
 
 Choose **Hardcore** when creating a gladiator to make every fight lethal, including regular bouts. A single loss permanently ends that career. The Hall of Fame marks Hardcore gladiators with a red skull and ranks Hardcore champions above standard champions.
 
-![The Amber Ring tournament final introduces Idra Vale, the Last Bell, and compares both fighters’ stats and supplies.](assets/tournament-faceoff.webp)
+![The Amber Ring tournament final introduces Idra Vale, the Quarry Queen, and compares both fighters’ stats and supplies.](assets/tournament-faceoff.webp)
 
 | Arena | Levels | Tournament rounds |
 | --- | --- | --- |
@@ -109,6 +117,6 @@ Each of the three slots saves separately and records resolved turns, so **Contin
 | **A / S / D** | Guard, sleep, or taunt. |
 | **1–8 / 9** | Cast a prepared spell in dock order or drink your equipped potion with **9**. |
 
-Open **Settings** to rebind keys or switch between Windowed and Fullscreen. The audio controls in Settings let you adjust title music, town music, venue music, and game sounds separately.
+Open **Settings** to rebind keys or switch between Windowed and Fullscreen. The audio controls in Settings let you adjust title music, town music, venue music, and game sounds separately. Journey music uses the venue setting.
 
 If an older slot is marked incompatible, use **Replace save** to start a new gladiator.

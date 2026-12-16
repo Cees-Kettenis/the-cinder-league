@@ -1,5 +1,5 @@
 extends RefCounted
-## Cloth and fire overlays shared by the town and the arenas.
+## Ambient details shared by towns and arenas.
 
 const MESH_COLUMNS := 10
 const MESH_ROWS := 12
@@ -18,11 +18,46 @@ func _init() -> void:
 	glow.width = 64
 	glow.height = 64
 
+static func draw_rook(canvas: CanvasItem, at: Vector2, span: float, flap: float, ink: Color, facing := 1.0) -> void:
+	canvas.draw_line(at + Vector2(-3 * facing, 1), at + Vector2(2 * facing, -.7), ink, 1.65, true)
+	for side in [-1, 1]:
+		var elbow := at + Vector2(side * span * .48, -1.6 + flap * 2)
+		var tip := at + Vector2(side * span - 1.4 * facing, span * flap - .6)
+		canvas.draw_primitive(PackedVector2Array([at, elbow, tip, elbow + Vector2(0, 1.25)]),
+			PackedColorArray([ink]), PackedVector2Array())
+
 # A gust crosses the scene before the lighter fabric settles. Use the same
 # clock for adjoining flags, smoke and foliage.
 static func wind(time: float, x: float) -> float:
 	var t := time - x * .002
 	return (.53 + .28 * sin(t * .67) + .19 * sin(t * 1.09)) * (.72 * sin(t * 1.68) + .28 * sin(t * 2.73))
+
+# A travelling ripple follows the diagonal pennant. Ease it out in the narrow
+# strip of sky on each side, with no displacement at the pole or the outer rim.
+func draw_pennant(canvas: CanvasItem, painting: Texture2D, root: Vector2, tip: Vector2,
+		now: float, strength: float, design: Vector2) -> void:
+	var points := PackedVector2Array()
+	var uv := PackedVector2Array()
+	var colors := PackedColorArray()
+	var span := absf(tip.x - root.x)
+	var small := span < 14
+	var steps := 5 if small else 14
+	var gust := .63 + .34 * wind(now, root.x)
+	for row in 7:
+		var v := (row - 3) / 3.0
+		for col in steps + 1:
+			var u := float(col) / steps
+			var center := root.lerp(tip, u * 1.12)
+			var point := center + Vector2(0, v * clampf(span * .31, 4, 13))
+			var wave := now * 4.7 - u * 7.5 + root.x * .017
+			var free := smoothstep(0, .88, u) * (1 - smoothstep(.85, 1, u))
+			var weight := free * (1 - v * v) * gust * strength
+			var rise := sin(wave) + .28 * sin(wave * 1.6 + 1.1)
+			points.append(point + Vector2(.012 * cos(wave), .11 * rise) * span * weight)
+			uv.append(point / design)
+			var shade := 1 + .16 * weight * cos(wave)
+			colors.append(Color(shade, shade, shade))
+	draw_grid(canvas, painting, points, uv, colors, steps + 1)
 
 # The banner is painted into the wall. Carry a narrow strip of background
 # with the hem so it can move without exposing a second, stationary edge.
@@ -56,7 +91,7 @@ func draw_banner(canvas: CanvasItem, painting: Texture2D, design: Vector2,
 			points.append(base + offset * pad * .38 * free)
 			uv.append(base / design)
 			colors.append(Color(shade, shade, shade))
-	_draw_cloth_mesh(canvas, painting, points, uv, colors, stride)
+	draw_grid(canvas, painting, points, uv, colors, stride)
 
 func draw_drape(canvas: CanvasItem, painting: Texture2D, design_size: Vector2,
 		folds: PackedVector3Array, time: float, strength: float) -> void:
@@ -76,11 +111,11 @@ func draw_drape(canvas: CanvasItem, painting: Texture2D, design_size: Vector2,
 			points.append(base + Vector2(.36, 1.0) * minf(2.6, (fold.z - fold.y) * .09) * wave * weight)
 			uv.append(base / design_size)
 			colors.append(Color(shade, shade, shade))
-	_draw_cloth_mesh(canvas, painting, points, uv, colors, folds.size())
+	draw_grid(canvas, painting, points, uv, colors, folds.size())
 
 var _grids := {}
 
-func _draw_cloth_mesh(canvas: CanvasItem, painting: Texture2D, points: PackedVector2Array,
+func draw_grid(canvas: CanvasItem, painting: Texture2D, points: PackedVector2Array,
 		uv: PackedVector2Array, colors: PackedColorArray, stride: int) -> void:
 	var key := Vector2i(stride, points.size())
 	if not _grids.has(key):
@@ -113,6 +148,24 @@ func shaft(canvas: CanvasItem, source: Vector2, end: Vector2, width: float, colo
 	for sign_x in [-1, 1]:
 		canvas.draw_primitive(PackedVector2Array([source, source + edge * .35 * sign_x, end + edge * sign_x, end]),
 			PackedColorArray([color, clear, clear, Color(color, color.a * .14)]), PackedVector2Array())
+
+# Keep the rim fixed and move the painted white core along with the added sparks.
+func draw_brazier(canvas: CanvasItem, painting: Texture2D, design_size: Vector2, box: Rect2,
+		time: float, strength: float) -> void:
+	var points := PackedVector2Array()
+	var uv := PackedVector2Array()
+	for row in 7:
+		var v := row / 6.0
+		var sway := 2.4 * sin(time * 7 + v * 4) + sin(time * 13 + v * 6)
+		for col in 7:
+			var u := col / 6.0
+			var point := box.position + box.size * Vector2(u, v)
+			var weight := sin(PI * u) * sin(PI * v) * strength
+			var rise := 2.6 * sin(time * 9 + u * 5) + sin(time * 16)
+			points.append(point + Vector2(sway, rise) * weight)
+			uv.append(point / design_size)
+	draw_grid(canvas, painting, points, uv, PackedColorArray([Color.WHITE]), 7)
+	draw_fire(canvas, box, time, false, strength * .58)
 
 func draw_fire(canvas: CanvasItem, box: Rect2, time: float, forge: bool = false,
 		intensity: float = 1.0) -> void:

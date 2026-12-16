@@ -3,6 +3,8 @@ extends Control
 
 const Data = preload("res://game/catalog/data.gd")
 const Campaign = preload("res://game/campaign/campaign.gd")
+const Story = preload("res://game/campaign/story.gd")
+const JourneyView = preload("res://game/screens/journey_view.gd")
 const Duel = preload("res://game/combat/duel.gd")
 const Simulator = preload("res://game/simulation/simulator.gd")
 const Benchmark = preload("res://game/simulation/benchmark.gd")
@@ -129,7 +131,11 @@ var _champion_offer_key := ""
 var _heard_champion_announcements: Dictionary = {}
 var _defeat_revealed := false
 var music_enabled := true
+var journey_view: JourneyView
 var town_music_enabled := true
+# Pause local activity while the player visits shops or fights.
+var _town_life: Stage.VenueTownAmbience
+
 var venue_music_enabled := true
 var quitting := false
 var serif: SystemFont
@@ -308,6 +314,18 @@ func _exit_tree() -> void:
 
 func _input(event: InputEvent) -> void:
 	if is_instance_valid(settings_popup):
+		return
+	if current_screen == "journey":
+		if _plain_key_press(event):
+			if event.keycode == key_bindings.back:
+				_show_pause()
+			elif event.keycode == key_bindings.next:
+				journey_view.request_advance(false)
+			elif event.keycode == KEY_SPACE:
+				journey_view.toggle_pause()
+			else:
+				return
+			get_viewport().set_input_as_handled()
 		return
 	if current_screen == "character" and not game.is_hardcore() and _character_code_entered(event):
 		get_viewport().set_input_as_handled()
@@ -529,10 +547,14 @@ func _page(key: String, heading: String, palette: ShopView = null) -> void:
 	_remove_battle()
 	shell.show()
 	current_screen = key
+	if key in ["menu", "slots", "journey"]:
+		_town_life = null
 	_character_keys = ""
-	var full_bleed := key in ["town", "arena", "scout", "tournament"]
+	var full_bleed := key in ["town", "arena", "scout", "tournament", "journey"]
 	var margin: MarginContainer = shell.get_parent()
-	if palette == null:
+	if key == "journey":
+		_page_insets(margin, 0, 0, 0)
+	elif palette == null:
 		_page_insets(margin)
 	else:
 		_page_insets(margin, 0, 0, 0)
@@ -545,7 +567,7 @@ func _page(key: String, heading: String, palette: ShopView = null) -> void:
 	_reset_shortcuts_and_backdrop()
 	var body := shell
 	if palette == null:
-		if key != "hall":
+		if key not in ["hall", "journey"]:
 			_page_header(key, heading)
 	else:
 		palette.backdrop(shop_backdrop)
@@ -618,6 +640,8 @@ func _show_popup(section: String, back: String = "") -> void:
 		_paused_for_settings = true
 		get_tree().paused = true
 		settings_shade.show()
+		if current_screen == "journey":
+			_sync_audio()
 	if is_instance_valid(fight):
 		fight.set_input_blocked(true)
 	var palette := ShopView.new("amber-ring") if game.state.is_empty() or current_screen == "create" else _arena_palette()
@@ -659,6 +683,8 @@ func _close_settings_popup() -> void:
 	binding_buttons.clear()
 	settings_shade.hide()
 	_restore_pause_state()
+	if current_screen == "journey":
+		_sync_audio()
 	if is_instance_valid(fight):
 		fight.set_input_blocked(false)
 
@@ -1004,6 +1030,8 @@ func _display_settings(menu: VBoxContainer) -> void:
 	var save_notice := _settings_notice(menu)
 	effects.item_selected.connect(func(index: int) -> void:
 		ambient_level = index
+		if is_instance_valid(journey_view):
+			journey_view.motion = index == Stage.Ambience.FULL
 		if is_instance_valid(_lan_screen):
 			_lan_screen.ambient_level = ambient_level
 		for stage in get_tree().get_nodes_in_group("ambient_stages"):
@@ -1034,7 +1062,7 @@ func _audio_settings(menu: VBoxContainer) -> void:
 	town.button_pressed = town_music_enabled
 	menu.add_child(town)
 	var venues := CheckButton.new()
-	venues.text = "Shop and arena music"
+	venues.text = "Shop, arena and journey music"
 	venues.button_pressed = venue_music_enabled
 	menu.add_child(venues)
 	var save_notice := _settings_notice(menu)
@@ -1057,13 +1085,20 @@ func _audio_settings(menu: VBoxContainer) -> void:
 		_sync_audio()
 		save_notice.visible = not _save_settings())
 
+func _town_music() -> AudioStream:
+	if game.state.is_empty() or game.arena_index() == 0:
+		return TOWN_THEME
+	return load(Story.town_backdrop(game.arena_index()).get_base_dir().path_join("theme.ogg"))
+
 func _music_for_screen() -> AudioStream:
+	if current_screen == "journey":
+		return journey_view.music() if venue_music_enabled and is_instance_valid(journey_view) else null
 	if current_screen in ["character", "training"]:
 		match character_return:
-			"shop": return TOWN_THEME if venue_music_enabled else null
+			"shop": return _town_music() if venue_music_enabled else null
 			"arena", "scout", "tournament": return _arena_menu_music(character_return) if venue_music_enabled else null
 	if town_music_enabled and current_screen in ["town", "allocate", "character", "training"]:
-		return TOWN_THEME
+		return _town_music()
 	if music_enabled and current_screen in ["menu", "slots", "hall", "inspector", "create"]:
 		return TITLE_THEME
 	if current_screen == "multiplayer" and lan.state.is_empty():
@@ -1072,7 +1107,7 @@ func _music_for_screen() -> AudioStream:
 		return null
 	match current_screen:
 		# Keep the town theme playing while the street ambience fades out.
-		"shop": return TOWN_THEME
+		"shop": return _town_music()
 		"arena", "scout", "tournament": return _arena_menu_music(current_screen)
 		"multiplayer":
 			var arena := int(lan.state.arena)
@@ -1096,10 +1131,22 @@ func _sync_audio() -> void:
 	if quitting or is_queued_for_deletion() or DisplayServer.get_name() == "headless":
 		return
 	var wanted := _music_for_screen()
-	var title_to_town := music_player.stream == TITLE_THEME and wanted == TOWN_THEME
+	var reading_paused := current_screen == "journey" and is_instance_valid(journey_view) and (journey_view.reading_paused or _paused_for_settings)
+	music_player.stream_paused = reading_paused
+	fading_music.stream_paused = reading_paused
+	var title_to_town := music_player.stream == TITLE_THEME and current_screen == "town" and wanted != null
 	var crowd_audible := current_screen == "battle" and bool(Content.arena(fight.stage.arena).get("crowd", true))
+	var rain := false
+	if current_screen in ["battle", "result"]:
+		rain = Story.arena_id(fight.stage.arena) == "iron-court"
+	elif current_screen in ["town", "arena", "scout", "tournament"]:
+		rain = Story.arena_id(game.arena_index()) == "iron-court"
 	sound.set_ambience(crowd_audible, current_screen == "town", 3.1 if title_to_town else .42,
-		current_screen == "shop" and shop_type == "weapon" and ambient_level != Stage.Ambience.OFF)
+		current_screen == "shop" and shop_type == "weapon" and ambient_level != Stage.Ambience.OFF, rain)
+	# Shopping freezes the town's event clock. Rejoin its score at the same frame.
+	if current_screen == "town" and ambient_level == Stage.Ambience.FULL and _town_life != null \
+			and Story.arena_id(game.arena_index()) in ["suncrest-bastion", "crimson-reliquary", "hollowroot-vault"] and not _town_life.event.is_empty():
+		sound.play_town_event(_town_life.event, _town_life._last_time - _town_life._round_start)
 	if wanted != TITLE_THEME and _title_announcer.playing:
 		_title_announcer.stop()
 	var multiplayer := current_screen == "multiplayer" or _lan_battle
@@ -1132,7 +1179,11 @@ func _sync_audio() -> void:
 		if not incoming.playing or incoming.get_playback_position() < DEFEAT_THEME.loop_offset:
 			incoming.play(DEFEAT_THEME.loop_offset)
 	elif wanted != null and not incoming.playing:
-		incoming.play(fight.music_start(wanted) if current_screen == "battle" else 0.0)
+		var start: float = fight.music_start(wanted) if current_screen == "battle" else 0.0
+		if current_screen == "journey":
+			start = journey_view.elapsed
+		incoming.play(start)
+		incoming.stream_paused = reading_paused
 		if (wanted == _champion_track and not multiplayer and _champion_announcer.stream != null
 				and not _heard_champion_announcements.has(_champion_offer_key)):
 			_heard_champion_announcements[_champion_offer_key] = true
@@ -1223,6 +1274,16 @@ func _stage(parent: Node, kind: String, height: int = 205, arena: int = 0) -> St
 	stage.kind = kind
 	stage.ambience = ambient_level
 	if kind == "town":
+		var venue := Story.arena_id(arena)
+		if venue in ["iron-court", "glass-crucible", "suncrest-bastion", "crimson-reliquary", "hollowroot-vault"]:
+			# Winning the final resets the round counter. Never resume a champion visit after the title changes hands.
+			var allow_champion: bool = not game.state.complete and not game.tournament_in_progress() \
+				and not game.state.outcome.get("practice_defeat", false)
+			if _town_life == null or _town_life.venue_id != venue or _town_life.champion_available != allow_champion:
+				_town_life = Stage.VenueTownAmbience.new(data, arena, allow_champion)
+			stage._town_ambience = _town_life
+			stage.elapsed = _town_life._last_time
+			stage._ambient_time = stage.elapsed
 		stage.daylight = _time_of_day()
 		stage.tired = game.state.outcome.get("winner", 0) == 1
 	stage.arena = arena
@@ -1371,6 +1432,8 @@ func _resume(number: int) -> void:
 		return
 	if game.is_fallen():
 		show_menu()
+	elif not game.pending_journey().is_empty():
+		_show_journey()
 	elif game.state.pending:
 		_allocate_level()
 	# An active bout takes precedence over tournament navigation when loading a save.
@@ -1727,6 +1790,9 @@ func show_town() -> void:
 	if game.is_fallen():
 		show_menu()
 		return
+	if not game.pending_journey().is_empty():
+		_show_journey()
+		return
 	if game.state.pending:
 		_allocate_level()
 		return
@@ -1736,13 +1802,46 @@ func show_town() -> void:
 	var palette := _arena_palette()
 	_page("town", "", palette)
 	_check_stock()
-	var map := _stage(content, "town", 350)
+	var map := _stage(content, "town", 350, game.arena_index())
 	_fade_in(map)
 	map.town_sound_requested.connect(sound.play)
-	_town_destination(map, palette, Rect2(44, 375, 345, 414), "attack", "Weaponsmith", _enter_shop.bind("weapon"), "weaponsmith")
-	_town_destination(map, palette, Rect2(397, 383, 309, 301), "helmet", "Armory", _enter_shop.bind("armor"), "armory")
-	_town_destination(map, palette, Rect2(779, 410, 390, 266), "cast", "Magic shop", _enter_shop.bind("spell"), "magic_shop")
-	_town_destination(map, palette, Rect2(1231, 291, 282, 356), "trophy", "Arena", show_arena, "arena")
+	var doors: Array = [Rect2(44, 375, 345, 414), Rect2(397, 383, 309, 301), Rect2(779, 410, 390, 266), Rect2(1231, 291, 282, 356)]
+	if map._town_ambience is Stage.VenueTownAmbience:
+		doors = map._town_ambience.layout.doors
+	_town_destination(map, palette, doors[0], "attack", "Weaponsmith", _enter_shop.bind("weapon"), "weaponsmith")
+	_town_destination(map, palette, doors[1], "helmet", "Armory", _enter_shop.bind("armor"), "armory")
+	_town_destination(map, palette, doors[2], "cast", "Magic shop", _enter_shop.bind("spell"), "magic_shop")
+	_town_destination(map, palette, doors[3], "trophy", "Arena", show_arena, "arena")
+
+func _show_journey() -> void:
+	var pending: Dictionary = game.pending_journey()
+	if pending.is_empty():
+		show_town()
+		return
+	_page("journey", "")
+	journey_view = JourneyView.new()
+	journey_view.chapter = Story.chapter(pending.id)
+	journey_view.section = int(pending.section)
+	journey_view.player = game.state
+	journey_view.data = data
+	journey_view.heading_font = serif
+	journey_view.motion = ambient_level == Stage.Ambience.FULL
+	journey_view.advance_requested.connect(_advance_journey)
+	journey_view.music_changed.connect(_sync_audio.call_deferred)
+	_fill(journey_view, true)
+	content.add_child(journey_view)
+
+func _advance_journey(skip: bool) -> void:
+	if current_screen != "journey":
+		return
+	if not game.advance_journey(journey_view.chapter.id, journey_view.section, skip):
+		journey_view.save_failed(game.save_error if not game.save_error.is_empty() else "The journey could not advance.")
+		return
+	var pending: Dictionary = game.pending_journey()
+	if pending.is_empty():
+		show_town()
+	else:
+		journey_view.show_section(int(pending.section))
 
 func _arena_palette() -> ShopView:
 	return ShopView.new(str(Content.arena(game.arena_index()).get("id", "")))
@@ -1827,7 +1926,6 @@ func _close_character() -> void:
 
 
 func _enter_shop(kind: String) -> void:
-	var from_town := current_screen == "town"
 	var entering := current_screen != "shop"
 	if kind == "spell" and (entering or shop_type != kind):
 		magic_category = "Damage"
@@ -1842,8 +1940,6 @@ func _enter_shop(kind: String) -> void:
 	show_shop()
 	if current_screen == "shop":
 		_fade_in(shop_stage)
-	if from_town and current_screen == "shop":
-		sound.play("shop_bell")
 
 func show_shop(keep_preview: bool = false) -> void:
 	if game.is_fallen():
@@ -2604,6 +2700,9 @@ func _spell_checkout_input(event: InputEvent) -> bool:
 	return false
 
 func show_arena() -> void:
+	if not game.pending_journey().is_empty():
+		_show_journey()
+		return
 	if game.is_fallen():
 		show_menu()
 		return
@@ -2663,6 +2762,9 @@ func _arena_button(parent: Control, palette: ShopView, caption: String, action: 
 	return button
 
 func _scout_bout(tournament: bool) -> void:
+	if not game.pending_journey().is_empty():
+		_show_journey()
+		return
 	if game.has_active_bout():
 		return
 	var offer: Dictionary = game.scout_bout(tournament, randi())
@@ -2932,6 +3034,9 @@ func _finish_bout(outcome: Dictionary) -> void:
 		if can_revive:
 			result_next_button = _result_button(controls, palette, "Revive & retry", _revive_bout, true, "next")
 			result_next_button.tooltip_text = "Retry this round and add one revival to your Hall of Fame record."
+	elif not game.pending_journey().is_empty():
+		result_next_button = _result_button(controls, palette,
+			"See your legacy" if game.state.complete else "Continue your journey", _show_journey, true, "next")
 	elif game.state.pending:
 		_result_button(controls, palette, "Spend level-up points", _allocate_level, true)
 	else:

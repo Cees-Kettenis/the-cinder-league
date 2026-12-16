@@ -58,6 +58,7 @@ func _run() -> void:
 	_check_prepared_magic(data)
 	_check_hollowroot_spells(data)
 	_check_previous_save_version(data)
+	_check_renamed_hammer(data)
 	_check_saved_bout(data)
 	_check_legacy_bout_replay(data)
 	_check_scouting(data)
@@ -902,6 +903,29 @@ func _check_fighter_rig() -> void:
 	_check(is_equal_approx((posed[Rig.REAR_ANKLE] * Rig.local(Rig.ANKLES[0])).y, Rig.local(Rig.ANKLES[0] - Vector2(0, 30)).y),
 		"A stride beyond the leg's reach should still keep the planted foot at its floor height")
 
+func _check_empty_hands(stage: Control, data: RefCounted) -> void:
+	for arena in data.arenas.size():
+		var town := Stage.TownAmbience.new(data, 1729) if arena == 0 else Stage.VenueTownAmbience.new(data, arena)
+		town._walks.resize(2)
+		for i in 2:
+			var start := Vector2(470, 730)
+			var end := Vector2(1070, 730)
+			town._walks[i].merge({"start": 0.0, "scene": "walk", "duration": 8.0, "stop": 5.0,
+				"pause": 0.0, "period": 1.0, "route": 0, "from": start if i == 0 else end,
+				"to": end if i == 0 else start, "loadout": {} if i == 0 else {"armor": {"shield": "court_shield"}}}, true)
+		var crossing := town.pedestrians(4.0)
+		_check(crossing.size() == 2 and crossing[0].feet.distance_to(crossing[1].feet) < 1,
+			"Two walkers should pass each other in town %d" % arena)
+		for actor in crossing:
+			_check(not actor.has("greeting") and actor.pace == 1, "Passing a stranger should leave the walk uninterrupted")
+			var contacts := Stage._street_contacts(actor, 205)
+			var forward := Rig.Pose.new()
+			var back := Rig.Pose.new()
+			stage._street_step(forward, 0, contacts, 1, actor.loadout)
+			stage._street_step(back, .5, contacts, 1, actor.loadout)
+			_check(forward.weapon_arm.x < back.weapon_arm.x and forward.off_arm.x > back.off_arm.x,
+				"Empty hands swing opposite the matching leg on consecutive strides")
+
 func _check_street_walk(stage: Control, data: RefCounted) -> void:
 	var town := Stage.TownAmbience.new(data, 1729)
 	var walk: Dictionary = town._walks[0]
@@ -959,6 +983,7 @@ func _check_presentation(data: RefCounted) -> void:
 	var stage := Stage.new()
 	stage.data = data
 	_check_street_walk(stage, data)
+	_check_empty_hands(stage, data)
 	stage.full_arena = true
 	stage.kind = "battle"
 	stage.positions = [12, 17]
@@ -972,9 +997,9 @@ func _check_presentation(data: RefCounted) -> void:
 	change.action = "attack"
 	stage.animate(change)
 	var dagger_time := stage.impact_time
-	stage.left_loadout.weapon = "bellringer"
+	stage.left_loadout.weapon = "kilnfall"
 	stage.animate(change)
-	_check(stage.impact_time > dagger_time, "Bellringer should take longer to swing than a dagger")
+	_check(stage.impact_time > dagger_time, "Kilnfall should take longer to swing than a dagger")
 	change.action = "cast"
 	change.utility = "shield"
 	change.spell_id = "holdfast"
@@ -1599,6 +1624,28 @@ func _check_previous_save_version(data: RefCounted) -> void:
 		and next.slot_revision(slot) == revision, "An earlier alpha save should be flagged without rewriting it")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(run.path(slot)))
 
+func _check_renamed_hammer(data: RefCounted) -> void:
+	var run := Campaign.new(data)
+	var slot := int(Time.get_unix_time_from_system() * 1000000)
+	run.create(slot, "Foundry", 0, 0, data.build_stats("weapon", 10))
+	run.state.owned.append(Campaign.LEGACY_HAMMER_ID)
+	run.state.loadout.weapon = Campaign.LEGACY_HAMMER_ID
+	run.start_bout(false, 42)
+	var snapshot: Dictionary = run.state.snapshot
+	var hammer: Dictionary = data.items.kilnfall.duplicate()
+	hammer.id = Campaign.LEGACY_HAMMER_ID
+	hammer.damage = 37
+	snapshot.equipment[hammer.id] = hammer
+	snapshot.fighters[0].weapon = hammer
+	run.save()
+	var loaded := Campaign.new(data)
+	_check(loaded.resume(slot) and "kilnfall" in loaded.state.owned and loaded.state.loadout.weapon == "kilnfall",
+		"Existing players keep their equipped hammer")
+	_check(loaded.state.snapshot.equipment.kilnfall.damage == 37 and loaded.state.snapshot.fighters[0].weapon.name == "Kilnfall"
+		and loaded.state.snapshot.fighters[0].loadout.weapon == "kilnfall",
+		"Renaming the hammer preserves an unfinished bout's original damage")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(run.path(slot)))
+
 func _check_saved_bout(data: RefCounted) -> void:
 	var campaign := Campaign.new(data)
 	campaign.create(0, "Gladiator", 0, 0, data.build_stats("weapon", 10))
@@ -2022,6 +2069,7 @@ func _check_saved_spell_faceoff(data: RefCounted) -> void:
 	var save := Campaign.new(data)
 	if not _check(save.create(number, "Caster", 0, 0, data.build_stats("mage", 10)), "The caster fixture should save"):
 		return
+	save.state.journey = {}
 	_check(save.purchase(data.items.fireball).is_empty(), "The caster should equip a spell")
 	var offer := save.scout_bout(false, 42)
 	_check(Duel.spell_actions(offer.rival).is_empty(), "The face-off fixture should have a rival without a spell")
@@ -2046,6 +2094,7 @@ func _check_shop_requirements() -> void:
 	root.add_child(ui)
 	ui.sound.enabled = false
 	ui.game.create(0, "Gladiator", 0, 0, ui.data.stats_empty())
+	ui.game.state.journey = {}
 	var regions := {}
 	for item in ui.data.items.values():
 		if item.kind != "armor":
@@ -2086,6 +2135,7 @@ func _check_equipped_shop_selection() -> void:
 	root.add_child(ui)
 	ui.sound.enabled = false
 	ui.game.create(0, "Gladiator", 0, 0, ui.data.build_stats("weapon", 10))
+	ui.game.state.journey = {}
 	for i in 5:
 		ui.game.state.bouts = i
 		_check(ui._time_of_day() == i % 4, "Each completed regular bout should advance the town clock")
@@ -2132,6 +2182,7 @@ func _check_equipment_shop_controls() -> void:
 	root.add_child(ui)
 	ui.sound.enabled = false
 	ui.game.create(0, "Shop test", 0, 0, ui.data.build_stats("weapon", 10))
+	ui.game.state.journey = {}
 	ui.game.state.level = 16
 	ui.game.state.gold = 300
 	ui.game.state.stats.Magic = 17
@@ -2226,6 +2277,7 @@ func _check_game_buttons() -> void:
 	root.add_child(ui)
 	ui.sound.enabled = false
 	ui.game.create(0, "Gladiator", 0, 0, ui.data.build_stats("weapon", 10))
+	ui.game.state.journey = {}
 	var before_sim: Dictionary = ui.game.state.duplicate(true)
 	ui.show_simulator()
 	_find_button(ui, "Compare skills").pressed.emit()
@@ -2401,6 +2453,7 @@ func _check_regular_loss_navigation() -> void:
 	var ui = Game.instantiate()
 	root.add_child(ui)
 	ui.game.create(0, "After a loss", 0, 0, ui.data.build_stats("weapon", 10))
+	ui.game.state.journey = {}
 	ui.game.state.xp = int(ui.data.rules.xp_levels[1]) - 1
 	ui._open_bout(ui.game.start_bout(false, 42))
 	ui.fight.bout.winner = 1
@@ -2446,6 +2499,7 @@ func _check_tournament_navigation() -> void:
 	var ui = Game.instantiate()
 	root.add_child(ui)
 	ui.game.create(3, "Contender", 0, 0, ui.data.build_stats("weapon", 10))
+	ui.game.state.journey = {}
 	ui.game.state.level = 4
 	ui.game.state.xp = ui.data.rules.xp_levels[3]
 	ui.show_arena()
@@ -2484,14 +2538,20 @@ func _check_tournament_navigation() -> void:
 	ui.fight.bout.winner = 0
 	outcome = ui.game.record_turn("attack", 0)
 	ui.fight.finished.emit(outcome)
-	_check(not ui.game.tournament_in_progress() and _find_button(ui.fight, "Spend level-up points") != null,
-		"Beating the champion should release the lock and offer the required level-up")
+	_check(not ui.game.tournament_in_progress() and _find_button(ui.fight, "Continue your journey") != null,
+		"Beating the champion should release the lock and offer the saved journey before level-up")
+	_press_key(KEY_N)
+	_check(ui.current_screen == "journey" and ui.journey_view.chapter.id == "iron-court",
+		"The results shortcut should start the journey to Oren")
+	ui.journey_view.request_advance(true)
+	_check(ui.current_screen == "allocate", "Arrival keeps the earned level-up")
 	ui.free()
 
 func _check_tournament_revival() -> void:
 	var ui = Game.instantiate()
 	root.add_child(ui)
 	ui.game.create(0, "Revival contender", 0, 0, ui.data.build_stats("weapon", 40))
+	ui.game.state.journey = {}
 	ui.game.state.level = 4
 	ui.game.state.xp = ui.data.rules.xp_levels[3]
 	ui._open_bout(ui.game.start_bout(true, 42))
@@ -2510,6 +2570,7 @@ func _check_tournament_practice() -> void:
 	root.add_child(ui)
 	ui.game = Campaign.new(ui.data, true)
 	ui.game.create(0, "Practice contender", 0, 0, ui.data.build_stats("weapon", 40))
+	ui.game.state.journey = {}
 	ui.game.state.level = 4
 	ui.game.state.xp = ui.data.rules.xp_levels[3]
 	var snapshot: Dictionary = ui.game.start_bout(true, 42)
@@ -2540,6 +2601,7 @@ func _check_fight_turn_flow() -> void:
 	var ui = Game.instantiate()
 	root.add_child(ui)
 	ui.game.create(0, "Turn flow", 0, 0, ui.data.build_stats("weapon", 10))
+	ui.game.state.journey = {}
 	ui.game.state.stats.Magic = 10
 	ui.game.state.loadout.spells = ["fireball", "", "magic_shield"]
 	ui.game.state.loadout.draught = "potion"
@@ -2597,7 +2659,7 @@ func _check_music_cues() -> void:
 	for kind in ["armor", "weapon", "spell"]:
 		ui.shop_type = kind
 		_check(ui._music_for_screen() == ui.TOWN_THEME, "All shops should continue the town theme")
-	_check(ui.TOWN_THEME.loop, "The shared town theme should loop")
+	_check(ui.TOWN_THEME.loop, "The Amber Ring theme should loop")
 	ui.current_screen = "character"
 	ui.character_return = "shop"
 	_check(ui._music_for_screen() == ui.TOWN_THEME, "The character sheet should keep the town theme")
@@ -2607,9 +2669,20 @@ func _check_music_cues() -> void:
 	ui.game.state = {"arena": 0}
 	ui.fight = FightScreen.instantiate()
 	ui.add_child(ui.fight)
+	var themes := []
 	for arena in ui.data.arenas.size():
 		ui.game.state.arena = arena
 		ui.fight.stage.arena = arena
+		ui.current_screen = "town"
+		var local: AudioStreamOggVorbis = ui._music_for_screen()
+		_check(local.loop and local.resource_path not in themes, "Each town has its own looping theme")
+		themes.append(local.resource_path)
+		ui.town_music_enabled = false
+		_check(ui._music_for_screen() == null, "The town music setting mutes every town")
+		ui.town_music_enabled = true
+		for screen in ["allocate", "shop", "character", "training"]:
+			ui.current_screen = screen
+			_check(ui._music_for_screen() == local, "Keep the local theme in " + screen)
 		for screen in ["arena", "scout", "tournament", "battle"]:
 			ui.current_screen = screen
 			var track: AudioStreamOggVorbis = ui._music_for_screen()
@@ -2638,6 +2711,7 @@ func _check_champion_presentation() -> void:
 	ui.venue_music_enabled = true
 	for index in ui.data.arenas.size():
 		ui.game.create(0, "Champion test", 0, 0, ui.data.build_stats("weapon", 10))
+		ui.game.state.journey = {}
 		ui.game.state.arena = index
 		ui.game.state.level = int(ui.game.arena().cap)
 		ui.game.state.tournament = ui.game.arena().tournament.size() - 1
@@ -2727,6 +2801,7 @@ func _check_control_settings() -> void:
 	var ui = Game.instantiate()
 	root.add_child(ui)
 	ui.game.create(0, "Controls test", 0, 0, ui.data.build_stats("weapon", 10))
+	ui.game.state.journey = {}
 	var legacy := ConfigFile.new()
 	legacy.set_value("controls", "armor_helmet", KEY_1)
 	legacy.set_value("controls", "magic_damage", KEY_G)

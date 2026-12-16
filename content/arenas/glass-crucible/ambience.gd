@@ -1,6 +1,20 @@
 extends RefCounted
 
 const DESIGN_SIZE := Vector2(1000, 563)
+# The view through the town gate, measured on the 1536 x 1024 square.
+const GATE := {
+	"projection": Rect2(1230.5, 461, 295, 225),
+	"haze": Color("#f8bed0", 0.14),
+	"fade": Vector2(654.5, 662),
+	"opening": [
+		Vector2(1298, 532), Vector2(1303, 512), Vector2(1314, 493), Vector2(1327, 478),
+		Vector2(1345, 468), Vector2(1366, 462), Vector2(1387, 461), Vector2(1406, 464),
+		Vector2(1427, 472), Vector2(1444, 488), Vector2(1455, 509), Vector2(1459, 534),
+		Vector2(1456, 628), Vector2(1454, 655), Vector2(1454, 662), Vector2(1312, 662),
+		Vector2(1312, 655), Vector2(1309, 599), Vector2(1299, 594),
+	],
+}
+
 const BANNERS := [
 	[Rect2(351, 173, 47, 122), 30],
 	[Rect2(602, 173, 47, 122), 30],

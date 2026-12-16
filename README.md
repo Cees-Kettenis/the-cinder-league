@@ -5,7 +5,7 @@
 
 **The Cinder League** is a turn-based fantasy gladiator RPG for Linux, Windows, and macOS. Start with a dagger and a little gold in the Amber Ring. Fight your way through six arenas, or challenge a friend to a LAN duel.
 
-[**Download Beta 1**](https://github.com/Cees-Kettenis/the-cinder-league/releases/tag/v1.0-beta) · [Install guide](docs/install.md) · [How to play](docs/how-to-play.md) · [Combat reference](docs/combat-reference.md)
+[**Download Beta 2**](https://github.com/Cees-Kettenis/the-cinder-league/releases/tag/v2.0-beta) · [Install guide](docs/install.md) · [How to play](docs/how-to-play.md) · [Combat reference](docs/combat-reference.md)
 
 ![Valeria faces Garran Stoneward at the Suncrest Bastion. His blue Magic Shield is active and Valeria can lunge from two spaces away.](docs/assets/suncrest-bastion.webp)
 
