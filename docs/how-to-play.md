@@ -2,7 +2,7 @@
 
 [Create a gladiator](#create-a-gladiator) · [Speed runs](#speed-runs) · [Town and shops](#find-your-way-around-town) · [First bout](#fight-your-first-bout) · [Tournaments](#enter-a-tournament) · [LAN duels](#play-a-friend-over-lan) · [Hall of Fame](#hall-of-fame) · [Controls](#controls)
 
-The screenshots show the development build. All combat examples take place in the Amber Ring. See [what’s changed since Beta 2](../CHANGELOG.md#unreleased) for the new controls, timer and rankings.
+This guide covers v1.0.0. All combat examples take place in the Amber Ring.
 
 ## Create a gladiator
 
@@ -18,7 +18,7 @@ For a mixed start, try 2 each in Strength, Defence, Magic and Stamina, then 1 ea
 
 ### Speed runs
 
-Turn on **Speed run** beside **Hardcore** during character creation to show a timer at the top of the screen. You can choose either option or both. If you leave the timer hidden, the game still tracks your time.
+Turn on **Speed run** when you create a gladiator to show the timer at the top of the screen. You can use it in both standard and **Hardcore** careers. The clock runs even when the timer is hidden.
 
 The clock starts with the opening scene and stops when you defeat the final champion. Reading, pauses, settings and retries count. Character creation, time away from that career and the ending do not. Returning to the title or quitting saves your time. Choose **Continue** to pick up where you left off.
 
@@ -191,7 +191,7 @@ Open **Hall of Fame** on the title screen. The top three gladiators stand on the
 
 ![The Careers podium shows Kara in first place at the center, Valeria in second on the right and Ari in third on the left. Each record has an Inspect button.](assets/hall-of-fame.webp)
 
-Choose **Inspect** to open a gladiator's character sheet, even after replacing their save. The header shows their rank on the selected board, mode, revivals and time. **Personal best** marks your fastest qualifying finish on either board. Hover over the armor below the portrait to see each piece's name and protection. Press **Esc** or **Back to rankings** to return to the same list.
+Choose **Inspect** to open a gladiator's character sheet, even after replacing their save. The header shows their rank on the selected board, mode, revivals and time. **Personal best** marks your fastest ranked finish on either board. Hover over the armor below the portrait to see each piece's name and protection. Press **Esc** or **Back to rankings** to return to the same list.
 
 ![Valeria's active career shows time played, level 4 and zero revivals above her attributes, armor and prepared spells.](assets/gladiator-record.webp)
 

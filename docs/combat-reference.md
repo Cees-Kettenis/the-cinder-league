@@ -1,6 +1,6 @@
 # Combat reference
 
-See [How to play](how-to-play.md#fight-your-first-bout) for your first bout. The screenshots and examples use the development build with its default balance.
+See [How to play](how-to-play.md#fight-your-first-bout) for your first bout. The examples use the default combat rules in v1.0.0.
 
 ## Distance and stamina
 

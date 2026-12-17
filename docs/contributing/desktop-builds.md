@@ -20,7 +20,7 @@ git tag -a v1.0.0 -m "The Cinder League 1.0.0"
 git push origin refs/tags/v1.0.0
 ```
 
-A tag push builds the packages and publishes them with the matching changelog entry. A mismatched tag, missing entry, duplicate entry or empty notes stop the build. Both stable and beta tags publish as **Latest**, as with Beta 2. You can skip creating a draft. If a draft exists, the workflow keeps its title and replaces its notes with the changelog text. Rerunning the job leaves a published release alone.
+A tag push builds the packages and publishes them with the matching changelog entry. A mismatched tag, missing entry, duplicate entry or empty notes stop the build. The workflow marks both stable and beta releases as **Latest**. You can skip creating a draft. If a draft exists, the workflow keeps its title and replaces its notes with the changelog text. Rerunning the job leaves a published release alone.
 
 Check **Actions → Desktop release** and the public release page. Download all three archives and `SHA256SUMS.txt` into one directory and run `sha256sum -c SHA256SUMS.txt` there.
 
@@ -37,7 +37,7 @@ The script writes development archives and checksums to the ignored `dist/` fold
 To rehearse a release locally, set `RELEASE_TAG` to match the project version and changelog. This checks the tag and writes the release packages and extracted `release-notes.md` to the chosen directory without creating a tag or contacting GitHub Releases.
 
 ```bash
-RELEASE_TAG=v2.0-beta bash tools/build-release.sh dist/rehearsal
+RELEASE_TAG=v1.0.0 bash tools/build-release.sh dist/rehearsal
 ```
 
 ## Exported content

@@ -4,7 +4,7 @@ The Cinder League is a free, open-source, turn-based gladiator RPG for Linux, Wi
 
 ## Campaign
 
-Beta 1 includes the full level 1–24 campaign. The first five tournaments open the next arena. Beating Sera Fenward at the Hollowroot Vault completes the campaign.
+The v1.0.0 campaign spans six arenas and levels 1–24. The first five tournaments open the next arena. Beating Sera Fenward at the Hollowroot Vault completes the campaign.
 
 | Arena | Levels | Champion |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ Campaign playthroughs and seeded balance checks are the current baseline. Aim fo
 
 ### Where players can join
 
-Beta 1 supports LAN duels through **Multiplayer**. Steam integration is a proposal for a future release. The design below uses one menu for both modes.
+In v1.0.0, players can host or join LAN duels through **Multiplayer**. Steam integration is a proposal for a future release. The design below uses one menu for both modes.
 
 | Launch | Lobby browser | Match connection |
 | --- | --- | --- |

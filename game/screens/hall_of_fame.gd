@@ -61,7 +61,7 @@ func build(records: Array, serif: Font) -> HBoxContainer:
 		if selected:
 			explanation.text = "More tournament wins rank higher. If both gladiators have the same number of wins above zero, Hardcore comes first. Higher level, fewer revivals and faster champion times break further ties."
 		else:
-			explanation.text = "Finish all six tournaments without bonus training to qualify. The timer can stay hidden. Pauses count toward your time."
+			explanation.text = "Standard and Hardcore champions share one board. The fastest finish wins. The timer can stay hidden. Pauses count toward your time."
 		_show_board(records if selected else finishers, selected))
 	careers.button_pressed = true
 	return navigation

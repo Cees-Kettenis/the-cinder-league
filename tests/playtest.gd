@@ -2268,7 +2268,9 @@ func _check_hall_of_fame_view() -> void:
 	hall.close_inspection()
 	_find_button(hall, "Fastest times").button_pressed = true
 	captions = hall.find_children("*", "Label", true, false).map(func(label: Label) -> String: return label.text)
-	_check(captions.any(func(text): return "bonus training" in text), "Open help should follow the selected board")
+	_check(labels.any(func(label): return label.is_visible_in_tree() and "fastest finish" in label.text),
+		"Open help should follow the selected board")
+	_check(not captions.any(func(text): return "training" in text.to_lower()), "Ranking help should keep secrets hidden")
 	_check("Finisher" in captions and "00:01:01.002" in captions and "Undefeated" not in captions
 		and "Returning challenger" not in captions, "Only timed finishes belong on the fastest board")
 	_find_button(hall, "Inspect Finisher").pressed.emit()
