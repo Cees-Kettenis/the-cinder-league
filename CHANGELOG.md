@@ -1,15 +1,39 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 - 2026-12-17
 
-- Roll an editable name when creating a gladiator. Save slots show the arena and current round, and the character sheet displays the cups you’ve won.
-- Combat shows active effects below each fighter’s crests. Shops dim locked items and show the exact gold shortfall on the buy button.
-- Settings groups shortcuts by activity. Story buttons show the keys for pausing and continuing. The Hall of Fame explains each board and marks your fastest ranked finish.
-- Every career now tracks time from the opening scene to the final victory. Enable **Speed run** during character creation to see the timer. Pauses and settings count. Time away from the career does not.
-- The Hall of Fame now has a fastest times leaderboard and a podium for the top three gladiators on each board. Inspect any saved or archived gladiator to see their character sheet, mode, revivals and time.
-- The coin toss, rematch and in-fight settings use the selected arena’s colors. In LAN duels, the action buttons show when it’s your turn.
-- Multiplayer hosts can choose a build preset while waiting for an opponent. Switching presets now updates every displayed attribute.
-- Dropdowns, context menus and tooltips use the game’s colors. **Replace save** shows the current gladiator and slot before you confirm.
+### The First Crown
+
+https://github.com/user-attachments/assets/5b6b29e3-48e2-4245-a886-f5a621a3cb80
+
+The champion still has half their health. You've got enough stamina for one more swing. Luckily, they're standing at the edge of the arena.
+
+A **Power** attack is more likely to miss, but one clean hit could send them into the pit. Do you take the chance?
+
+**The Cinder League** is a free, turn-based gladiator RPG for Linux, Windows and macOS. You start in the Amber Ring with a dagger and a little gold. Six tournaments stand between you and the title of League Champion.
+
+### What's in v1.0.0
+
+- **Six arenas, six champions.** Fight your way through a 24-level campaign. Seven story chapters introduce the people behind the tournaments. Each town has its own music and daily routines, with 19 rare events to spot along the way.
+- **Build your own gladiator.** Spend your winnings on a heavier weapon, better armor or a spell that changes how you fight. A fireball can reach a rival your blade can't. A well-timed taunt can make them come to you.
+- **Turn the fight around.** Scout your opponent before you commit. Compare reach, plan your opening move and keep enough stamina to get out of trouble. In a tournament, either fighter can go over the edge.
+- **Challenge a friend over LAN.** Pick an arena and a level cap. You each get two minutes to build a fighter from the same budget. Lose the duel? Change your tactics in a rematch without risking your campaign saves.
+- **Make the podium.** The top three gladiators on each Hall of Fame board stand on the podium in their own gear. Inspect an old champion, try a different build and see if you can beat your best time.
+- **One life, six tournaments.** Turn on **Hardcore** and every fight counts. Even a loss in a regular bout ends your career. Pair it with **Speed run** to race the clock on a single life.
+
+### Returning players
+
+You can continue your Beta 2 career. To set a time on the **Fastest times** board, start a new career.
+
+### Download and play
+
+Choose the archive for your system under **Assets** and extract it before playing. The macOS build hasn't been playtested on a Mac yet. If you try it, I'd love to hear how it runs.
+
+[Install guide](https://github.com/Cees-Kettenis/the-cinder-league/blob/v1.0.0/docs/install.md) · [How to play](https://github.com/Cees-Kettenis/the-cinder-league/blob/v1.0.0/docs/how-to-play.md) · [Report a bug](https://github.com/Cees-Kettenis/the-cinder-league/issues/new)
+
+Thank you to everyone who played the early builds and shared feedback.
+
+**How fast can you win all six tournaments without a single revival?**
 
 ## 2.0-beta - 2026-12-16
 
