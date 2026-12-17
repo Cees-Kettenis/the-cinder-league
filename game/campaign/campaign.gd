@@ -247,7 +247,8 @@ func hall_of_fame() -> Array[Dictionary]:
 
 static func fastest_times(records: Array) -> Array:
 	var finishers := records.filter(func(record: Dictionary) -> bool:
-		return record.status == "Champion" and record.get("elapsed_ms", 0) > 0 and not record.get("used_training", false))
+		return record.status == "Champion" and record.get("elapsed_ms", 0) > 0 \
+			and not record.get("used_training", false) and not record.get("custom_balance", false))
 	finishers.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
 		if left.elapsed_ms != right.elapsed_ms:
 			return left.elapsed_ms < right.elapsed_ms
@@ -281,6 +282,7 @@ func _add_record(file: String, archived: bool, seen: Dictionary, scores: Array[D
 	scores.append({"name": str(saved.get("name", "Gladiator")), "level": int(saved.get("level", 1)),
 		"xp": int(saved.get("xp", 0)), "crowns": int(saved.get("arena", 0)) + int(complete), "status": status,
 		"elapsed_ms": elapsed, "used_training": used_training,
+		"custom_balance": saved.get("custom_balance", false),
 		"stats": data.stats_empty().merged(saved.stats, true), "loadout": loadout,
 		"skin": int(saved.get("skin", 0)), "hair": int(saved.get("hair", 0)),
 		"revivals": int(saved.get("revivals", 0)), "hardcore": bool(saved.get("hardcore", false))})
@@ -290,6 +292,9 @@ func _add_record(file: String, archived: bool, seen: Dictionary, scores: Array[D
 func save() -> void:
 	if slot < 1:
 		return
+	# Keep the flag if the player switches back to bundled rules before finishing.
+	if data.custom_balance and not state.complete:
+		state.custom_balance = true
 	if _clock_running:
 		state.elapsed_ms = elapsed_ms()
 	var destination := path(slot)
@@ -715,7 +720,7 @@ func settle(winner: int) -> Dictionary:
 	state.xp += earned_xp
 	consider_level_up()
 	state.outcome = {"winner": winner, "gold": earned_gold, "xp": earned_xp,
-		"unlocked": int(state.arena) > previous_arena, "complete": state.complete,
+		"unlocked": int(state.arena) > previous_arena, "complete": snapshot.tournament and state.complete,
 		"fallen": is_fallen(), "practice_defeat": practice_defeat}
 	state.active_bout = {}
 	if winning and snapshot.tournament and (int(state.arena) > previous_arena or state.complete):

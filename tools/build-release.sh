@@ -74,6 +74,8 @@ run_checked env XDG_DATA_HOME="$scratch/test-data" \
   "$godot_bin" --headless --path "$project" --script tests/playtest.gd
 run_checked env XDG_DATA_HOME="$scratch/journey-data" \
   "$godot_bin" --headless --path "$project" --script tests/campaign_journeys.gd
+run_checked env XDG_DATA_HOME="$scratch/lan-data" \
+  "$godot_bin" --headless --path "$project" --script tests/lan_multiplayer.gd
 
 cat > "$scratch/notices/START-HERE.txt" <<EOF
 The Cinder League $version

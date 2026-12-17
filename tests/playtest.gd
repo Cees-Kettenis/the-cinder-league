@@ -66,6 +66,7 @@ func _run() -> void:
 	_check_defeats(data)
 	_check_hardcore(data)
 	_check_career_clock(data)
+	_check_custom_balance_time(data)
 	await _check_save_replacement(data)
 	_check_hall_of_fame_view()
 	_check_saved_spell_faceoff(data)
@@ -2147,6 +2148,33 @@ func _check_career_clock(data: RefCounted) -> void:
 	for archive in DirAccess.get_files_at(Campaign.RETIRED_DIR):
 		if archive.begins_with("gladiator_%d_" % slot):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(Campaign.RETIRED_DIR.path_join(archive)))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(career.path(slot)))
+
+func _check_custom_balance_time(data: RefCounted) -> void:
+	var slot := int(Time.get_unix_time_from_system() * 1000000)
+	var path := "user://balance-%d.json" % slot
+	var custom := Data.new()
+	var draft := Content.bundled_profile()
+	for extra_gold in [0, 500]:
+		draft.rules.starting_gold += extra_gold
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		file.store_string(JSON.stringify(draft))
+		file.close()
+		_check(custom.load_profile(path).is_empty() and custom.custom_balance == (extra_gold > 0),
+			"Only a changed balance draft should disqualify runs")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var career := Campaign.new(custom)
+	career.create(slot, "Playtester", 0, 0, data.build_stats("weapon", 10))
+	career.leave_career()
+	career = Campaign.new(data)
+	_check(career.resume(slot), "A custom career should resume with bundled rules")
+	career._clock_origin_ms -= 1000
+	career.state.complete = true
+	career.leave_career()
+	var records: Array[Dictionary] = []
+	career._add_record(career.path(slot), false, {}, records)
+	_check(records.size() == 1 and records[0].elapsed_ms > 0 and Campaign.fastest_times(records).is_empty(),
+		"Restoring bundled rules should keep the custom career on Careers only")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(career.path(slot)))
 
 func _check_save_replacement(data: RefCounted) -> void:

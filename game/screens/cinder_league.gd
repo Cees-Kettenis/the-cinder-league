@@ -302,7 +302,7 @@ func _ready() -> void:
 	modal_shade.hide()
 	add_child(modal_shade)
 	modal_shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	var profile_path := USER_BALANCE if FileAccess.file_exists(USER_BALANCE) else Data.DEFAULT_FILE
+	var profile_path := USER_BALANCE if OS.is_debug_build() and FileAccess.file_exists(USER_BALANCE) else Data.DEFAULT_FILE
 	# Fall back to bundled balance if a saved custom profile is invalid.
 	var err := data.load_profile(profile_path)
 	if not err.is_empty():
@@ -798,9 +798,10 @@ func _settings_contents(menu: VBoxContainer, palette: ShopView) -> ScrollContain
 		_button(shops, "Simulator", func() -> void:
 			settings_popup.hide()
 			show_simulator())
-		_button(shops, "Playtest balance", func() -> void:
-			settings_popup.hide()
-			show_balance())
+		if OS.is_debug_build():
+			_button(shops, "Playtest balance", func() -> void:
+				settings_popup.hide()
+				show_balance())
 	var supplies := palette.card(menu, 6)
 	_title(supplies, "Combat supplies", 21)
 	var flow := HFlowContainer.new()
@@ -3483,7 +3484,8 @@ func show_simulator() -> void:
 	_button(actions, "Run death match", simulate.bind("death"))
 	_button(actions, "Run campaign", simulate.bind("campaign"))
 	_button(actions, "Compare skills", simulate.bind("compare"))
-	_button(actions, "Playtest balance", show_balance)
+	if OS.is_debug_build():
+		_button(actions, "Playtest balance", show_balance)
 	sim_output = TextEdit.new()
 	sim_output.editable = false
 	sim_output.add_theme_color_override("font_readonly_color", TEXT)

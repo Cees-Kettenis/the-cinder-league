@@ -88,6 +88,8 @@ Keep the seed, level, loadout, and ruleset when reporting a matchup. See [Testin
 
 ## Change the balance profile
 
-Open **Playtest balance** from Settings or the simulator. **Apply and save profile** validates the draft and stores it at `user://balance.override.json`. To restore the bundled values, choose **Load bundled draft into editor**, then apply it.
+In the editor or a debug build, open **Playtest balance** from Settings or the simulator. **Apply and save profile** validates the draft and stores it at `user://balance.override.json`. To restore the bundled values, choose **Load bundled draft into editor**, then apply it.
+
+Release builds ignore the override and hide the balance editor. Careers played with custom balance keep their times on **Careers** but cannot qualify for **Fastest times**, even after switching back to bundled rules.
 
 The bundled profile combines [shared rules](../../content/balance.json) with arena and gear definitions. To test a complete override from the terminal, pass `--balance=/absolute/path/balance.json`. The simulator uses the bundled profile by default. Balance edits apply to new bouts. Existing bouts keep the rules, equipment, seed, and rewards recorded at entry.

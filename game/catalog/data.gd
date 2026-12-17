@@ -24,6 +24,7 @@ const STAT_PATTERNS := {
 }
 
 var profile: Dictionary
+var custom_balance := false
 var rules: Dictionary
 var moves: Dictionary
 var distances: Dictionary
@@ -36,7 +37,8 @@ func load_profile(path: String = DEFAULT_FILE) -> String:
 	var bundled := Content.bundled_profile()
 	if bundled.is_empty():
 		return "Bundled balance content could not be loaded."
-	if path == DEFAULT_FILE or path == ProjectSettings.globalize_path(DEFAULT_FILE):
+	var use_bundled := path == DEFAULT_FILE or path == ProjectSettings.globalize_path(DEFAULT_FILE)
+	if use_bundled:
 		profile = bundled.duplicate(true)
 	else:
 		if not FileAccess.file_exists(path):
@@ -47,6 +49,8 @@ func load_profile(path: String = DEFAULT_FILE) -> String:
 		if not json.data is Dictionary:
 			return "Balance must be a JSON object."
 		profile = json.data
+	# Applying the bundled draft in the editor also writes an override file.
+	custom_balance = not use_bundled and profile != bundled
 	for section in ["rules", "moves", "distances", "items", "arenas"]:
 		if not profile.has(section) or typeof(profile[section]) != typeof(bundled[section]):
 			return "Missing or invalid balance section: " + section

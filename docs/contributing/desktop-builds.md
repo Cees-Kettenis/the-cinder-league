@@ -4,7 +4,7 @@ See [Install and run](../install.md) to play a published build.
 
 ## Build on GitHub
 
-Select **Actions → Desktop release → Run workflow** and choose the branch to build. The job imports assets, runs the content and playtest checks, and exports Linux x86-64, Windows x86-64, and macOS Universal. Download the three packages and their SHA-256 checksums from the `cinder-league-desktop` artifact.
+Select **Actions → Desktop release → Run workflow** and choose the branch to build. The job imports assets, checks content, runs campaign and two-client LAN tests, and exports Linux x86-64, Windows x86-64, and macOS Universal. Download the three packages and their SHA-256 checksums from the `cinder-league-desktop` artifact.
 
 The [release workflow](../../.github/workflows/release.yml) pins Godot and its export templates. Manual runs build test packages with a `-dev` suffix and never publish a release.
 

@@ -535,6 +535,10 @@ func _run() -> void:
 		ui._advance_journey(false)
 	check(ui.current_screen == "town" and ui.game.state.complete and ui.game.pending_journey().is_empty(),
 		"Finishing the epilogue returns to the champion's final town")
+	check(not ui.game.start_bout(false, 912).is_empty(), "Champions can still play regular bouts")
+	var encore: Dictionary = ui.game.settle(0)
+	check(not encore.complete and not encore.unlocked and ui.game.state.complete and ui.game.pending_journey().is_empty(),
+		"A regular win after the epilogue must not celebrate the championship again")
 	var after: Stage.VenueTownAmbience = ui._town_life
 	var cues := []
 	after.sound_requested.connect(func(cue): cues.append(cue))
