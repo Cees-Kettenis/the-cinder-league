@@ -5,6 +5,9 @@
 | Download or run the game | [Install and run](install.md) |
 | See what changed in each release | [Changelog](../CHANGELOG.md) |
 | Create a gladiator and fight my first bout | [How to play](how-to-play.md) |
+| Compare equipment or change a prepared spell | [Gear](how-to-play.md#compare-gear) · [Spells and potions](how-to-play.md#prepare-spells-and-a-potion) |
+| Understand the badges and damage numbers in a fight | [Active effects](combat-reference.md#active-effects) · [Reading a hit](combat-reference.md#reading-a-hit) |
+| Change shortcuts or look up a default key | [Controls](how-to-play.md#controls) |
 | Time a run or inspect a past gladiator | [Speed runs](how-to-play.md#speed-runs) · [Hall of Fame](how-to-play.md#hall-of-fame) |
 | Play a friend over the local network | [LAN duels](how-to-play.md#play-a-friend-over-lan) |
 | Find a missing lobby or check firewall ports | [LAN troubleshooting](how-to-play.md#if-the-lobby-is-missing) |
