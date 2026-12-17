@@ -3,6 +3,8 @@
   <img src="docs/assets/readme-banner.png" alt="The Cinder League" width="680" />
 </h1>
 
+https://github.com/user-attachments/assets/5b6b29e3-48e2-4245-a886-f5a621a3cb80
+
 **The Cinder League** is a turn-based fantasy gladiator RPG for Linux, Windows, and macOS. Start with a dagger and a little gold in the Amber Ring. Fight your way through six arenas, or challenge a friend to a LAN duel.
 
 [**Download Beta 2**](https://github.com/Cees-Kettenis/the-cinder-league/releases/tag/v2.0-beta) · [Install guide](docs/install.md) · [How to play](docs/how-to-play.md) · [Combat reference](docs/combat-reference.md) · [Changelog](CHANGELOG.md)
