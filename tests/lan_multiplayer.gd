@@ -279,7 +279,9 @@ func run() -> void:
 	if host.lan._host.bout.turn != 0 or guest.lan._socket != socket:
 		fail("A stale request affected the new match or replaced its connection.")
 		return
-	guest.lan.leave_lobby()
+	if not await _check_guard_display():
+		return
+	guest._lan_leave.pressed.emit()
 	if not await wait_for(func() -> bool: return host.lan.state.is_empty(), "Leaving the duel should close the host session."):
 		return
 	if host._music_for_screen() != lobby_music or guest._music_for_screen() != lobby_music:
@@ -337,6 +339,26 @@ func _press(client: Control, binding: String) -> void:
 	event.keycode = client.key_bindings[binding]
 	event.pressed = true
 	client._input(event)
+
+func _check_guard_display() -> bool:
+	var defender := host if host.fight.bout.active == 0 else guest
+	var opponent := guest if defender == host else host
+	for turn in 3:
+		var actor := opponent if turn == 1 else defender
+		var waiting := defender if turn == 1 else opponent
+		_press(actor, "battle_guard" if turn == 0 else "battle_advance")
+		if not await wait_for(func() -> bool:
+			return not waiting.fight._locked and not actor.fight._versus_animating,
+			"Both clients should finish the turn before checking the fighter cards."):
+			return false
+		if actor.fight.hud.action_layer.visible or not waiting.fight.hud.action_layer.visible:
+			return fail("Only the player who can act should see the controls.")
+		for client in [defender, opponent]:
+			var cards: Array = client.fight.hud.fighter_cards
+			var side := 0 if client == defender else 1
+			if cards[side].guard.is_visible_in_tree() != (turn < 2) or cards[1 - side].status.visible:
+				return fail("Guard should follow the same fighter on both screens until their next action.")
+	return true
 
 func _check_forward_step(mover: Control, opponent: Control) -> bool:
 	var local_stage = mover.fight.stage

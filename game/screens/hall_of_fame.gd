@@ -24,6 +24,7 @@ var _rankings: VBoxContainer
 var _board: ScrollContainer
 var _sheet: VBoxContainer
 var _inspect_button: Button
+var _personal_bests: Array = []
 var _serif: Font
 var _palette := ShopView.new("suncrest-bastion")
 
@@ -36,13 +37,32 @@ func build(records: Array, serif: Font) -> HBoxContainer:
 	var navigation := _masthead(_rankings)
 	var careers := _button(navigation, "Careers")
 	var fastest := _button(navigation, "Fastest times")
+	var finishers := Campaign.fastest_times(records)
+	if not finishers.is_empty():
+		_personal_bests = finishers.filter(func(record): return record.elapsed_ms == finishers[0].elapsed_ms)
+	var help := _button(navigation, "?")
+	help.custom_minimum_size.x = 42
+	help.accessibility_name = "How rankings work"
+	help.tooltip_text = help.accessibility_name
+	var rules := _panel(_rankings, Color("#281f19"), LINE, 12)
+	var explanation := _label(rules, "", 16, TEXT)
+	explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rules.hide()
+	help.toggle_mode = true
+	help.toggled.connect(func(open: bool) -> void:
+		rules.visible = open
+		_palette.style_button(help, open))
 	var group := ButtonGroup.new()
 	for tab in [careers, fastest]:
 		tab.toggle_mode = true
 		tab.button_group = group
 		tab.toggled.connect(func(selected: bool) -> void: _palette.style_button(tab, selected))
 	careers.toggled.connect(func(selected: bool) -> void:
-		_show_board(records if selected else Campaign.fastest_times(records), selected))
+		if selected:
+			explanation.text = "More tournament wins rank higher. If both gladiators have the same number of wins above zero, Hardcore comes first. Higher level, fewer revivals and faster champion times break further ties."
+		else:
+			explanation.text = "Finish all six tournaments without bonus training to qualify. The timer can stay hidden. Pauses count toward your time."
+		_show_board(records if selected else finishers, selected))
 	careers.button_pressed = true
 	return navigation
 
@@ -126,6 +146,8 @@ func _inspect(record: Dictionary, rank: int, source: Button) -> void:
 	_summary_stat(heading, "Tournaments won", str(record.crowns))
 	_summary_stat(heading, "Revivals", str(record.revivals))
 	var caption := "Finish time" if record.status == "Champion" else "Time played"
+	if record in _personal_bests:
+		caption = "Personal best"
 	var time := _time(record)
 	_summary_stat(heading, caption, time, MUTED if time == UNKNOWN_TIME else GOLD, 1.6)
 	var back := _button(heading, "Back to rankings")

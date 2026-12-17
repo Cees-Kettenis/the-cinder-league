@@ -54,9 +54,9 @@ func _column_width(column: Control, minimum: int, weight: float) -> void:
 func _heading(parent: Control, caption: String) -> void:
 	_palette.label(parent, caption, 25).add_theme_font_override("font", _serif)
 
-func _tile(parent: Control, height: int, expand: bool = true) -> PanelContainer:
+func _tile(parent: Control, height: int, expand: bool = true, padding: int = 9) -> PanelContainer:
 	var tile := PanelContainer.new()
-	tile.add_theme_stylebox_override("panel", _palette.frame(_palette.base.darkened(.06), _palette.edge.darkened(.24), 9))
+	tile.add_theme_stylebox_override("panel", _palette.frame(_palette.base.darkened(.06), _palette.edge.darkened(.24), padding))
 	tile.custom_minimum_size.y = height
 	if expand:
 		tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -112,7 +112,7 @@ func _loadout(parent: Control, fighter: Dictionary, items: Dictionary, slots: in
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	equipment.add_child(scroll)
 	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 6)
+	rows.add_theme_constant_override("separation", 4)
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rows.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.add_child(rows)
@@ -126,7 +126,7 @@ func _loadout(parent: Control, fighter: Dictionary, items: Dictionary, slots: in
 
 func _gear_tile(parent: Control, caption: String, fallback: String, item: Dictionary, item_icon: Callable,
 		spell_slot: bool = false) -> void:
-	var tile := _tile(parent, 46 if spell_slot else 58)
+	var tile := _tile(parent, 36 if spell_slot else 49, true, 5)
 	var row := _row(tile, 10)
 	if spell_slot:
 		var number := _palette.label(row, caption, 15, ShopView.MUTED)
@@ -134,9 +134,9 @@ func _gear_tile(parent: Control, caption: String, fallback: String, item: Dictio
 		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var art: Texture2D = item_icon.call(item) if not item.is_empty() else null
 	if art == null:
-		_glyph(row, fallback, 33 if spell_slot else 38)
+		_glyph(row, fallback, 25 if spell_slot else 33)
 	else:
-		_palette.icon(row, art, 33 if spell_slot else 38)
+		_palette.icon(row, art, 25 if spell_slot else 33)
 	var copy := VBoxContainer.new()
 	copy.add_theme_constant_override("separation", 0)
 	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL

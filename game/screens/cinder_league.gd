@@ -18,6 +18,7 @@ const LanScreen = preload("res://game/multiplayer/lan_screen.gd")
 const VersusMatch = preload("res://game/multiplayer/versus_match.gd")
 const VersusArenaOverlay = preload("res://game/multiplayer/versus_arena_overlay.gd")
 const Content = preload("res://game/catalog/content_catalog.gd")
+const GladiatorNames = preload("res://game/catalog/gladiator_names.gd")
 const Appearance = preload("res://game/catalog/appearance.gd")
 const BackdropArt = preload("res://game/screens/backdrop_art.gd")
 const ShopView = preload("res://game/screens/shops/shop_view.gd")
@@ -25,6 +26,7 @@ const CharacterView = preload("res://game/screens/character/character_view.gd")
 const FighterInspector = preload("res://game/screens/fighter_inspector.gd")
 const HallOfFame = preload("res://game/screens/hall_of_fame.gd")
 const ArenaView = preload("res://game/screens/arena/arena_view.gd")
+const TournamentCup = preload("res://game/screens/arena/tournament_cup.gd")
 const ResultCoinStack = preload("res://game/screens/arena/result_coin_stack.gd")
 const Symbol = preload("res://game/screens/ui_symbol.gd")
 const TITLE_LOGO = preload("res://game/screens/title/league-logo.webp")
@@ -145,7 +147,7 @@ var lan := LanSession.new()
 var _lan_screen: LanScreen
 var _lan_player_name := ""
 var _lan_battle := false
-var _lan_status: Label
+var _lan_leave: Button
 var _lan_overlay: VersusArenaOverlay
 var _lan_outcome_ready := false
 var page_notice := ""
@@ -164,6 +166,7 @@ var allocation_metrics: Dictionary = {}
 var confirm_button: Button
 var creation_error: Label
 var name_input: LineEdit
+var _gladiator_names := GladiatorNames.new()
 var creation_stage: Control
 var allocation_mode := AllocationMode.CREATE
 var shop_type := "armor"
@@ -193,6 +196,7 @@ var _just_available := {}
 var display_mode: int = DisplayMode.WINDOWED
 var window_mode_before_fullscreen := Window.MODE_WINDOWED
 var settings_popup: PopupPanel
+var _popup_ideal_size: Vector2i
 var modal_shade: ColorRect
 var _paused_for_settings := false
 var _was_paused_before_settings := false
@@ -323,7 +327,7 @@ func _input(event: InputEvent) -> void:
 				_show_pause()
 			elif event.keycode == key_bindings.next:
 				journey_view.request_advance(false)
-			elif event.keycode == KEY_SPACE:
+			elif event.keycode == _reading_pause_key():
 				journey_view.toggle_pause()
 			else:
 				return
@@ -496,12 +500,12 @@ func _town_destination(stage: Control, palette: ShopView, building: Rect2, symbo
 	var sign_panel := PanelContainer.new()
 	sign_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sign_panel.add_theme_stylebox_override("panel", palette.frame(
-		Color(palette.base.darkened(.20), .95), palette.edge, 7))
+		Color(palette.base.darkened(.38), .98), palette.edge.lightened(.12), 10))
 	sign_position.add_child(sign_panel)
 	var contents := _row(sign_panel)
 	contents.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	contents.add_child(Symbol.make(symbol, 22))
-	palette.label(contents, caption, 16).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	palette.label(contents, caption, 17).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var keycap := palette.keycap(contents, _key_name(action))
 	_track_shortcut(button, caption, action, keycap)
 	# Map the source-art hitbox onto the painted building as the window resizes.
@@ -650,9 +654,15 @@ func _show_popup(section: String, back: String = "") -> void:
 			_sync_audio()
 	if is_instance_valid(fight):
 		fight.set_input_blocked(true)
-	var palette := ShopView.new("amber-ring") if game.state.is_empty() or current_screen == "create" else _arena_palette()
+	var palette: ShopView
+	if is_instance_valid(fight):
+		palette = fight.hud.palette
+	elif game.state.is_empty() or current_screen == "create":
+		palette = ShopView.new("amber-ring")
+	else:
+		palette = _arena_palette()
 	settings_popup.theme = _arena_controls_theme(palette)
-	var menu := palette.card(settings_popup, 12)
+	var menu := palette.card(settings_popup, 10)
 	var panel: Control = menu.get_parent()
 	panel.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_title(menu, section, 30)
@@ -669,17 +679,17 @@ func _show_popup(section: String, back: String = "") -> void:
 			_button(footer, "Reset defaults", _reset_control_bindings)
 			_space(footer)
 			primary = _settings_close_button(footer, back)
-			var available := get_viewport_rect().size - Vector2(32, 32)
 			# Fit the control groups before scrolling, with room for the footer to stay visible.
 			var columns: Control = scroll.get_child(0)
 			var height := panel.get_combined_minimum_size().y + columns.get_combined_minimum_size().y
 			height -= scroll.get_combined_minimum_size().y
-			popup_size = Vector2i(minf(1024.0, available.x), ceilf(minf(height + 12.0, available.y)))
+			popup_size = Vector2i(1450, ceili(height + 12.0))
 	if primary == null:
 		primary = _settings_close_button(menu, back)
 	palette.style_button(primary, true)
 	popup_size.y = maxi(popup_size.y, ceili(panel.get_combined_minimum_size().y))
-	settings_popup.popup_centered(popup_size)
+	_popup_ideal_size = popup_size
+	settings_popup.popup_centered(popup_size.min(Vector2i(get_viewport_rect().size) - Vector2i(32, 32)))
 	primary.grab_focus()
 
 func _close_settings_popup() -> void:
@@ -707,8 +717,8 @@ func _arena_controls_theme(palette: ShopView) -> Theme:
 	var themed := theme.duplicate() as Theme
 	themed.set_stylebox("panel", "PopupPanel", StyleBoxEmpty.new())
 	palette.style_popups(themed)
-	for type in ["Button", "OptionButton", "CheckButton"]:
-		themed.set_stylebox("normal", type, palette.frame(palette.base, palette.edge.darkened(.22), 8))
+	for type in ["Button", "OptionButton", "CheckButton", "LineEdit"]:
+		themed.set_stylebox("normal", type, palette.frame(palette.base, palette.edge.darkened(.22), 6))
 		themed.set_stylebox("hover", type, palette.frame(palette.base.lightened(.12), palette.edge, 8))
 		themed.set_stylebox("pressed", type, palette.frame(palette.base.lightened(.18), ShopView.GOLD, 8))
 		themed.set_stylebox("hover_pressed", type, palette.frame(palette.base.lightened(.20), ShopView.GOLD, 8))
@@ -752,34 +762,66 @@ func _settings_contents(menu: VBoxContainer, palette: ShopView) -> ScrollContain
 	scroll.follow_focus = true
 	menu.add_child(scroll)
 	_fill(scroll, true)
-	var columns := _row(scroll, 10)
+	var columns := GridContainer.new()
+	columns.columns = 4
+	columns.add_theme_constant_override("h_separation", 12)
+	columns.add_theme_constant_override("v_separation", 12)
+	scroll.add_child(columns)
 	_fill(columns)
-	var general := palette.card(columns, 9)
+	# Reflow the shortcut groups when a larger UI scale leaves too little width.
+	scroll.resized.connect(func() -> void:
+		var required := 36.0
+		for group in columns.get_children():
+			required += group.get_combined_minimum_size().x
+		columns.columns = 4 if scroll.size.x >= required else 2)
+	var general := palette.card(columns, 7)
 	_fill(general.get_parent())
 	general.get_parent().size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_title(general, "Display", 23)
 	_display_settings(general)
 	_title(general, "Audio", 23)
 	_audio_settings(general)
-	_binding_group(general, "Arena shortcuts", ARENA_CONTROLS)
 	_binding_group(general, "Multiplayer", VERSUS_CONTROLS)
-	if current_screen in ["menu", "slots"]:
-		_title(general, "Playtesting", 23)
-		_button(general, "Simulator", func() -> void:
-			settings_popup.hide()
-			show_simulator())
-		_button(general, "Playtest balance", func() -> void:
-			settings_popup.hide()
-			show_balance())
 	var navigation := palette.card(columns, 7)
 	_fill(navigation.get_parent())
 	_binding_group(navigation, "Navigation", NAVIGATION_CONTROLS)
-	_binding_group(navigation, "Combat", BATTLE_CONTROLS)
+	_binding_group(navigation, "Arena", ARENA_CONTROLS)
+	var combat := palette.card(columns, 7)
+	_fill(combat.get_parent())
+	_binding_group(combat, "Combat", BATTLE_CONTROLS)
 	var shops := palette.card(columns, 7)
 	_fill(shops.get_parent())
 	_binding_group(shops, "Shops", SHOP_CONTROLS)
 	_binding_group(shops, "Shop tabs", SHOP_TAB_CONTROLS)
-	_binding_group(shops, "Combat supplies", BATTLE_SUPPLY_CONTROLS)
+	if current_screen in ["menu", "slots"]:
+		_title(shops, "Playtesting", 23)
+		_button(shops, "Simulator", func() -> void:
+			settings_popup.hide()
+			show_simulator())
+		_button(shops, "Playtest balance", func() -> void:
+			settings_popup.hide()
+			show_balance())
+	var supplies := palette.card(menu, 6)
+	_title(supplies, "Combat supplies", 21)
+	var flow := HFlowContainer.new()
+	# Reserve one row before the popup measures its contents and the flow has a width.
+	flow.custom_minimum_size.y = 32
+	flow.add_theme_constant_override("h_separation", 10)
+	supplies.add_child(flow)
+	for action: String in BATTLE_SUPPLY_CONTROLS:
+		var group := _row(flow, 5)
+		_fill(group)
+		group.alignment = BoxContainer.ALIGNMENT_CENTER
+		var caption: String = BATTLE_SUPPLY_CONTROLS[action]
+		var short_name := "Potion" if action == "battle_potion" else caption.trim_prefix("Prepared ").capitalize()
+		_label(group, short_name, 15).size_flags_vertical = SIZE_SHRINK_CENTER
+		_binding_button(group, action, caption, 44)
+	# Keep all four groups in view when the popup is shorter at high UI scales.
+	menu.resized.connect(func() -> void:
+		var compact := menu.size.y < 750
+		menu.add_theme_constant_override("separation", 6 if compact else 10)
+		for group in [general, navigation, combat, shops]:
+			group.add_theme_constant_override("separation", 3 if compact else 7))
 	binding_notice = _settings_notice(menu)
 	_refresh_control_settings()
 	return scroll
@@ -790,13 +832,16 @@ func _binding_group(list: VBoxContainer, heading: String, actions: Dictionary) -
 		var row := _row(list, 9)
 		_label(row, actions[action], 15).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_space(row)
-		var button := _button(row, "", func() -> void:
-			binding_action = "" if binding_action == action else action
-			binding_notice.hide()
-			_refresh_control_settings())
-		button.custom_minimum_size = Vector2(94, 36)
-		button.accessibility_name = "Rebind " + actions[action]
-		binding_buttons[action] = button
+		_binding_button(row, action, actions[action], 88)
+
+func _binding_button(row: Control, action: String, caption: String, width: int) -> void:
+	var button := _button(row, "", func() -> void:
+		binding_action = "" if binding_action == action else action
+		binding_notice.hide()
+		_refresh_control_settings())
+	button.custom_minimum_size = Vector2(width, 32)
+	button.accessibility_name = "Rebind " + caption
+	binding_buttons[action] = button
 
 func _binding_caption(action: String) -> String:
 	for group in [NAVIGATION_CONTROLS, ARENA_CONTROLS, SHOP_CONTROLS, SHOP_TAB_CONTROLS, BATTLE_CONTROLS, BATTLE_SUPPLY_CONTROLS, VERSUS_CONTROLS]:
@@ -818,6 +863,8 @@ func _refresh_control_settings() -> void:
 
 	for entry in shortcut_labels:
 		_update_shortcut_label(entry)
+	if current_screen == "journey" and is_instance_valid(journey_view):
+		journey_view.set_shortcuts(_key_name("next"), OS.get_keycode_string(_reading_pause_key()))
 	if current_screen == "battle" and is_instance_valid(fight):
 		fight.set_shortcuts(key_bindings, _key_name)
 		if _lan_battle:
@@ -1009,7 +1056,7 @@ func _apply_ui_scale() -> void:
 func _fit_popup() -> void:
 	if is_instance_valid(settings_popup) and settings_popup.visible:
 		var area := Vector2i(get_viewport_rect().size)
-		settings_popup.size = settings_popup.size.min(area - Vector2i(32, 32))
+		settings_popup.size = _popup_ideal_size.min(area - Vector2i(32, 32))
 		settings_popup.position = (area - settings_popup.size) / 2
 
 func _display_settings(menu: VBoxContainer) -> void:
@@ -1352,9 +1399,11 @@ func _show_title(selecting_slot: bool) -> void:
 		if OS.is_debug_build():
 			_title_menu_button(lockup, "Fighter Inspector", _show_fighter_inspector)
 		return
-	var slots := _row(content)
+	var slots := _row(content, 12)
+	var palette := ShopView.new("amber-ring")
+	slots.theme = _arena_controls_theme(palette)
 	for number in range(1, Campaign.SLOT_COUNT + 1):
-		var card := _card(slots)
+		var card := palette.card(slots, 8)
 		_fill(card.get_parent())
 		var saved: Dictionary = game.read_slot(number)
 		if saved.get("invalid", false):
@@ -1373,6 +1422,7 @@ func _show_title(selecting_slot: bool) -> void:
 			var name_label := _title(saved_name, "%s · Lv. %d" % [saved.name, saved.level], 19)
 			name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			_fill(name_label)
+			_label(card, _slot_location(saved), 15, SAND)
 			if saved.get("fallen", false):
 				_label(card, "Fallen", 16, RED)
 				if Campaign.can_revive(saved):
@@ -1380,6 +1430,21 @@ func _show_title(selecting_slot: bool) -> void:
 			else:
 				_button(card, "Continue", _resume.bind(number), true)
 			_button(card, "Replace save", _confirm_replace.bind(number))
+
+func _slot_location(saved: Dictionary) -> String:
+	var index := int(saved.get("arena", 0))
+	if index < 0 or index >= data.arenas.size():
+		return "Unknown arena"
+	var venue: Dictionary = data.arenas[index]
+	var round_index := int(saved.get("tournament", 0))
+	# A pre-migration save may only have a snapshot and no active_bout field.
+	var snapshot: Dictionary = saved.get("snapshot", {})
+	var active: bool = not saved.get("active_bout", snapshot).is_empty() and saved.get("outcome", {}).is_empty()
+	if round_index > 0 or ((active or saved.get("fallen", false)) and snapshot.get("tournament", false)):
+		return "%s  ·  Round %d of %d" % [venue.name, round_index + 1, venue.tournament.size()]
+	if active:
+		return "%s  ·  In battle" % venue.name
+	return venue.name
 
 func _title_menu_button(parent: Control, caption: String, action: Callable) -> void:
 	var button := _button(parent, caption, action)
@@ -1562,7 +1627,7 @@ func _allocate_training() -> void:
 
 func _character_form(palette: ShopView) -> void:
 	var creating := allocation_mode == AllocationMode.CREATE
-	var action := "Enter town"
+	var action := "Begin career"
 	match allocation_mode:
 		AllocationMode.CREATE:
 			_title(content, "Create gladiator", 31)
@@ -1630,7 +1695,14 @@ func _character_appearance(preview: Control, palette: ShopView) -> void:
 	name_input.custom_minimum_size.y = 42
 	name_input.add_theme_stylebox_override("normal", palette.frame(palette.base, palette.edge, 9))
 	name_input.add_theme_stylebox_override("focus", palette.frame(Color.TRANSPARENT, ShopView.GOLD, 0))
-	preview.add_child(name_input)
+	var names := _row(preview, 6)
+	names.add_child(name_input)
+	_fill(name_input)
+	var dice := _icon_button(names, "dice", "Generate name", func() -> void:
+		name_input.text = _gladiator_names.roll()
+		_update_point_total())
+	palette.style_button(dice)
+	dice.custom_minimum_size = Vector2(42, 42)
 	name_input.text_changed.connect(func(_value: String) -> void: _update_point_total())
 	var looks := _row(preview, 6)
 	palette.label(looks, "Skin", 15)
@@ -1899,6 +1971,13 @@ func show_town() -> void:
 	_town_destination(map, palette, doors[2], "cast", "Magic shop", _enter_shop.bind("spell"), "magic_shop")
 	_town_destination(map, palette, doors[3], "trophy", "Arena", show_arena, "arena")
 
+func _reading_pause_key() -> int:
+	# Back and Next can both be rebound, including to Space.
+	for code in [KEY_SPACE, KEY_P, KEY_R]:
+		if code not in [key_bindings.back, key_bindings.next]:
+			return code
+	return KEY_SPACE
+
 func _show_journey() -> void:
 	var pending: Dictionary = game.pending_journey()
 	if pending.is_empty():
@@ -1907,6 +1986,7 @@ func _show_journey() -> void:
 	_page("journey", "")
 	journey_view = JourneyView.new()
 	journey_view.chapter = Story.chapter(pending.id)
+	journey_view.set_shortcuts(_key_name("next"), OS.get_keycode_string(_reading_pause_key()))
 	journey_view.section = int(pending.section)
 	journey_view.player = game.state
 	journey_view.data = data
@@ -2024,7 +2104,18 @@ func _character_sheet() -> void:
 	var palette := _arena_palette()
 	_page("character", "", palette)
 	var heading := _row(content)
-	_title(heading, game.state.name, 34)
+	var fighter_name := _title(heading, game.state.name, 34)
+	fighter_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	fighter_name.tooltip_text = fighter_name.text
+	_fill(fighter_name)
+	for index in data.arenas.size():
+		var won: bool = index < game.arena_index() or game.state.complete
+		var cup := TournamentCup.new(index, 46, serif)
+		cup.tooltip_text = "%s · %s" % [data.arenas[index].name, "Won" if won else "Not won"]
+		cup.accessibility_name = cup.tooltip_text
+		if not won:
+			cup.modulate = Color(.55, .55, .55, .45)
+		heading.add_child(cup)
 	_space(heading)
 	if game.training_points() > 0:
 		var training := _button(heading, "Spend %d training points" % game.training_points(), _allocate_training)
@@ -2093,7 +2184,6 @@ func show_shop(keep_preview: bool = false) -> void:
 		var action: Callable = _select_armor.bind(filter) if armor else _select_magic.bind(filter)
 		_shop_tab(shop_view.tabs, caption, filters[filter], action, filter == (armor_slot if armor else magic_category))
 	var columns := _stock_columns()
-	shop_view.headings.add_theme_constant_override("separation", 5)
 	var name_heading := shop_view.label(shop_view.headings, "Item", 14, ShopView.MUTED)
 	_fill(name_heading)
 	for column in columns:
@@ -2199,6 +2289,7 @@ func _add_stock_row(item: Dictionary, columns: Array) -> void:
 	button.custom_minimum_size.y = 54
 	button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var line := shop_view.inset_row(button)
+	line.add_theme_constant_override("separation", ShopView.STOCK_GAP)
 	shop_view.icon(line, _item_icon(item), 34)
 	var name_parent: Control = line
 	var show_weapon_lock: bool = item.kind == "weapon" and not locked.is_empty()
@@ -2503,6 +2594,8 @@ func _select_spell_slot(index: int) -> void:
 func _refresh_equipment_detail(item: Dictionary) -> void:
 	for id in shop_entries:
 		shop_view.style_button(shop_entries[id], id == item.id)
+		var locked_row: bool = id != item.id and not data.lock_reason(game.state, data.items[id]).is_empty()
+		shop_entries[id].modulate = Color(.76, .76, .76) if locked_row else Color.WHITE
 	shop_title.text = item.name
 	_clear(shop_requirements)
 	shop_requirements.hide()
@@ -2538,17 +2631,10 @@ func _refresh_equipment_detail(item: Dictionary) -> void:
 		spell_slot_notice.text = "Slot %d · %s per fight" % [prepared_slot + 1, "2 casts" if upgraded else "1 cast"]
 	elif equipped:
 		spell_slot_notice.text = "Equipped"
-	elif locked.is_empty() and not affordable:
-		spell_slot_notice.text = "Not enough gold"
-	elif prepared and locked.is_empty() and not replacing and not choosing:
+	elif prepared and affordable and locked.is_empty() and not replacing and not choosing:
 		spell_slot_notice.text = "Prepare in slot %d" % (shop_spell_slot + 1)
 	spell_slot_notice.visible = not spell_slot_notice.text.is_empty()
-	var notice_color := ShopView.MUTED
-	if equipped:
-		notice_color = GREEN
-	elif not affordable:
-		notice_color = RED
-	spell_slot_notice.add_theme_color_override("font_color", notice_color)
+	spell_slot_notice.add_theme_color_override("font_color", GREEN if equipped else ShopView.MUTED)
 	if item.kind == "armor":
 		var current: Dictionary = data.items.get(game.state.loadout.armor.get(item.slot, ""), {})
 		var old := int(current.get("armor", 0))
@@ -2597,16 +2683,22 @@ func _set_shop_buy_caption(item: Dictionary) -> void:
 	var has_price := upgrading or (not equipped and not owned and (not needs_slot or shop_buy.disabled))
 	var action := "Equip" if owned else ("Choose slot" if needs_slot else "Buy")
 	var caption := "Buy & equip" if action == "Buy" and item.kind in ["armor", "weapon"] else action
+	var shortfall := 0
 	if upgrading:
-		caption = "Buy second cast" if game.state.gold >= price else "Need"
+		caption = "Buy second cast"
+		shortfall = price - int(game.state.gold)
 	elif equipped:
 		caption = "Prepared" if prepared else "Equipped"
 	elif not data.lock_reason(game.state, item).is_empty():
 		caption = "Locked"
-	elif not owned and game.state.gold < item.price:
-		caption = "Need"
+	elif not owned:
+		shortfall = price - int(game.state.gold)
 	shop_buy.visible = (not equipped or upgrading) and spell_checkout == SpellCheckout.CLOSED
 	shop_view.style_button(shop_buy, true, not shop_buy.disabled)
+	if shortfall > 0:
+		caption = "%d gold short" % shortfall
+		has_price = false
+		shop_buy.add_theme_color_override("font_disabled_color", Color("#ffb08e"))
 	var amount := " %d" % price if has_price else ""
 	shop_buy.accessibility_name = caption + amount
 	_clear(shop_buy)
@@ -2964,6 +3056,7 @@ func _show_multiplayer() -> void:
 	_lan_battle = false
 	_lan_outcome_ready = false
 	_page("multiplayer", "Multiplayer")
+	content.theme = _arena_controls_theme(ShopView.new("amber-ring"))
 	_lan_screen = LanScreen.new()
 	_lan_screen.ambient_level = ambient_level
 	_lan_screen.serif = serif
@@ -2976,14 +3069,13 @@ func _show_multiplayer() -> void:
 		lan.browse()
 
 func _lan_updated(state: Dictionary) -> void:
-	if _lan_battle and is_instance_valid(_lan_status):
+	if _lan_battle and is_instance_valid(_lan_overlay):
 		match int(state.phase):
 			VersusMatch.Phase.TOSS:
 				_lan_overlay.update_toss(int(state.seconds))
 				_lan_screen.notify_opponent_ready(state)
 			VersusMatch.Phase.FIGHT:
 				_lan_overlay.hide()
-				_lan_status.text = "Your turn" if not state.token.is_empty() else "Opponent’s turn"
 				fight.begin_versus(int(state.first))
 			VersusMatch.Phase.RESULT:
 				if _lan_outcome_ready and _lan_overlay.visible:
@@ -3026,13 +3118,12 @@ func _open_lan_bout(opening: Dictionary) -> void:
 	fight.stage.ambience = ambient_level
 	fight.start(serif, is_instance_valid(settings_popup), _item_icon)
 	fight.set_shortcuts(key_bindings, _key_name)
-	var row := _row(fight, 8)
-	row.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	row.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	row.offset_top = 24
-	_lan_status = _label(row, "", 18)
-	_button(row, "Leave lobby", lan.leave_lobby)
-	_lan_overlay = VersusArenaOverlay.new()
+	_lan_leave = _button(fight, "Leave lobby", lan.leave_lobby)
+	fight.hud.palette.style_button(_lan_leave)
+	_lan_leave.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_lan_leave.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_lan_leave.position.y = 24
+	_lan_overlay = VersusArenaOverlay.new(fight.hud.palette)
 	fight.add_child(_lan_overlay)
 	_lan_overlay.decision.connect(_lan_arena_decision)
 	_lan_overlay.show_toss(opening.names, fight.local_side, int(opening.toss), _key_name)
@@ -3067,7 +3158,7 @@ func _finish_lan_bout(_outcome: Dictionary) -> void:
 	fight.celebrate()
 	_sync_audio()
 	var announcement := _announce_bout_result(won, "", draw)
-	_lan_status.get_parent().hide()
+	_lan_leave.hide()
 	if not won and not draw:
 		await _reveal_defeat(announcement)
 		if not is_instance_valid(announcement) or not announcement.is_inside_tree():
@@ -3131,9 +3222,10 @@ func _finish_bout(outcome: Dictionary) -> void:
 	current_screen = "result"
 	_sync_audio()
 	fight.celebrate()
-	var announcement := _announce_bout_result(won, detail)
+	var championship: bool = won and (outcome.get("unlocked", false) or outcome.get("complete", false))
+	var announcement := _announce_bout_result(won, detail, false, championship)
 	# Match the visible arena even when the win has already unlocked the next one.
-	var palette := ShopView.new(str(Content.arena(fight.stage.arena).get("id", "")))
+	var palette: ShopView = fight.hud.palette
 	var result := palette.card(fight, 8)
 	var panel: PanelContainer = result.get_parent()
 	panel.name = "BoutResults"
@@ -3214,7 +3306,7 @@ func _reveal_defeat(overlay: Control) -> void:
 	var settle := overlay.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	settle.tween_property(overlay, "scale", Vector2.ONE, .28)
 
-func _announce_bout_result(won: bool, detail: String, draw: bool = false) -> Control:
+func _announce_bout_result(won: bool, detail: String, draw: bool = false, championship: bool = false) -> Control:
 	var overlay := CenterContainer.new()
 	overlay.name = "BoutAnnouncement"
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -3222,6 +3314,11 @@ func _announce_bout_result(won: bool, detail: String, draw: bool = false) -> Con
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var text := _column(overlay, 3)
 	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if championship:
+		var cup := TournamentCup.new(fight.stage.arena, 110, serif)
+		cup.name = "TournamentCup"
+		cup.mouse_filter = MOUSE_FILTER_IGNORE
+		text.add_child(cup)
 	var caption := _label(text, "DRAW" if draw else ("VICTORY" if won else "DEFEAT"), 76,
 		TEXT if draw else (Color("#e3ffed") if won else Color("#efb1a4")))
 	var engraved := FontVariation.new()

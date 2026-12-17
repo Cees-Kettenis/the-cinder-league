@@ -6,6 +6,7 @@ const STONE = preload("res://game/screens/town/backdrop-compact.webp")
 const TEXT := Color("#f5e8d4")
 const GOLD := Color("#efc586")
 const MUTED := Color("#dcc8ac")
+const STOCK_GAP := 13
 const PALETTES := {
 	"amber-ring": [Color("#433026"), Color("#956a48")],
 	"iron-court": [Color("#262f3a"), Color("#677c90")],
@@ -73,7 +74,7 @@ func build(parent: Control, has_tabs: bool, catalog_share: float) -> void:
 	inset.add_theme_constant_override("margin_right", 9)
 	catalog.add_child(inset)
 	headings = HBoxContainer.new()
-	headings.add_theme_constant_override("separation", 5)
+	headings.add_theme_constant_override("separation", STOCK_GAP)
 	inset.add_child(headings)
 	stock_scroll = ScrollContainer.new()
 	stock_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -133,12 +134,14 @@ func frame(fill: Color, line: Color, padding: int) -> StyleBoxFlat:
 	style.bg_color = fill
 	style.border_color = line
 	style.set_border_width_all(1)
-	style.set_corner_radius_all(5)
+	style.set_corner_radius_all(4)
 	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
 		style.set_content_margin(side, padding)
 	return style
 
 func style_popups(target: Theme) -> void:
+	target.set_stylebox("scroll", "VScrollBar", frame(base.darkened(.55), base.darkened(.55), 5))
+	target.set_stylebox("grabber", "VScrollBar", frame(edge.lightened(.1), edge, 4))
 	var surface := base.darkened(.48)
 	var rim := edge.lerp(GOLD, .38)
 	target.set_stylebox("panel", "PopupMenu", frame(surface, rim, 5))

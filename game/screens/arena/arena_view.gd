@@ -37,17 +37,17 @@ func fighter_name(stage: Stage, side: int, fighter: Dictionary, level: int, epit
 	var card := _palette.card(stage, 0)
 	var panel: PanelContainer = card.get_parent()
 	panel.add_theme_stylebox_override("panel", _palette.frame(Color(_palette.base.darkened(.38), .93), _palette.edge, 8))
-	var name := _palette.label(card, "%s · Lv. %d" % [fighter.name, level], 19)
+	var name := _palette.label(card, "%s · Lv. %d" % [fighter.name, level], 21)
 	name.add_theme_font_override("font", _serif)
 	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name.tooltip_text = name.text
-	var name_width := name.get_theme_font("font").get_string_size(name.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+	var name_width := name.get_theme_font("font").get_string_size(name.text, HORIZONTAL_ALIGNMENT_LEFT, -1, name.get_theme_font_size("font_size")).x
 	if not epithet.is_empty():
-		var subtitle := _palette.label(card, epithet, 12, ShopView.GOLD)
+		var subtitle := _palette.label(card, epithet, 16, ShopView.GOLD)
 		subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		subtitle.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		var subtitle_width := subtitle.get_theme_font("font").get_string_size(epithet, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		var subtitle_width := subtitle.get_theme_font("font").get_string_size(epithet, HORIZONTAL_ALIGNMENT_LEFT, -1, subtitle.get_theme_font_size("font_size")).x
 		name_width = maxf(name_width, subtitle_width)
 	var place := func() -> void:
 		var feet := stage.preview_feet(side)
@@ -64,7 +64,7 @@ func faceoff(stage: Control, caption: String, player: Dictionary, rival: Diction
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var card := _palette.card(center, 8)
+	var card := _palette.card(center, 6)
 	var panel: PanelContainer = card.get_parent()
 	panel.name = "FaceoffComparison"
 	var title := _palette.label(card, caption, 26)
@@ -73,10 +73,10 @@ func faceoff(stage: Control, caption: String, player: Dictionary, rival: Diction
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	card.add_child(scroll)
-	var list := _column(scroll, 6)
+	var list := _column(scroll, 4)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if not champion.is_empty():
-		var lore := _palette.label(list, champion.lore, 12, ShopView.MUTED)
+		var lore := _palette.label(list, champion.lore, 14, ShopView.MUTED)
 		lore.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_compare(list, "Combat stats", "You", "Rival")
 	_compare(list, "Health", player.max_hp, rival.max_hp, "health")
@@ -86,7 +86,7 @@ func faceoff(stage: Control, caption: String, player: Dictionary, rival: Diction
 	details.text = "Show all stats"
 	_palette.style_button(details)
 	list.add_child(details)
-	var extra := _column(list, 4)
+	var extra := _column(list, 1)
 	if not champion.is_empty():
 		var signature := _palette.label(extra, "%s · %s" % [champion.armor_name, champion.weapon_name], 14, ShopView.GOLD)
 		signature.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -112,9 +112,9 @@ func faceoff(stage: Control, caption: String, player: Dictionary, rival: Diction
 	_kit(kits, rival, data.items, item_icon)
 	var actions := _column(card, 6)
 	var fit := func() -> void:
-		panel.custom_minimum_size.x = clampf(stage.size.x * .33, 326.0, 470.0)
+		panel.custom_minimum_size.x = clampf(stage.size.x * .36, 350.0, 520.0)
 		var chrome := title.get_combined_minimum_size().y + actions.get_combined_minimum_size().y + 36.0
-		scroll.custom_minimum_size.y = minf(list.get_combined_minimum_size().y, maxf(96.0, stage.size.y * .90 - chrome))
+		scroll.custom_minimum_size.y = minf(list.get_combined_minimum_size().y, maxf(96.0, stage.size.y * .97 - chrome))
 	stage.resized.connect(fit)
 	actions.minimum_size_changed.connect(fit)
 	list.minimum_size_changed.connect(fit)
@@ -128,7 +128,16 @@ func faceoff(stage: Control, caption: String, player: Dictionary, rival: Diction
 
 func _compare(parent: Control, caption: String, left: Variant, right: Variant, icon: String = "") -> HBoxContainer:
 	var tile := PanelContainer.new()
-	tile.add_theme_stylebox_override("panel", _palette.frame(_palette.base, _palette.edge.darkened(.24), 3))
+	var numeric := left is int or left is float
+	var style: StyleBoxFlat
+	if numeric:
+		style = _palette.frame(Color.TRANSPARENT, _palette.edge.darkened(.30), 1)
+		style.set_border_width_all(0)
+		style.border_width_bottom = 1
+		style.set_corner_radius_all(0)
+	else:
+		style = _palette.frame(_palette.base.darkened(.28), _palette.edge.darkened(.38), 3)
+	tile.add_theme_stylebox_override("panel", style)
 	parent.add_child(tile)
 	var row := _row(tile, 6)
 	var player := _score(row, left)
@@ -139,7 +148,7 @@ func _compare(parent: Control, caption: String, left: Variant, right: Variant, i
 		center.add_child(Symbol.make(icon, 19))
 	_palette.label(center, caption, 15)
 	var rival := _score(row, right)
-	if (left is int or left is float) and left != right:
+	if numeric and left != right:
 		var higher := player if left > right else rival
 		higher.add_theme_color_override("font_color", Color("#96d4ad"))
 	return row
@@ -151,7 +160,7 @@ func _score(row: HBoxContainer, value: Variant) -> Label:
 	return score
 
 func _kit(parent: Control, fighter: Dictionary, items: Dictionary, item_icon: Callable) -> void:
-	var kit := _palette.card(parent, 4)
+	var kit := _palette.card(parent, 2)
 	kit.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var spells := Duel.spell_actions(fighter)
 	if spells.is_empty():

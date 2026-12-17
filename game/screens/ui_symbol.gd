@@ -38,6 +38,10 @@ static func paint(canvas: CanvasItem, key: String, origin: Vector2, extent: floa
 	# Glyph geometry uses a 32 by 32 grid and scales to the requested extent.
 	canvas.draw_set_transform(origin, 0, Vector2.ONE * extent / 32.0)
 	match key:
+		"dice":
+			canvas.draw_rect(Rect2(3,3,26,26), GOLD, false, 2.0, true)
+			for at in [Vector2(9,9),Vector2(23,9),Vector2(16,16),Vector2(9,23),Vector2(23,23)]:
+				canvas.draw_circle(at, 2.25, CREAM)
 		"attack", "strength", "lunge":
 			if key == "lunge":
 				_line(canvas, [Vector2(2,10), Vector2(13,10)], GOLD, 2.5)

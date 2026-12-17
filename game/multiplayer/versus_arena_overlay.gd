@@ -6,7 +6,7 @@ signal decision(action: String)
 const ShopView = preload("res://game/screens/shops/shop_view.gd")
 const Symbol = preload("res://game/screens/ui_symbol.gd")
 
-var _palette := ShopView.new("amber-ring")
+var _palette: ShopView
 var _card: VBoxContainer
 var _status: Label
 var _clock: Label
@@ -15,6 +15,9 @@ var _keycaps := {}
 var _key_name: Callable
 var _toss_revealed := false
 var _seconds := 0
+
+func _init(palette: ShopView) -> void:
+	_palette = palette
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE

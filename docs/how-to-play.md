@@ -6,9 +6,9 @@ All screenshots come from the first arena in the development build. If you're pl
 
 ## Create a gladiator
 
-Choose **Play**, select a save slot, and give your gladiator a name. Spend all ten starting points to begin. **Strength** helps with melee damage and weapon requirements. **Defence** opens better armor. **Magic** unlocks stronger spells and more prepared slots, and **Stamina** helps you move and fight for longer. The first few points in Strength, Magic and Charisma give extra damage. You can invest in several paths as you level up.
+Choose **Play**, select a save slot, and give your gladiator a name. Click the die beside the name field for a suggestion. You can edit the name or roll again. Spend all ten starting points to begin. **Strength** helps with melee damage and weapon requirements. **Defence** opens better armor. **Magic** unlocks stronger spells and more prepared slots, and **Stamina** helps you move and fight for longer. The first few points in Strength, Magic and Charisma give extra damage. You can invest in several paths as you level up.
 
-For a mixed start, try 2 each in Strength, Defence, Magic and Stamina, then 1 each in Attack and Vitality. Watch the damage and movement previews change as you move points around. Choose **Enter town** when you’re ready.
+For a mixed start, try 2 each in Strength, Defence, Magic and Stamina, then 1 each in Attack and Vitality. Watch the damage and movement previews change as you move points around. Choose **Begin career** when you’re ready.
 
 ![Valeria has 48 health, 34 stamina and two spell slots. Speed run is on beside the unchecked Hardcore option.](assets/creation.webp)
 
@@ -24,15 +24,17 @@ Careers started before the timer was added show `--:--:---` in the [Hall of Fame
 
 Win all six tournaments to become League Champion.
 
-After a championship, choose **Continue your journey** to see why you leave and who awaits you. Each passage lasts 20 seconds. Press **Space** to pause or resume, **N** to continue, or choose **Skip story** to go straight to arrival. You keep your rewards and level-up points. If you quit, your save resumes at the start of the current passage.
+After a championship, choose **Continue your journey** to see why you leave and who awaits you. Each passage lasts 20 seconds. Press **Space** to pause or resume, **N** to continue, or choose **Skip story** to go straight to arrival. The buttons show your current shortcuts. If you bind **Next** or **Back** to **Space**, pause moves to **P**, or **R** if **P** is taken. You keep your rewards and level-up points. If you quit, your save resumes at the start of the current passage.
 
 ## Find your way around town
 
-Town cycles through morning, afternoon, evening and night as you complete bouts. The lighting has no effect on shop prices or combat. Click a building to visit it. The signs show the shortcut for each destination. Open **Character** to review your attributes, combat stats, and equipped gear.
+Town cycles through morning, afternoon, evening and night as you complete bouts. The lighting has no effect on shop prices or combat. Click a building to visit it. The signs show the shortcut for each destination. Open **Character** to review your attributes, combat stats, and equipped gear. The six cups beside your name light up as you win each arena’s tournament.
 
 ![The timer sits above the Amber Ring town square. Press W for the Weaponsmith, A for the Armory, M for the Magic shop or B for the Arena.](assets/town-square.webp)
 
 ### Compare gear
+
+Locked items appear dimmer. Select one to check its requirements. If you meet the requirements but can’t afford the item, the buy button shows how much more gold you need.
 
 The **Weaponsmith** compares the highlighted weapon’s damage, reach, and stamina cost with what you carry. Choose **Preview swing** to see your gladiator try it without buying or equipping it. Here the short sword adds three damage per normal attack for the same stamina cost and reach as the dagger.
 
@@ -74,6 +76,8 @@ Buying a spell into an empty slot prepares it immediately. To replace a spell, s
 
 ![An Amber Ring bout with health, armor, and stamina crests above the fighters and movement and attack controls around the player.](assets/amber-ring.webp)
 
+Active effects appear below each fighter’s crests. **Guarding** increases block chance and **Provoked** restricts the next action. **Ward** shows how much damage your shield can absorb on the next hit. **Etching** counts the weapon hits that still deal bonus damage.
+
 When a hit lands, the number appears above the fighter who took it. A red splash marks a wound. A shield means the fighter blocked part of the hit. See [Reading a hit](combat-reference.md#reading-a-hit) for examples.
 
 In a standard career, regular rivals yield below **20% health**. A strong spell or damaging Taunt can end the fight in one turn. A loss costs up to eight gold. Use **Next Bout** to scout a new rival, or return to town to adjust your gear.
@@ -113,7 +117,7 @@ Both players need the same game version. A duel uses separate gladiators and lea
 1. **Host a lobby.** Open **Multiplayer**, enter your name and a lobby name, then choose a **Build cap** and **Fight arena**. Set a password if you want one and select **Host**.
 2. **Join a friend.** On the second computer, open **Multiplayer**, enter a name and select **Join** beside the lobby.
 3. **Build your fighter.** The host can choose a **Build preset** while waiting. Once both players join, you have two minutes to switch presets, adjust attributes and choose gear. Both players get the same point budget. Select **Ready** to lock in.
-4. **Fight.** The coin toss winner picks who goes first. After the duel, both players can choose **Rematch** to change their builds and fight again.
+4. **Fight.** The coin toss winner picks who goes first. Your fighter is always on the left. Action buttons appear on your turn, and each fighter’s active effects stay visible under their crests. After the duel, both players can choose **Rematch** to change their builds and fight again.
 
 ![The Build preset menu is open with Mage selected. Both players have two minutes to prepare for a level 4 duel in the Amber Ring.](assets/lan-presets.webp)
 
@@ -136,13 +140,13 @@ In **Settings**, **UI scale** defaults to **Automatic** and adapts to your windo
 
 **Ambient effects** defaults to **Full**. Select **Reduced** to keep gentle lighting and cloth movement without the passing crowds, or **Off** for still backgrounds. Combat actions and spell previews keep playing in every mode.
 
-Each of the three slots saves separately and records resolved turns, so **Continue** returns you to an unfinished bout or the next tournament round. **Replace save** starts a new gladiator and archives the prior career after you finish creating the replacement.
+Choose **Play** to see each gladiator’s current arena and any tournament round in progress. Each of the three slots saves separately and records resolved turns, so **Continue** returns you to an unfinished bout or the next tournament round. **Replace save** starts a new gladiator and archives the prior career after you finish creating the replacement.
 
 ![The Replace save confirmation identifies Valeria in slot 1 and explains that her record stays in the Hall of Fame.](assets/replace-save.webp)
 
 ### Hall of Fame
 
-Open **Hall of Fame** on the title screen. The top three gladiators stand on the podium in their saved gear.
+Open **Hall of Fame** on the title screen. The top three gladiators stand on the podium in their saved gear. Select **?** beside the tabs to see how the current board works.
 
 **Careers** ranks Hardcore champions first. When mode, tournament wins, level and revivals are tied, a recorded time beats a missing time. If both champions have times, the faster finish wins the tie.
 
@@ -150,7 +154,7 @@ Open **Hall of Fame** on the title screen. The top three gladiators stand on the
 
 ![The Careers podium shows Kara in first place at the center, Valeria in second on the right and Ari in third on the left. Each record has an Inspect button.](assets/hall-of-fame.webp)
 
-Choose **Inspect** to open a gladiator's character sheet, even after replacing their save. The header shows their rank on the selected board, mode, revivals and time. Hover over the armor below the portrait to see each piece's name and protection. Press **Esc** or **Back to rankings** to return to the same list.
+Choose **Inspect** to open a gladiator's character sheet, even after replacing their save. The header shows their rank on the selected board, mode, revivals and time. **Personal best** marks your fastest qualifying finish on either board. Hover over the armor below the portrait to see each piece's name and protection. Press **Esc** or **Back to rankings** to return to the same list.
 
 ![Valeria's active career shows time played, level 4 and zero revivals above her attributes, armor and prepared spells.](assets/gladiator-record.webp)
 
@@ -163,7 +167,8 @@ Choose **Inspect** to open a gladiator's character sheet, even after replacing t
 | **A / W / M** | Open the Armory, Weaponsmith, or Magic shop from town or another shop. |
 | **R / U / F** | Choose a regular bout or tournament at the Arena, then confirm the fight from the face-off. |
 | **T** | Return to town when available from the results bar. |
-| **N** | Scout the next bout or tournament match, or revive and retry after a tournament death. |
+| **N** | Continue a story, scout the next bout or tournament match, or revive and retry after a tournament death. |
+| **Space** | Pause or resume a story. |
 | **← / →** | Step back or forward during your turn. |
 | **↓ / ↑** | Leap back or forward. |
 | **Q / W / E** | Quick, normal, or power attack. **W** becomes Lunge at the right distance. |

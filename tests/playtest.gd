@@ -2045,6 +2045,13 @@ func _check_career_clock(data: RefCounted) -> void:
 	var slot := int(Time.get_unix_time_from_system() * 1000000)
 	var career: Campaign = ui.game
 	ui._create_character(slot)
+	ui.draft = data.build_stats("weapon", 10)
+	var roll := _find_button(ui, "Generate name")
+	roll.pressed.emit()
+	var suggested: String = ui.name_input.text
+	roll.pressed.emit()
+	_check(not suggested.is_empty() and suggested != ui.name_input.text and ui.name_input.editable
+		and not _find_button(ui, "Begin career").disabled, "Rolling a name should refresh creation and allow editing")
 	var speed_run := _find_button(ui, "Speed run")
 	if not _check(speed_run != null and not speed_run.button_pressed, "The run clock should be opt-in"):
 		ui.free()
@@ -2053,7 +2060,6 @@ func _check_career_clock(data: RefCounted) -> void:
 	_check(ui.draft_speed_run and not ui.draft_hardcore and career.elapsed_ms() == 0,
 		"Setting up a speed run should neither count creation time nor enable Hardcore")
 	ui.name_input.text = "Runner"
-	ui.draft = data.build_stats("weapon", 10)
 	ui._confirm_character()
 	_check(ui.current_screen == "journey" and ui.journey_view.has_node("RunClock"),
 		"The opening passage should display the clock")
@@ -2062,6 +2068,21 @@ func _check_career_clock(data: RefCounted) -> void:
 	_check(career.elapsed_ms() >= 65000 and ui.journey_view.get_node("RunClock").can_process(),
 		"The clock should keep ticking under settings")
 	ui.settings_popup.hide()
+	ui.key_bindings.next = KEY_SPACE
+	ui._refresh_control_settings()
+	var advance := _find_button(ui.journey_view, "Continue")
+	var pause := _find_button(ui.journey_view, "Pause reading")
+	_check(advance.find_children("*", "Label", true, false).any(func(label): return label.text == "Space")
+		and pause.find_children("*", "Label", true, false).any(func(label): return label.text == "P"),
+		"Story buttons should show distinct shortcuts after rebinding Next to Space")
+	_press_key(KEY_P)
+	_check(ui.journey_view.reading_paused and _find_button(ui.journey_view, "Resume reading") == pause,
+		"The displayed pause shortcut should pause the story and change the caption")
+	_press_key(KEY_SPACE)
+	_press_key(KEY_SPACE)
+	_check(ui.journey_view.section == 2 and _find_button(ui.journey_view, "Arrive") == advance,
+		"The advance shortcut should work while paused and offer arrival on the last passage")
+	ui.key_bindings.next = KEY_N
 	ui._advance_journey(true)
 	_check(ui.shell.has_node("StatusBar/RunClock"), "The town status bar should show the clock")
 	ui.show_menu()
@@ -2084,6 +2105,8 @@ func _check_career_clock(data: RefCounted) -> void:
 	ui._close_character()
 	ui._open_bout(career.start_bout(false, 71))
 	_check(ui.fight.has_node("RunClock"), "The campaign clock should remain visible in combat")
+	_check(ui._slot_location(career.read_slot(slot)).ends_with("In battle"),
+		"Save slots should identify an unfinished regular bout")
 	ui.show_menu()
 	ui._create_character(slot, career.slot_revision(slot))
 	_check(not _find_button(ui, "Speed run").button_pressed, "A new career should reset the speed run option")
@@ -2206,6 +2229,10 @@ func _check_hall_of_fame_view() -> void:
 		and "Active" in captions and "Revivals" in captions and "2" in captions,
 		"The Hall of Fame should display the podium and remaining career rows")
 	_check(captions.count("--:--:---") == 2, "Untimed careers should show a placeholder on the podium and in the table")
+	var help := _find_button(hall, "How rankings work")
+	help.button_pressed = true
+	_check(labels.any(func(label): return label.is_visible_in_tree() and "tournament wins" in label.text),
+		"Ranking help should explain the current board")
 	_find_button(hall, "Inspect Undefeated").pressed.emit()
 	captions = hall._sheet.find_children("*", "Label", true, false).map(func(label: Label) -> String: return label.text)
 	_check("Hardcore" in captions and "Revivals" in captions and "Finish time" in captions and "--:--:---" in captions,
@@ -2213,11 +2240,12 @@ func _check_hall_of_fame_view() -> void:
 	hall.close_inspection()
 	_find_button(hall, "Fastest times").button_pressed = true
 	captions = hall.find_children("*", "Label", true, false).map(func(label: Label) -> String: return label.text)
+	_check(captions.any(func(text): return "bonus training" in text), "Open help should follow the selected board")
 	_check("Finisher" in captions and "00:01:01.002" in captions and "Undefeated" not in captions
 		and "Returning challenger" not in captions, "Only timed finishes belong on the fastest board")
 	_find_button(hall, "Inspect Finisher").pressed.emit()
 	captions = hall._sheet.find_children("*", "Label", true, false).map(func(label: Label) -> String: return label.text)
-	_check("Standard" in captions and "00:01:01.002" in captions and "Revivals" in captions,
+	_check("Standard" in captions and "00:01:01.002" in captions and "Personal best" in captions and "Revivals" in captions,
 		"New champions should show their mode, revivals and exact finish time")
 	_find_button(hall, "Back to rankings").pressed.emit()
 	_check(_find_button(hall, "Fastest times").button_pressed and _find_button(hall, "Inspect Finisher").is_visible_in_tree(),
@@ -2269,7 +2297,11 @@ func _check_shop_requirements() -> void:
 		ui.game.state.level = entry[0]
 		ui.game.state.stats.Strength = entry[1]
 		ui._enter_shop("weapon")
+		var unlocked: bool = entry[0] == 8 and entry[1] == 11
+		_check((ui.shop_entries.warden_sword.modulate == Color.WHITE) == unlocked,
+			"Only locked stock should be muted")
 		ui.shop_entries.warden_sword.pressed.emit()
+		_check(ui.shop_entries.warden_sword.modulate == Color.WHITE, "Selected stock keeps the full highlight")
 		var shown := {}
 		for label in ui.shop_requirements.find_children("*", "Label", true, false):
 			shown[label.text] = label.accessibility_name
@@ -2280,12 +2312,12 @@ func _check_shop_requirements() -> void:
 		_check(ui.shop_requirements.visible and shown.get(level_label) == "Level. You have %d. Requires 8. %s" % [entry[0], "Met" if level_met else "Locked"]
 			and shown.get(strength_label) == "Strength. You have %d. Requires 11. %s" % [entry[1], "Met" if strength_met else "Locked"],
 			"The Warden blade should shorten met requirements and show both values for unmet requirements")
-		var can_buy := level_met and strength_met
-		_check(ui.shop_buy.accessibility_name.begins_with("Buy & equip" if can_buy else "Locked") and ui.shop_buy.disabled != can_buy,
+		_check(ui.shop_buy.accessibility_name.begins_with("Buy & equip" if unlocked else "Locked") and ui.shop_buy.disabled != unlocked,
 			"The Buy button should unlock when both requirements are met")
 	ui.game.state.gold = warden_price - 1
 	ui._preview_item("warden_sword")
-	_check(ui.shop_buy.disabled and ui.spell_slot_notice.text == "Not enough gold", "The shop should explain affordability separately")
+	_check(ui.shop_buy.disabled and ui.shop_buy.accessibility_name == "1 gold short" and not ui.spell_slot_notice.visible,
+		"The disabled button should show the exact shortfall once")
 	ui.shop_entries.sword.pressed.emit()
 	_check(not ui.shop_requirements.visible and not ui.shop_buy.disabled, "The starter sword should hide the requirements row")
 	ui.queue_free()
@@ -2413,6 +2445,12 @@ func _check_equipment_shop_controls() -> void:
 	gold = int(ui.game.state.gold)
 	_check(ui.shop_buy.visible and ui.shop_buy.accessibility_name.begins_with("Buy second cast"),
 		"A prepared spell should offer its second cast in the shop")
+	ui.game.state.gold = Campaign.spell_upgrade_price(ui.data.items.pocket_anvil) - 7
+	ui._preview_item("pocket_anvil")
+	_check(ui.shop_buy.disabled and ui.shop_buy.accessibility_name == "7 gold short",
+		"The shortage for a second cast should use its discounted cost")
+	ui.game.state.gold = gold
+	ui._preview_item("pocket_anvil")
 	_press_key(KEY_P)
 	_check(ui.game.spell_is_upgraded("pocket_anvil") and ui.game.state.gold == gold - Campaign.spell_upgrade_price(ui.data.items.pocket_anvil)
 		and ui.spell_checkout == ui.SpellCheckout.CLOSED, "The buy shortcut should add a cast without preparing a duplicate spell")
@@ -2534,6 +2572,22 @@ func _check_game_buttons() -> void:
 	_check(ui.fight.hud.action_buttons.jump_back.accessibility_description.contains("3 spaces away") and not ui.fight.hud.action_buttons.jump_back.disabled,
 		"The backward leap should be available at the starting position")
 	var player: Dictionary = ui.fight.bout.fighters[0]
+	var card: Dictionary = ui.fight.hud.fighter_cards[0]
+	player.exposed = true
+	ui.fight.refresh()
+	_check(not card.status.visible, "Sleeping alone should not show an effect")
+	player.exposed = false
+	player.guarding = true
+	player.magic_shield = 8
+	player.enchant_hits = 2
+	ui.fight.refresh()
+	_check(card.status.visible and card.guard.is_visible_in_tree() and card.ward.text == "Ward 8"
+		and card.etching.text == "Etching 2", "Guard and both spell counters should coexist")
+	player.guarding = false
+	player.magic_shield = 0
+	player.enchant_hits = 0
+	ui.fight.refresh()
+	_check(not card.status.visible, "Expired effects should leave no empty row")
 	var rival_start: int = ui.fight.bout.positions[1]
 	var original_stamina := int(player.stats.Stamina)
 	player.stats.Stamina = 10
@@ -2667,9 +2721,16 @@ func _check_tournament_navigation() -> void:
 	_check(_find_button(ui, "Back") != null and not ui.game.tournament_in_progress(), "Scouting should leave the first tournament optional")
 	_find_button(ui, "Fight to the death").pressed.emit()
 	_check(ui.current_screen == "battle" and ui.game.tournament_in_progress(), "Entering the first round should lock the tournament")
+	var saved: Dictionary = ui.game.read_slot(3)
+	_check(ui._slot_location(saved).ends_with("Round 1 of 2"), "Save slots should show the first committed round")
+	saved.erase("active_bout")
+	_check(ui._slot_location(saved).ends_with("Round 1 of 2"), "Older slots should use the tournament snapshot")
 	ui.fight.bout.winner = 0
 	var outcome: Dictionary = ui.game.record_turn("attack", 0)
 	ui.fight.finished.emit(outcome)
+	_check(ui._slot_location(ui.game.read_slot(3)).ends_with("Round 2 of 2")
+		and ui.fight.find_child("TournamentCup", true, false) == null,
+		"Winning an early round should show the next round in the slot without awarding a cup")
 	_check(_find_button(ui.fight, "Next Match") != null and _find_button(ui.fight, "Return to town") == null
 		and not ui.game.can_scout(false), "Between rounds the only destination should be the next tournament match")
 	_press_key(KEY_T)
@@ -2700,6 +2761,9 @@ func _check_tournament_navigation() -> void:
 	ui.fight.finished.emit(outcome)
 	_check(not ui.game.tournament_in_progress() and _find_button(ui.fight, "Continue your journey") != null,
 		"Beating the champion should release the lock and offer the saved journey before level-up")
+	var cup = ui.fight.find_child("TournamentCup", true, false)
+	_check(cup != null and cup._venue == 0 and ui._slot_location(ui.game.read_slot(3)) == ui.data.arenas[1].name,
+		"The victory cup belongs to the beaten champion while the slot shows the new arena")
 	_press_key(KEY_N)
 	_check(ui.current_screen == "journey" and ui.journey_view.chapter.id == "iron-court",
 		"The results shortcut should start the journey to Oren")
@@ -2979,10 +3043,12 @@ func _check_control_settings() -> void:
 	_check(_find_button(ui.settings_popup, "Display") != null and _find_button(ui.settings_popup, "Town music") != null,
 		"Controls should be shown alongside display and audio settings")
 	var choices := {"Back / Pause": KEY_B, "Return to town": KEY_J, "Next bout or match": KEY_M,
-		"Tab 2 · Chest / Utility": KEY_5, "Attack / Lunge": KEY_R}
+		"Tab 2 · Chest / Utility": KEY_5, "Attack / Lunge": KEY_R, "Prepared spell 1": KEY_2}
 	for caption in choices:
 		_find_button(ui.settings_popup, "Rebind " + caption).pressed.emit()
 		_press_key(choices[caption])
+	_check(ui.key_bindings.battle_spell_1 == KEY_2 and ui.key_bindings.battle_spell_2 == KEY_1,
+		"Combat supply buttons should support key swaps like the other controls")
 	_press_key(KEY_B)
 	_check(ui.settings_popup == null and not paused and not ui.modal_shade.visible,
 		"The new Back key should close Settings, lift the shade, and resume the game")

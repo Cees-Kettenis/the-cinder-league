@@ -2,8 +2,13 @@
 
 ## Unreleased
 
+- Roll an editable name when creating a gladiator. Save slots show the arena and current round, and the character sheet displays the cups you’ve won.
+- Combat shows active effects below each fighter’s crests. Shops dim locked items and show the exact gold shortfall on the buy button.
+- Settings groups shortcuts by activity. Story buttons show the keys for pausing and continuing. The Hall of Fame explains each board and marks your fastest qualifying finish.
+
 - Every career now tracks time from the opening scene to the final victory. Enable **Speed run** during character creation to see the timer. Pauses and settings count. Time away from the career does not.
 - The Hall of Fame now has a fastest times leaderboard and a podium for the top three gladiators on each board. Inspect any saved or archived gladiator to see their character sheet, mode, revivals and time.
+- The coin toss, rematch and in-fight settings use the selected arena’s colors. In LAN duels, the action buttons show when it’s your turn.
 - Multiplayer hosts can choose a build preset while waiting for an opponent. Switching presets now updates every displayed attribute.
 - Dropdowns, context menus and tooltips use the game’s colors. **Replace save** shows the current gladiator and slot before you confirm.
 

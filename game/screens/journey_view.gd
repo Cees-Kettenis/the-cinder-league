@@ -4,6 +4,7 @@ extends Control
 signal advance_requested(skip: bool)
 signal music_changed
 
+const ShopView = preload("res://game/screens/shops/shop_view.gd")
 const Story = preload("res://game/campaign/story.gd")
 const Backdrops = preload("res://game/screens/backdrop_art.gd")
 const Traveller = preload("res://game/screens/journey_traveller.gd")
@@ -28,7 +29,10 @@ var _traveller: Traveller
 var _heading: Label
 var _text: Label
 var _counter: Label
+var _palette: ShopView
 var _pause: Button
+var _next_key := "N"
+var _pause_key := "Space"
 var _next: Button
 var _error: Label
 var _progress: ProgressBar
@@ -94,8 +98,9 @@ func _ready() -> void:
 	for label in [route, _counter, _heading, _text]:
 		label.add_theme_constant_override("outline_size", 4)
 		label.add_theme_color_override("font_outline_color", Color(0, 0, 0, .68))
+	_palette = ShopView.new(Story.arena_id(player.arena))
 	_pause = _button(controls, "Pause reading", toggle_pause)
-	_next = _button(controls, "Continue", request_advance.bind(false))
+	_next = _button(controls, "Continue", request_advance.bind(false), true)
 	var space := Control.new()
 	space.size_flags_horizontal = SIZE_EXPAND_FILL
 	controls.add_child(space)
@@ -116,28 +121,46 @@ func _insets(node: MarginContainer, horizontal: int, vertical: int) -> void:
 	for edge in ["top", "bottom"]:
 		node.add_theme_constant_override("margin_" + edge, vertical)
 
-func _button(parent: Node, caption: String, action: Callable) -> Button:
+func _button(parent: Node, caption: String, action: Callable, primary: bool = false) -> Button:
 	var button := Button.new()
 	button.text = caption
 	button.custom_minimum_size.y = 40
 	button.pressed.connect(action)
 	parent.add_child(button)
+	_palette.style_button(button, false, primary)
 	return button
+
+func set_shortcuts(next_key: String, pause_key: String) -> void:
+	_next_key = next_key
+	_pause_key = pause_key
+	if is_node_ready():
+		_update_buttons()
+
+func _update_buttons() -> void:
+	var advance := "Continue"
+	if section == chapter.sections.size() - 1:
+		advance = "Finish" if chapter.id == "ending" else "Arrive"
+	_caption(_next, advance, _next_key)
+	_caption(_pause, "Resume reading" if reading_paused else "Pause reading", _pause_key)
+
+func _caption(button: Button, caption: String, key: String) -> void:
+	for child in button.get_children():
+		button.remove_child(child)
+		child.queue_free()
+	button.accessibility_name = caption
+	_palette.button_copy(button, caption, key)
 
 func show_section(index: int) -> void:
 	section = clampi(index, 0, chapter.sections.size() - 1)
 	elapsed = 0
 	_waiting = false
 	reading_paused = false
-	_pause.text = "Pause reading"
 	_error.hide()
 	var passage: Dictionary = chapter.sections[section]
 	_heading.text = passage.title
 	_text.text = str(passage.text).replace("{name}", str(player.name))
 	_counter.text = "%s  /  %d of %d" % [chapter.title, section + 1, chapter.sections.size()]
-	_next.text = "Arrive" if section == chapter.sections.size() - 1 and chapter.id != "ending" else "Continue"
-	if chapter.id == "ending" and section == chapter.sections.size() - 1:
-		_next.text = "Finish"
+	_update_buttons()
 	_progress.max_value = float(passage.duration)
 	_progress.value = 0
 	_traveller.cast_section(passage, player.arena)
@@ -171,7 +194,7 @@ func _layout() -> void:
 
 func toggle_pause() -> void:
 	reading_paused = not reading_paused
-	_pause.text = "Resume reading" if reading_paused else "Pause reading"
+	_update_buttons()
 	queue_redraw()
 	music_changed.emit()
 
@@ -184,7 +207,7 @@ func request_advance(skip: bool) -> void:
 func save_failed(message: String) -> void:
 	_waiting = false
 	reading_paused = true
-	_pause.text = "Resume reading"
+	_update_buttons()
 	_error.text = message + " Retry with Continue."
 	_error.show()
 	music_changed.emit()

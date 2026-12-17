@@ -79,13 +79,13 @@ var auto_sleep_notice: Label
 var split_attacks := false
 var weapon_action := "attack"
 var spell_buttons: Array[String] = []
-var _palette: ShopView
+var palette: ShopView
 var _item_icon: Callable
 var local_side := 0
 
 func build(title_font: Font, spells: Array[String], arena_id: String, item_icon: Callable) -> void:
 	spell_buttons = spells
-	_palette = ShopView.new(arena_id)
+	palette = ShopView.new(arena_id)
 	_item_icon = item_icon
 	mouse_filter = MOUSE_FILTER_IGNORE
 	_make_fighter_card(false, title_font)
@@ -98,7 +98,7 @@ func build(title_font: Font, spells: Array[String], arena_id: String, item_icon:
 	var supplies := _card(action_layer)
 	pack = supplies.get_parent()
 	# A fixed, centered dock keeps spell access independent of the arena camera.
-	pack.add_theme_stylebox_override("panel", _plate(_palette.base.darkened(.24), _palette.edge, PACK_MARGIN, 10))
+	pack.add_theme_stylebox_override("panel", _plate(palette.base.darkened(.24), palette.edge, PACK_MARGIN, 10))
 	var items := HBoxContainer.new()
 	items.add_theme_constant_override("separation", BUTTON_GAP)
 	supplies.add_child(items)
@@ -131,18 +131,18 @@ func build(title_font: Font, spells: Array[String], arena_id: String, item_icon:
 		if strike:
 			button.summary = _action_caption(button, "", 11, SAND)
 			_dock(button.summary, Vector2(0, 1), Rect2(2, -18, STRIKE_SIZE.x - 4, 15))
-		button.keycap = _palette.keycap(button, "")
+		button.keycap = palette.keycap(button, "")
 		button.keycap.add_theme_font_size_override("font_size", 11)
 		var cap: PanelContainer = button.keycap.get_parent()
 		cap.custom_minimum_size = Vector2(20, 20)
 		cap.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 		_dock(cap, Vector2(1, 0), Rect2(-24, 4, 20, 20))
 		cap.hide()
-		var face := _palette.base.lightened(.11) if action == "attack" else _palette.base
-		button.add_theme_stylebox_override("normal", _plate(face, _palette.edge, 0, 8))
+		var face := palette.base.lightened(.11) if action == "attack" else palette.base
+		button.add_theme_stylebox_override("normal", _plate(face, palette.edge, 0, 8))
 		button.add_theme_stylebox_override("hover", _plate(face.lightened(.18), SAND, 0, 8))
 		button.add_theme_stylebox_override("pressed", _plate(face.lightened(.25), SAND, 0, 8))
-		button.add_theme_stylebox_override("disabled", _plate(face.darkened(.11), _palette.edge.darkened(.23), 0, 8))
+		button.add_theme_stylebox_override("disabled", _plate(face.darkened(.11), palette.edge.darkened(.23), 0, 8))
 		button.mouse_entered.connect(_update_action_preview, CONNECT_DEFERRED)
 		button.mouse_exited.connect(_update_action_preview, CONNECT_DEFERRED)
 		button.focus_entered.connect(_update_action_preview, CONNECT_DEFERRED)
@@ -158,7 +158,7 @@ func build(title_font: Font, spells: Array[String], arena_id: String, item_icon:
 		_dock(count, Vector2.ZERO, Rect2(5, 4, 15, 16))
 		charges[action] = count
 	action_preview = _label(action_layer, "", 14, IVORY)
-	var tooltip_style := _plate(_palette.base.darkened(.26), _palette.edge, 8, 8)
+	var tooltip_style := _plate(palette.base.darkened(.26), palette.edge, 8, 8)
 	tooltip_style.set_border_width_all(1)
 	action_preview.add_theme_stylebox_override("normal", tooltip_style)
 	action_preview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -175,7 +175,7 @@ func build(title_font: Font, spells: Array[String], arena_id: String, item_icon:
 
 	settings_button = _button(self, "")
 	_dock(settings_button, Vector2(1, 1), Rect2(-76, -76, 54, 54))
-	settings_button.add_theme_stylebox_override("normal", _plate(_palette.base, _palette.edge, 0, 18))
+	settings_button.add_theme_stylebox_override("normal", _plate(palette.base, palette.edge, 0, 18))
 	settings_button.add_theme_stylebox_override("hover", _plate(Color("#63503a"), SAND, 0, 18))
 	Symbol.on_button(settings_button, "settings", 32, "Settings")
 	settings_button.pressed.connect(func() -> void:
@@ -207,9 +207,6 @@ func _make_fighter_card(opponent: bool, title_font: Font) -> void:
 	title.add_theme_font_override("font", title_font)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if opponent else HORIZONTAL_ALIGNMENT_LEFT
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	var status := _label(panel, "", 14, SAND)
-	status.horizontal_alignment = title.horizontal_alignment
-	status.hide()
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	panel.add_child(row)
@@ -235,22 +232,41 @@ func _make_fighter_card(opponent: bool, title_font: Font) -> void:
 		if opponent:
 			row.move_child(bar, 0)
 		bars.append(bar)
-	fighter_cards.append({"name": title, "status": status, "bars": bars})
+	var status := HFlowContainer.new()
+	status.add_theme_constant_override("h_separation", 8)
+	status.alignment = FlowContainer.ALIGNMENT_END if opponent else FlowContainer.ALIGNMENT_BEGIN
+	panel.add_child(status)
+	var guard := _effect(status, "guard", "Guarding", "Higher block chance until the next turn.")
+	var ward := _effect(status, "magic_shield", "Ward", "Damage absorbed from the next hit before armor.")
+	var etching := _effect(status, "ember_etching", "Etching", "Weapon hits remaining with bonus damage.")
+	var provoke := _effect(status, "taunt", "Provoked", "Must attack or advance if possible.")
+	fighter_cards.append({"name": title, "bars": bars, "status": status,
+		"guard": guard, "ward": ward, "etching": etching, "provoke": provoke})
+
+func _effect(parent: Control, glyph: String, caption: String, hint: String) -> Label:
+	var badge := HBoxContainer.new()
+	badge.tooltip_text = hint
+	parent.add_child(badge)
+	if glyph in Content.MAGIC_ICONS:
+		palette.icon(badge, Content.MAGIC_ICONS[glyph], 22).mouse_filter = MOUSE_FILTER_IGNORE
+	else:
+		badge.add_child(Symbol.make(glyph, 22))
+	return _action_caption(badge, caption, 15, SAND)
 
 func refresh(bout: RefCounted, locked: bool) -> void:
 	for index in fighter_cards.size():
 		var fighter: Dictionary = bout.fighters[local_side if index == 0 else 1 - local_side]
 		var card := fighter_cards[index]
 		card.name.text = fighter.name
-		var status := PackedStringArray()
 		var ward := int(fighter.get("magic_shield", 0))
-		if ward > 0:
-			status.append("Ward %d" % ward)
 		var hits := int(fighter.get("enchant_hits", 0))
-		if hits > 0:
-			status.append("Etching %d" % hits)
-		card.status.text = " · ".join(status)
-		card.status.visible = not status.is_empty()
+		card.guard.get_parent().visible = fighter.guarding
+		card.provoke.get_parent().visible = fighter.provoked
+		card.ward.get_parent().visible = ward > 0
+		card.ward.text = "Ward %d" % ward
+		card.etching.get_parent().visible = hits > 0
+		card.etching.text = "Etching %d" % hits
+		card.status.visible = bout.winner == -2 and (fighter.guarding or fighter.provoked or ward > 0 or hits > 0)
 		for row in METERS.size():
 			var meter: Array = METERS[row]
 			var bar: CrestMeter = card.bars[row]
@@ -517,7 +533,7 @@ func _place(action: String, center: Vector2) -> void:
 
 func _card(parent: Control) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _plate(_palette.base.darkened(.12), _palette.edge, 12, 16))
+	panel.add_theme_stylebox_override("panel", _plate(palette.base.darkened(.12), palette.edge, 12, 16))
 	parent.add_child(panel)
 	var content := VBoxContainer.new()
 	panel.add_child(content)
